@@ -1,0 +1,117 @@
+//! `cargo xtask check`: what CI runs.
+
+use crate::system::{self, TOOLS};
+
+/// One cargo command, with an environment variable it needs.
+struct Step {
+    args: &'static [&'static str],
+    env: Option<(&'static str, &'static str)>,
+}
+
+const fn step(args: &'static [&'static str]) -> Step {
+    Step { args, env: None }
+}
+
+/// The commands in the order they run. `fast` leaves out the documentation build
+/// and cargo-deny.
+fn steps(fast: bool, nextest: bool) -> Vec<Step> {
+    let tests: &[&str] = if nextest {
+        &["nextest", "run", "--workspace", "--locked"]
+    } else {
+        // Documentation tests have their own step.
+        &["test", "--workspace", "--all-targets", "--locked"]
+    };
+    let mut steps = vec![
+        step(&["fmt", "--all", "--check"]),
+        step(&[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ]),
+        step(tests),
+        step(&["test", "--doc", "--workspace", "--locked"]),
+    ];
+    if !fast {
+        steps.push(Step {
+            args: &["doc", "--workspace", "--no-deps", "--locked"],
+            env: Some(("RUSTDOCFLAGS", "-D warnings")),
+        });
+        steps.push(step(&["deny", "check"]));
+    }
+    steps
+}
+
+/// Runs the steps, stopping at the first failure.
+pub fn run(fast: bool) -> Result<(), String> {
+    let nextest = TOOLS
+        .iter()
+        .find(|tool| tool.name == "cargo-nextest")
+        .is_some_and(|tool| tool.installed_version().is_some());
+    if !nextest {
+        println!(
+            "cargo-nextest is not installed: running the tests with `cargo test`. \
+             `cargo xtask setup` installs it."
+        );
+    }
+    for Step { args, env } in steps(fast, nextest) {
+        let line = format!("cargo {}", args.join(" "));
+        println!("\n==> {line}");
+        let mut command = system::cargo();
+        command.args(args);
+        if let Some((key, value)) = env {
+            command.env(key, value);
+        }
+        let status = command
+            .status()
+            .map_err(|error| format!("{line}: {error}"))?;
+        if !status.success() {
+            return Err(format!("check failed at `{line}`"));
+        }
+    }
+    println!("\nAll checks passed.");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(fast: bool, nextest: bool) -> Vec<String> {
+        steps(fast, nextest)
+            .iter()
+            .map(|step| step.args[..step.args.len().min(2)].join(" "))
+            .collect()
+    }
+
+    #[test]
+    fn the_order_of_the_full_check() {
+        assert_eq!(
+            names(false, true),
+            [
+                "fmt --all",
+                "clippy --workspace",
+                "nextest run",
+                "test --doc",
+                "doc --workspace",
+                "deny check",
+            ]
+        );
+    }
+
+    #[test]
+    fn fast_leaves_out_the_documentation_and_deny() {
+        assert_eq!(
+            names(true, false),
+            [
+                "fmt --all",
+                "clippy --workspace",
+                "test --workspace",
+                "test --doc",
+            ]
+        );
+    }
+}

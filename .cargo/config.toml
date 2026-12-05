@@ -1,0 +1,12 @@
+# `local.toml` is per machine, not committed, and absent until `cargo xtask setup`
+# writes it on a Linux machine that has mold and clang. Cargo cannot ask whether a
+# linker exists, and a fixed `linker = "clang"` would stop a machine without it
+# from building anything, `cargo xtask doctor` included.
+include = [{ path = "local.toml", optional = true }]
+
+[alias]
+xtask = "run --package xtask --"
+
+# Split debug info. Not in `[profile.dev]`: rustc rejects `unpacked` on Windows MSVC.
+[target.'cfg(target_os = "linux")']
+rustflags = ["-Csplit-debuginfo=unpacked"]

@@ -7,3 +7,11 @@ Nothing is built yet. Milestone M0 (foundations) started on 2026-12-06.
 - **The plans:** start at [plans/README.md](plans/README.md).
 - **How the work is run** (issues, pull requests, who reviews): [plans/06-build-process.md](plans/06-build-process.md).
 - **What is decided and what comes back to the owner:** [plans/05-decisions.md](plans/05-decisions.md).
+
+## Building
+
+```
+cargo xtask doctor   # checks the machine
+cargo xtask setup    # installs the pinned cargo tools
+cargo xtask check    # what CI runs
+```

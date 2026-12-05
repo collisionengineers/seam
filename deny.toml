@@ -1,0 +1,46 @@
+# cargo-deny: licences, advisories, sources and banned crates (plans/02, "Dependencies").
+
+[graph]
+all-features = true
+
+[advisories]
+# A crate with a known vulnerability, an unmaintained or a yanked one fails the check.
+yanked = "deny"
+
+[licenses]
+# Permissive only: nothing that would stop the repository from being opened later (O16).
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+]
+unused-allowed-license = "allow"
+
+[licenses.private]
+# Our own crates are not published and carry no licence yet.
+ignore = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+# Pure Rust first. A crate with C or C++ inside is allowed only by name, with its
+# reason here and in plans/05-decisions.md. The way to do that is to ban the tool
+# that compiles the C and list who may use it, for example:
+#
+# deny = [
+#     # ring: C and assembly for TLS and QUIC; reason: plans/05-decisions.md, decision N.
+#     { crate = "cc", wrappers = ["ring"] },
+#     # Nothing may use cmake.
+#     { crate = "cmake" },
+# ]
+deny = []

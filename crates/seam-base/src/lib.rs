@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_test_runner_finds_this_crate() {
+    fn   the_test_runner_finds_this_crate() {
         assert_eq!(env!("CARGO_PKG_NAME"), "seam-base");
     }
 }

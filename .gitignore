@@ -1,0 +1,5 @@
+/target/
+/references/
+/plan-overview.html
+*.swp
+.DS_Store

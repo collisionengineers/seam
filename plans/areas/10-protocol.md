@@ -1,0 +1,150 @@
+# 10 · The protocol
+
+The one language every client, extension and node speaks. When this area is finished, a program can connect to a node over any transport, learn what the node can do, attach to any object with a snapshot followed by events, and call any operation, with generated schemas and reference docs. Everything else in the project is built against it, so it is designed first and frozen in stages.
+
+## Scope
+
+| In version 1 | Later | Never |
+|---|---|---|
+| Framing with multiplexed streams; JSON control messages (the only control encoding in version 1); binary data streams (pane state, bytes, files) | A compact binary control encoding, negotiated at `hello`, only if a measurement asks for it | Two protocol generations kept alive side by side (Codex's v1/v2) |
+| Requests, responses, notifications, requests from the node to a client | Compression per stream on slow links | Client-side state that the node depends on |
+| `hello` with protocol version, capabilities, identity, permissions | WebSocket transport for browsers | Formats or command strings as the programming interface |
+| Attach = snapshot + cursor + events; `resync` | | |
+| Idempotency keys on every mutation that creates or sends | | |
+| Transports: unix socket, stdio, the `ssh` program as a pipe, TCP with TLS and key authentication (the desktop app before the mesh; the relay path), mesh link (QUIC streams) | | |
+| Schemas (JSON Schema) and reference docs generated from the Rust types | | |
+
+## Design
+
+### Framing
+
+A connection is a byte stream (unix socket, stdio, ssh pipe) or a set of QUIC streams (mesh link). On a byte stream we multiplex ourselves:
+
+```
+frame := len:u32 | stream:u32 | kind:u8 | flags:u8 | payload
+```
+
+- Stream 0 is **control**: JSON messages.
+- Other streams are opened by a control request and carry **data**: pane state frames, raw pane bytes, file chunks, forwarded TCP. Each has its own credit-based flow control (`kind = credit`).
+- Credit per stream is not enough by itself: all streams share one socket, and a peer that stops reading stalls everything. So the writer side has **one scheduler per connection**: control frames go first, data streams take turns in bounded slices, and every queue is bounded. A frame is at most 256 KiB (larger payloads are split). A connection whose socket has accepted nothing for a set time (default 30 s) with control frames waiting is closed with reason `stalled`; the client reconnects and resumes from its cursors. Malformed framing closes the connection with `protocol_error`: after a bad length nothing that follows can be trusted.
+- On a mesh link each of our streams is a QUIC stream and QUIC does the flow control; the frame header is the same minus what QUIC already provides. One code path above the framing.
+
+### Messages
+
+JSON objects in the shape Codex's app-server uses (`research/codex.md`): request `{id, method, params}`, response `{id, result}` or `{id, error:{code, message, data}}`, notification `{method, params}`. Both sides can send requests. Method names are `area/verb` (`pane/attach`, `thread/start`, `turn/steer`, `approval/respond`, `team/spawn`).
+
+Rules:
+
+1. **Every type is a Rust type in `seam-proto`** with a doc comment, serde and schema derives. No hand-written JSON anywhere.
+2. **Unknown fields are ignored; unknown methods return `method_not_found`.** New fields are optional. That is how old and new nodes and clients work together on one mesh. The exception is anything that narrows or conditions an action (a scope, a limit, an expected revision, a delegation): such a field is only ever added together with a capability, and a request that uses it lists that capability in `requires: [..]`. A receiver that does not know a required capability rejects the request (`unsupported`) instead of acting on the part it understood.
+3. **Errors have stable codes** (an enum), a message for people and typed `data`.
+4. **Ordering, per connection:** on the connection that made a request, its response is written before any event that request caused; events for one object arrive in commit order. Nothing is promised about the order across objects or across connections, and no other subscriber waits for the requester. Requests from the node to a client (a question, an approval shown) are independent of this and never hold a response back. (tmux's guard-block guarantee, stated structurally.)
+5. **Mutations that create or send take `key`**, a caller-chosen idempotency key. The key is stored in the same journal record as the change it caused ([areas/11](11-node-and-store.md), the committer), so a repeat returns the first result even after a node restart. A key is scoped to the caller and the method; reusing it with other parameters is the error `key_reused`; keys are remembered for 24 hours by default and the limit is in `hello`; keys of operations between nodes are kept until both sides have settled them, whatever the time. Changes to an existing object can also carry `expect: rev`; a stale revision is answered `conflict` with the current one. `team/spawn`, `mail/send`, `turn/start`, `approval/respond`, `pane/open` all take one. A key protects the node's own state; it cannot make an outside effect (a command that already ran) happen exactly once, so those report `outcome unknown` after a crash.
+6. **Limits are part of the protocol**: maximum frame size, maximum JSON depth and message size, maximum streams and subscriptions per connection, all stated in `hello`. Exceeding one inside a well-formed frame is an error with a code; the connection stays.
+7. **Every method has a required permission** in its definition (generated into the reference); the front checks it before dispatch.
+
+### Hello
+
+The first message on a connection:
+
+```
+hello { protocol: {major, minor}, client: {name, version, kind}, identity, capabilities: [..], want: [..] }
+→     { protocol, node: {id, name, version, build}, capabilities: [..], granted: [..], session }
+```
+
+- `identity` is how the caller proves who it is: the unix socket peer's uid (local), the mesh key the link was authenticated with, or a token (extensions, guests). The node never trusts an identity a client merely states.
+- `granted` is what this connection may do: a subset of `observe, input, resize, approve, spawn, manage, admin` and, for agents and extensions, the capability set of the agent they act for ([areas/17](17-safety.md)).
+- `capabilities` name optional features (experimental methods, the binary encoding, image support). A feature is used only if both sides list it.
+- A major version mismatch refuses the connection with a clear message. Minor versions never break.
+
+### Attach
+
+One contract for every object that changes: panes, threads, teams (roster, mail, board), jobs, runs, the node's object list, the mesh map.
+
+```
+x/attach { id, since?: cursor, … }  →  { snapshot?, cursor }
+    then notifications  x/event { id, cursor, … }   in order, no gaps
+    or                  x/resync { id }              when the node no longer holds events after `since`
+x/detach { id }
+```
+
+- **The barrier.** A snapshot is the object's state at one committed journal sequence `n`, taken by the object's owner task in the same step in which it registers the subscription; the first event the subscription can receive is the first one after `n`. No change can fall between the two, and none is seen twice. A large snapshot (a long thread) is sent in pages on a data stream; the events after `n` queue behind it within the subscription's bound.
+- With no `since`, or after `resync`, the node sends a snapshot and events after it. With `since`, only the events after that cursor, read back from the journal if they are no longer in memory.
+- **A cursor** is opaque to clients. Inside: the node's incarnation, the journal sequence, and the subscription's filter. It survives a node restart. The node answers `resync` for a cursor it cannot serve: from a restored backup (older incarnation than the store's), older than the retained journal for that object, or for something that is not kept (see below).
+- **Filters** (a thread: only item completions; a team: only mail for me) are applied after ordering: a filtered subscription sees a subsequence, and its cursor still advances past what it did not want.
+- **Bounded queue per subscription.** If a client falls too far behind, the node drops that queue and marks the subscription `lagged`. The control stream always has room reserved for one `resync` per subscription and for a close reason, so the notice is not stuck behind the data that caused it. If even that cannot be written (rule about `stalled` above), the connection is closed and the client finds out by reconnecting with its cursors. A slow client costs the node a fixed amount of memory and never slows anyone else.
+- **What "no gaps" covers.** Committed events (items, mail, tasks, approvals, roster, pane lifecycle) are never skipped: a client either gets all of them or is told to resync. Three things are not committed events and say so: display frames (skipped by design), text deltas of an item still being written (after a reconnect the client gets the item so far, not each delta), and pane side effects past their queue (next section).
+
+### Terminal panes on the wire
+
+The method names and frame formats are defined in [areas/12](12-multiplexer.md) (`grid/open`, `grid/snapshot`, `grid/frame`, `grid/ack`, `grid/history`, `grid/raw`, `pane/send`, `pane/read`, `client/resize`); this section is the contract they keep. A terminal pane gives a client three different things, with three different promises:
+
+| What | Promise | How |
+|---|---|---|
+| **Current display** | always converges to what the program last drew; intermediate states may be skipped | snapshot, then diffs from the last acknowledged frame to *now*, on a data stream. Each subscription sets a maximum rate and a detail level (full, or thumbnail). A slow client or link gets fewer frames, never a backlog |
+| **Side effects** | in order, each at most once per subscription, bounded | bell, title, clipboard write, desktop notification, progress mark, command-block mark arrive as events on the pane's subscription. The queue is bounded: bells coalesce to one with a count, titles and progress keep the latest, and an overflow is reported as `effects_gap {n}`. They are never re-sent after a reconnect, except command-block marks, which are also state and are in the snapshot. A clipboard write is only delivered to a client that asked for it in `hello` and whose principal holds `input` on the pane; the client decides whether to honour it |
+| **Exact output** | exact within what the recording still holds; says so when it does not | `pane/read` by command block or line range reads the grid's history and, for bytes, the recording. Both are bounded per pane; a request that reaches past them returns what exists with `complete: false` and where the gap is. Frame skipping never affects this |
+
+- History is not streamed; it is read by range.
+- Terminal queries from the program are answered by the node's emulator, not by a client.
+- **One size per window**, chosen by the window's size policy from the sizes its clients report (areas/12): by default the client that was active most recently. Other clients show a viewport or a scaled picture.
+- **Input** is structured (`keys | text | paste | mouse`); the node encodes it for the program according to the pane's modes. Input from several principals interleaves in arrival order unless one of them holds the pane's **input lease** (`pane/lease {pane}`; the previous holder and all viewers are told who has it). An agent's sends are refused while a person holds the lease.
+- A raw byte stream is available for clients that want one (recording tools, a client with its own emulator); it drops with a count when its reader is slow.
+
+### Agent panes on the wire
+
+No special stream: a client attaches to the thread (`thread/attach`) and receives items, deltas and the thread's queues. Input is `turn/start`, `turn/steer`, `turn/interrupt`, each answering with a disposition. A draft is edited locally in the client; `draft/save {thread, text, rev}` keeps it in the node per person and thread (compare-and-swap on `rev`), so it survives a restart and can be picked up on another device.
+
+### Addresses
+
+Every object has an ID (`pane_…`, `thr_…`): a prefix for the kind, then the node's id, its incarnation and a counter. The counter is saved with the journal, so an id is never issued twice, also after a crash or a clock change; a restored backup gets a new incarnation ([areas/11](11-node-and-store.md)) and a path people type: `@node/session:window.pane`, `team/agent`, `#task`. `resolve {path}` turns a path into an ID. Requests take IDs; the command line and agents' tools accept both.
+
+### Routing between nodes
+
+A request for an object that lives on another node is forwarded over the mesh link by the node that received it; responses and streams are relayed unchanged. A client that can reach the home node directly may be told so (`redirect`) and connect there. A forwarded request does not carry a list of permissions that the home node is asked to believe. It carries a **delegation** signed by the origin node: the original principal, the target object, the method, the request id and key, an expiry, and the chain if it passed through more than one node ([areas/20](20-mesh-network.md), "Admission, principal and trust"). The home node verifies the chain, refuses a replay or a wrong audience, and grants the intersection of what the delegation says, what its own policy gives that principal, and what the forwarding node itself may do. Permission checks are per object, not per connection.
+
+### Where it lives
+
+`seam-proto`: types, both framings, codecs, schema export, the error enum, a small typed client and server skeleton (dispatch tables) with no I/O. `xtask schema` writes `docs/reference/protocol/*.json` and the method reference; CI fails if they are stale.
+
+## Better because the layers are one
+
+- One attach contract covers a terminal, an agent, a task board and the network map, so a client learns one thing and the desktop app can show all of them at once.
+- The same connection carries a pane on another machine, an approval for an agent there and a forwarded port; none of them is a separate tool with its own login.
+- Extensions, guests and other nodes get exactly the interface our own clients use. There is no private API.
+
+## Work packages
+
+| ID | Package | Crates | Needs | Done when |
+|---|---|---|---|---|
+| P1 | Base types: IDs, addresses, cursors, error enum, `hello` | base, proto | — | round-trip property tests pass; schema exports |
+| P2 | Framing on a byte stream with stream multiplexing and credit flow control | proto | P1 | two tasks exchange 1 GB over 16 streams through a 64 KB pipe without deadlock or unbounded memory; fuzz target runs clean for 10 minutes |
+| P3 | Request/response/notification dispatch, both directions, ordering rule 4, `requires`, limits, the per-connection write scheduler; the idempotency and revision *interface* (a trait the store implements) | proto | P2 | conformance tests: out-of-order responses, unknown methods, unknown required capability, cancelled requests; a peer that stops reading one stream does not delay control; a peer that stops reading everything is closed as `stalled` |
+| P3a | Idempotency and `expect` wired to the journal | proto, store | P3, areas/11 S2b | duplicate and conflicting calls behave as rule 5 says across a node kill between sync and reply |
+| P4 | Attach machinery: barrier snapshot, per-subscription bounded queue, cursor with incarnation, filters, paged snapshots, reserved control room, `resync` | proto, store | P3, areas/11 S2 | property test over random interleavings of mutation, attach, slow reading, queue overflow, disconnect before `resync` is written, expired and foreign-incarnation cursors: for committed events, the client's folded state always equals the node's, with no event applied twice |
+| P5 | Transports: unix socket, stdio, child process pipe | proto, sys | P2 | e2e: the same test suite passes over each transport |
+| P5a | TCP with TLS, both ends authenticated by device key (the key and pairing come from areas/20 N1, N2, N5); listening is off by default and binds to loopback unless configured | proto, net, node | P5, areas/20 N2 | the suite passes over it; a client with an unknown or revoked key is refused before `hello`; used by the desktop preview and as the inner transport through the relay |
+| P6 | Schema and reference generation, `xtask schema`, stale check | proto, xtask | P1 | CI job fails on a changed type without regenerated files |
+| P7 | A test client and a scripted fake node (for client and extension authors) | proto | P3 | used by the first `seam-tui` and `seam-ext` tests |
+| P8 | Mesh transport binding (QUIC streams, and the relayed stream fallback from areas/20) and request forwarding with signed delegations | proto, net, node | P4, P5a, areas/20 N3, N9 | e2e over a direct link and over the relay with UDP blocked: attach from node A to a pane on node B, kill the link, reattach with the cursor, no committed event missing; a retried mutation commits once; a forged or replayed delegation is refused |
+| P9 | Compatibility suite: last released client against current node and the reverse | tests | first release | runs in CI from the first tagged release |
+
+P1 to P4 are milestone M0 and are reviewed by both reviewers before anything else is built on them.
+
+## Tests
+
+Property tests for every codec (encode/decode round trip, arbitrary bytes never panic). Fuzzing of the frame decoder and the JSON dispatch. Conformance tests as data files (`tests/protocol/*.jsonl`: messages in, messages out) that any implementation of a client can be run against. Budget: a control round trip on a unix socket under 100 µs; a full-screen snapshot of 200×50 cells encoded in under 200 µs; 100 000 small events per second to ten subscribers on one core.
+
+## Documentation
+
+`docs/reference/protocol/` (generated: every method, event, type, error), `docs/concepts/protocol.md` (framing, hello, attach, idempotency, compatibility rules: written from this plan), `docs/guides/writing-a-client.md` with the test client as the example.
+
+## Risks and open questions
+
+| Question | Settled by |
+|---|---|
+| Is JSON fast enough for thread deltas and high-rate events? | measurement in P3 against the budget. If not, the binary encoding needs its own compatibility rules (field numbering, unknown variants) and its own cross-version tests before it ships |
+| Cell encoding for diffs: rows of runs as described, or damage rectangles (tmux 3.9's scene/span idea)? | the emulator spike in areas/12 measures both on the trace corpus |
+| How long does the node remember idempotency keys? | settled: in the journal, 24 hours by default, stated in `hello` ([areas/11](11-node-and-store.md)) |
+| Does a forwarded request carry the original client's permissions or the forwarding node's? | settled: a signed delegation naming the original principal; the home node grants the intersection with its own policy and the forwarder's rights |
+| Two people typing to one agent | settled: drafts are per person; submissions enter the thread's queue in commit order, each shown with its sender. A shared live draft is not in version 1 |

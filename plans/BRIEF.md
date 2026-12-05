@@ -1,0 +1,70 @@
+# Seam: the brief every planning agent reads first
+
+This folder holds the plans for **Seam** (called tmc-harness until 2026-12-05; the folder keeps that name until the repository exists): our own agent harness, written from scratch. Nothing is built yet. The work now is planning only: no product code, no installs, no git commits, no pushes.
+
+## What the owner asked for
+
+1. **One harness that is good in every role**: controller, lead, sub-lead, planner, reviewer, worker, subagent. Varied and strong in all of them.
+2. **In the style of pi, improved with what Codex does better.** Small core, very customisable and configurable, fast. Codex is the second model harness to learn from, in particular its **app-server** (a server that owns agent threads and that clients talk to over a protocol).
+3. **A terminal multiplexer like tmux built into the harness.** Starting the harness starts an agent *and* a server like tmux's: sessions, windows, panes, detach and attach, many clients.
+4. **All of tmc (the existing tmux-controller) built in**, every function it has: teams, spawning agents, mail between agents, turn-end reports, task board, delegate and swarm jobs, workflows, profiles, permission modes, worktrees, other machines, approvals, observers, and so on.
+5. **Our own ssh**, integrated: remote shells, remote panes, remote agents, managed by the same server.
+6. **Our own Tailscale-like network**, integrated: every machine that runs the harness joins one private network of ours, with identity, NAT traversal and relays.
+7. **A desktop app** that shows and controls the server: the display is streamed from wherever the server runs (for example a Linux server), and what the person types in the app lands in an agent's composer. The agents still run in interactive mode.
+8. **Everything in Rust.** No exceptions.
+9. **Speed and efficiency matter most**: powerful, but lightweight and minimal, and very configurable.
+10. **Version 1 runs on Linux** for the main parts (server, agent, multiplexer, ssh, network, terminal client). **The desktop app's first version is for Windows**, connecting to a Linux server. **A Windows version of the whole thing (server and all) is planned too**, as its own plan after version 1: do not design it out (ConPTY instead of PTYs, named pipes, no fork, a Windows sandbox), do not put it into version 1. macOS likewise comes later.
+
+The owner's picture of it: *one server that is like Tailscale, tmux and ssh together, with our own agent inside it that we fully control.* The parts working in tandem should make coordinating and orchestrating agents much stronger than today, and should allow things that separate tools cannot do. Better user interface is wanted too: what can we show and display once we own every layer?
+
+Added by the owner on 2026-12-05, while the plans were being written:
+
+11. **A solid design for the interface, layout and interaction of everything**: the terminal client, the agent's own interface in it, and the desktop app. It works like the agent CLIs people already know: `/` commands, `@` for files and other things, and the rest of what they have. Nice, easy, simple.
+12. **The multiplexer is easy to use**: the mouse works everywhere, there is an easy overview of everything that is running, and nobody has to learn tmux first.
+13. **Connecting is simple** for the person, in the terminal and in the desktop app: to the local node, to another machine, to a new machine.
+14. **Full MCP, both ways.** Claude Code and agy (and the others) can still use the plugin as before. They can be agents *of* the new harness (teammates in its teams), and they can lead from outside and use the harness for some of their workers. Native agents use MCP servers too.
+
+Added by the owner on 2026-12-05, with the answers to the sixteen questions ([05](05-decisions.md)):
+
+15. **The name is Seam.** The system has become its own thing. `tmc` in these plans now means today's tmux-controller, or the alias kept for it.
+16. **Connecting is easy and seamless, whatever is underneath**: one machine shows a code and you enter it on the other, "or even easier than that".
+17. **Full control, to optimise every element.** Speed and efficiency are the reason for Rust. Where something is not our own Rust, the plan says why.
+18. **The build runs through issues and pull requests.** GLM and GPT models review; Opus is the final reviewer before a merge, unless the owner names Fable.
+19. **More build tracks, on two machines**: this one and `rowan` on the tailnet.
+20. **The first real project on Seam is an Android controller app for Seam.**
+21. **Agents work together well**: how they interact, communicate and collaborate is designed as a whole, down to "can they send each other files?".
+22. **Learn from oh-my-pi** (`references/oh-my-pi`): look it over for ideas and concepts.
+
+## Where things are
+
+| Path (from `tmc-harness/`) | What |
+|---|---|
+| `references/pi` | pi, the coding agent (TypeScript). Style model. |
+| `references/oh-my-pi` | oh-my-pi, a fork of pi with Rust parts (cloned 2026-12-05). Notes in `research/oh-my-pi.md`. |
+| `references/codex` | OpenAI Codex CLI (`codex-rs/` is the Rust workspace; see `app-server*`, `core`, `exec-server`, `tui`). |
+| `references/tmux` | tmux (C). |
+| `references/openssh-portable` | OpenSSH (C). `PROTOCOL*` files describe the protocol extensions. |
+| `references/tailscale` | Tailscale (Go). |
+| `..` (the parent folder) | tmux-controller as it is today (TypeScript): `src/core`, `src/harness`, `skills/`, `docs/`, `README.md`. |
+| `plans/` | The plans. `plans/research/` for research notes, `plans/reviews/` for reviews, `plans/partner/` for the planning partner's drafts. |
+
+The reference repos are read-only study material. Never edit them.
+
+## Rules for every agent on this team
+
+- **Planning only.** Do not write product code, install anything, run builds of the reference repos, commit, push, or use the network beyond what your CLI needs to run.
+- **Write only inside `plans/`**, and only the file named in your task.
+- **Say only what you checked.** Every claim about a reference repo carries a path (`references/tmux/server.c`, with a function name or line where it helps). Mark a guess as a guess.
+- **Stay on the task you were given.** If you see something important outside it, add one line under "Seen in passing" and go on.
+- **Keep notes dense.** No introductions, no summaries of the summary. Tables and lists over prose.
+- **End your turn with a short report**: the file you wrote, and at most five lines on what matters most. The lead reads the file.
+
+## Format of a research note (`plans/research/<name>.md`)
+
+1. **What it is**: the parts and how they talk to each other (processes, threads, sockets, protocols, files on disk).
+2. **The map**: a table of component, path, size (lines), what it does.
+3. **What we must keep**: the behaviour a rewrite in Rust cannot leave out, smallest useful core first.
+4. **What we can drop**: features and legacy we do not need.
+5. **Ideas worth taking**: design decisions that are good and why.
+6. **Weak spots**: what is slow, complicated or limiting, and what we could do better because we own every layer.
+7. **Open questions.**

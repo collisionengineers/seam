@@ -1,0 +1,72 @@
+# 28 · The Android app
+
+The owner's choice for the first real project built on Seam (O13, BRIEF item 20): an Android controller for Seam, built by Seam's own teams during the two weeks in which Seam and tmux-controller 0.2.0 run side by side. It is two things at once: the proof that the cutover works on real work, and a client the owner wants. When its first version is finished, the owner pairs a phone with a node by scanning a code, sees everything that is running, is told when something needs them, approves or denies with the whole command in front of them, and types to any agent.
+
+## Scope
+
+| First version (the cutover project) | After the mesh and the desktop app | Not planned |
+|---|---|---|
+| Pair with a node by QR code; reconnect by itself | A full member of the mesh: relay, hole punching, no other VPN app needed | A node running on the phone |
+| The overview as the home screen: machines, sessions, agents, "needs you" first | Terminal panes with a key bar; the pane wall | Editing code on the phone |
+| The approval inbox: whole command or diff, Allow / Deny / a reply | Push notifications when the app is closed | A Play Store release |
+| Agent panes: read the conversation, send a message, steer, interrupt, `/` and `@` | Attachments from the phone: a photo, a file, a share from another app | |
+| The team tree and task board, read only | Widgets, a quick-reply from the notification | |
+| A notification while the app holds a connection | iOS (a plan of its own if wanted) | |
+
+## Design
+
+**Structure.** A crate `seam-mobile` on top of `seam-client`, exactly as the desktop app is: the connection, the mirrors of node state, the view models and the action registry are shared ([13](13-terminal-client.md), [22](22-desktop-app.md), [26](26-interaction-design.md)); the app adds drawing, touch input and the Android lifecycle. Nothing important is stored on the phone except its device key and what it last saw.
+
+**Layout for a small screen.** The desktop's three columns become three screens: the overview (26's sidebar and "needs you" list), one pane (an agent's conversation with the composer at the bottom, or a view), and a sheet that slides up for the pane's menu or an approval. The composer keeps `/` and `@` with the same menus; the hints line becomes a row of buttons above the keyboard (mode, interrupt, attach, queue). Every action is the same registry entry as in the terminal, so "what can I do here" has one answer on all three clients.
+
+**Connecting.** The phone is a client with its own device key, admitted by pairing: `seam pair` on a node (or the connect view) shows a QR code; the app scans it, both sides show the same three words, the owner picks what the phone may do (watch, type, approve, everything). In the first version the link is the TLS transport with device keys (`10/P5a`) over a network that already works, which for the owner is the tailnet. Once [20](20-mesh-network.md) exists the phone joins the mesh itself and reaches nodes through our relay, without another VPN app.
+
+**Being told.** While the app holds a connection (in front, or as an Android foreground service for a session the owner chose to watch) it raises a notification for each new "needs you" entry, with Allow and Deny for approvals whose whole text fits. Being told when the app is closed needs a push service, which means a server of ours talking to Google's, or an open alternative; that is decided with the coordinator at M5 and is not in the first version.
+
+**Toolkit.** The desktop spike ([22](22-desktop-app.md) `D0`) records for each candidate whether it runs on Android; the app's own spike (`R0`) then tests the survivors on the owner's phone against what a phone needs: the on-screen keyboard with a text field that behaves, long lists that scroll smoothly, a terminal grid, the back gesture, rotation, being killed and restored. If the toolkit chosen for Windows passes, both apps share their widgets.
+
+**All Rust?** The app's code is Rust. Android starts apps through its own runtime, and notifications, the keyboard, the camera for the QR code and the foreground service are reached through Android's Java interfaces. As far as we know these can be called from Rust through bindings without us writing Java, and an app package can be built without Android's own build system, but we have not proven each one. `R0` lists exactly what, if anything, cannot be Rust; the owner then decides as with O3 (owner question N4).
+
+**Building it.** The Android tools (SDK and NDK) are installed on `rowan`, not here. A debug build is installed on the owner's phone over the tailnet; there is no store release, so the signing key is the owner's own.
+
+## Why this is the right first project
+
+- It uses every role: a lead, a planner, implementers in worktrees, reviewers of other model families, a tester on the build machine.
+- It exercises [27](27-agent-collaboration.md) for real: review requests with branches, files passed between agents, work on two machines.
+- It is built through the issue and pull-request procedure of [06](../06-build-process.md) from its first commit.
+- It is small enough to finish and real enough to be missed if it fails.
+- It makes "needs you" reachable from a pocket, which is what makes long-running teams comfortable to leave alone.
+
+## Work packages
+
+| ID | What | Crates | Needs | Done when |
+|---|---|---|---|---|
+| R0 | Spike: toolkit on Android; what cannot be Rust; an empty app built and installed from `rowan` (M4, first days) | mobile | 22/D0 | a signed debug package runs on the owner's phone; the list for N4 is written |
+| R1 | Connection and pairing: device key in the Android keystore, QR scan, the three words, reconnect (M4) | mobile, client | R0, 10/P5a | pair, kill the app, reopen: it reconnects without asking; a revoked phone is refused |
+| R2 | The overview screen with "needs you" first (M4) | mobile, client | R1, 23/V1 | matches the terminal's overview item for item on the same node |
+| R3 | The approval sheet: whole command or diff, Allow / Deny / reply, first valid answer wins (M4) | mobile, client | R2 | answered from the phone, every other client sees it resolve; a stale answer is refused |
+| R4 | Agent pane: items drawn, composer with `/` and `@`, steer, queue, interrupt, drafts (M4) | mobile, client | R2, 26/U6 | the composer table of 26 passes as a scripted test on the touch front-end |
+| R5 | Team tree and task board, read only (M4) | mobile, client | R2 | same content as the terminal's views |
+| R6 | Notifications while connected; the foreground service for a watched session (M4) | mobile | R3 | a new approval raises a notification within two seconds; Allow from it works |
+| R7 | Lifecycle: killed and restored, rotation, bad network, the back gesture (M4) | mobile | R4 | the app comes back to the same pane and draft after being killed |
+| R8 | Usability pass with the owner on their phone (M4, end of the two weeks) | mobile | R2 to R7 | the owner runs a team for a day from the phone and the desktop only |
+| R9 | Mesh membership on the phone (M5) | mobile, net | R1, 20/N9 | reaches a node on another network through our relay with no other VPN app |
+| R10 | Terminal panes with a key bar; the pane wall (M6, shared with the desktop) | mobile, client | R4, 22/D2a | a full-screen program is usable with the key bar |
+| R11 | Push when the app is closed; attachments from the phone (after the coordinator exists) | mobile, coord | R6, R9 | decided at M5 |
+
+## Tests
+
+View models are tested without a phone, as for the desktop. The touch front-end is driven by scripted input in an emulator in the nightly run on `rowan`; one real-phone check per release is done by hand with a short list.
+
+## Documentation
+
+`docs/guides/phone.md`: install, pair, what each permission is for, what the phone may do and how to revoke it.
+
+## Risks and open questions
+
+| Risk | What we do |
+|---|---|
+| Text input on Android is the hard part of any Rust toolkit | it is the first thing `R0` tests; if no candidate passes, the composer falls back to the system's own text field through bindings, and N4 is asked with that in it |
+| Two weeks is short | the first version is the left column of the scope table and nothing else; terminal panes, push and attachments are later packages |
+| A phone that can approve is a new way in | the phone's rights are chosen at pairing, shown in the nodes view and revocable from any client; approving can require the phone's own unlock |
+| The app competes with M5 to M7 for attention | after R8 it continues only with the packages that ride on the mesh and the desktop work (R9, R10) |

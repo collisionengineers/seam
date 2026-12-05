@@ -1,0 +1,179 @@
+# 02 · Repository, toolchain and how we build
+
+What the repository looks like on day one, what must be on the machine, and the rules every change follows. This is milestone M0 in the [roadmap](04-roadmap.md).
+
+## Where the code lives
+
+**Its own git repository**, not a folder of tmux-controller. The plans were written in a folder `tmc-harness/` inside the tmux-controller checkout. On 2026-12-06 that folder became this repository: `seam`, private, in the same organisation, checked out beside tmux-controller. tmux-controller keeps running from `~/tmc-stable` and is not touched.
+
+The reference repos are study material and are **not committed**. `references/` is ignored by git. `xtask refs` fetches each one at the pinned version in `references.toml`:
+
+| Reference | Version studied | Licence |
+|---|---|---|
+| tmux | development tree after 3.8 (`configure.ac` says `next-3.9`, `CHANGES` opens with 3.7c to 3.8; protocol 8) | ISC |
+| OpenSSH portable | 10.6p2 | BSD-style |
+| Tailscale | 1.107.0 | BSD-3-Clause |
+| Codex | the tree as copied on 2026-12-05 | Apache-2.0 |
+| pi | coding-agent 1.8.0 | check `references/pi` licence file at M0 |
+
+The copies here have no `.git`, so a version label is all we know. M0 fetches each from upstream, records the commit, and notes any difference from the copy studied (by content hash). We write our own code. Where we port an algorithm or a table closely (for example escape-sequence handling from tmux), the file says so and `NOTICE` carries the original licence.
+
+## Layout
+
+```
+seam/
+├─ Cargo.toml              workspace: members, shared dependency versions, lints, profiles
+├─ Cargo.lock              committed
+├─ rust-toolchain.toml     pinned stable toolchain + components + targets
+├─ rustfmt.toml  clippy.toml  deny.toml  .cargo/config.toml  .editorconfig
+├─ AGENTS.md               rules for agents working in this repo (short; points into docs/)
+├─ README.md  CHANGELOG.md  LICENSE  NOTICE
+├─ references.toml         pinned versions of the reference repos
+├─ crates/
+│   ├─ seam-base/  seam-proto/  seam-sys/  seam-store/
+│   ├─ seam-vt/  seam-mux/
+│   ├─ seam-llm/  seam-agent/  seam-tools/  seam-safety/
+│   ├─ seam-team/  seam-guest/  seam-ext/
+│   ├─ seam-net/  seam-coord/  seam-ssh/
+│   ├─ seam-node/  seam-client/  seam-tui/  seam-desktop/
+│   └─ seam/                the binary
+├─ xtask/                  developer tasks, in Rust (no make, no just, no shell scripts)
+├─ assets/                 files compiled into the binary
+│   ├─ profiles/           shipped profiles (lead, sublead, planner, reviewer, worker, explorer …)
+│   ├─ skills/             built-in knowledge for agents (how to lead, delegate, use panes …)
+│   ├─ workflows/          shipped workflows
+│   ├─ prompts/            system prompt sections
+│   ├─ shell/              shell integration snippets (bash, zsh, fish): a few lines of shell each; whether these are allowed under "all Rust" is the owner's call (05)
+│   └─ themes/  keys/      default theme and key tables
+├─ tests/
+│   ├─ e2e/                whole-node tests: start a node, drive it through the protocol
+│   ├─ interop/            against real tmux, OpenSSH, vendor CLIs (opt-in, need the programs)
+│   ├─ corpus/             recorded terminal traces and model streams
+│   └─ fakes/              fake model provider, fake guest CLI, fake sshd, fake relay
+├─ benches/                performance tests with budgets
+├─ fuzz/                   fuzz targets (parser, protocol decoder, ssh packets, net packets)
+├─ docs/                   the book (see 03-documentation)
+├─ plans/                  these plans; each moves into docs/ as its area is built
+└─ references/             (ignored) study material
+```
+
+Crate contents and dependency rules are in [01-architecture](01-architecture.md#the-crates). Each crate has a `README.md` saying what it is for, what it must never depend on, and where its tests are.
+
+## What must be on the machine
+
+Checked on this machine (Ubuntu 26.04 under WSL2, x86-64, 8 cores, 12 GB memory, 395 GB free) on 2026-12-05.
+
+| Need | State here | M0 action |
+|---|---|---|
+| `rustup` with a pinned stable toolchain, `rustfmt`, `clippy`, `rust-src`, `rust-analyzer`, `llvm-tools` | **missing** (no `rustc`, `cargo`, `rustup`) | install rustup for this user; the toolchain comes from `rust-toolchain.toml` |
+| a nightly toolchain | missing | install beside stable, used only for fuzzing and `cargo udeps` |
+| target `x86_64-unknown-linux-musl` (static node binary) | missing | `rustup target add`; needs `musl-tools` |
+| target `x86_64-pc-windows-msvc` (desktop app) | missing | build on the Windows machine (cealex, reachable over ssh) through CI, and locally with `cargo-xwin`; decide at M0 which is the release path |
+| C compiler and `make` (for the few `-sys` crates we allow) | gcc present | none |
+| `pkg-config` | present | none |
+| fast linker (`mold`), `clang` | missing | install; `.cargo/config.toml` uses mold for dev builds |
+| `cmake` | missing | only if we choose the aws-lc crypto backend ([05](05-decisions.md)); otherwise not needed |
+| `git` 2.53 | present | none |
+| GUI build libraries for the desktop app on Linux (X11/Wayland, xkbcommon, Vulkan or GL headers) | not checked | install when the desktop track starts; the app's target is Windows, Linux builds are for development |
+| kernel features for the sandbox: user namespaces, Landlock, seccomp, cgroup v2 | user namespaces on, cgroup v2 mounted, `bwrap` present, systemd user session running. The Landlock line was not readable from here | `seam doctor` checks all four at run time; M0 writes the check |
+| `/dev/net/tun` | present | used only by the later IP mode of the mesh |
+| programs for interop tests: `tmux` 3.8, `ssh`/`sshd`, `tailscale`, the vendor CLIs | all present | none |
+
+Cargo tools, installed by `xtask setup` at pinned versions: `cargo-nextest` (test runner), `cargo-deny` (licences, advisories, banned crates), `cargo-insta` (snapshot tests), `cargo-llvm-cov` (coverage), `cargo-machete` (unused dependencies), `cargo-fuzz`, `cargo-xwin`, `sccache`, `mdbook`, `hyperfine`, `samply`.
+
+**Nothing in this table is installed by the planning work.** Installing is the first step of M0 and is the owner's go-ahead ([05](05-decisions.md#for-the-owner)).
+
+One step is by hand: installing rustup (`xtask` needs cargo to exist). After that `xtask setup` installs what is missing and prints what it did. `xtask doctor` checks the machine against this table and fails with the exact command to run. Both are written in M0 and both are how a second developer machine (or an agent's fresh worktree) gets ready.
+
+### Memory on this machine
+
+12 GB with several agents running is tight for Rust release builds with link-time optimisation. Rules: dev builds use mold, `debug = "line-tables-only"` and split debug info; `[profile.release]` uses thin LTO and `codegen-units = 16`; a `dist` profile (fat LTO, one codegen unit, stripped) is built only for releases and only one at a time; `sccache` is on; cargo `jobs` is capped in `.cargo/config.toml` when `xtask doctor` sees less than 16 GB. Heavy builds can go to another node once the mesh exists. Until then a build lock in `xtask` limits how many worktrees compile at once (the number is measured in M0: [04](04-roadmap.md), "Build capacity"), dependencies are built once per toolchain and shared through `sccache`, and each worktree's build runs under a memory limit so one runaway link step cannot take the machine down.
+
+## Dependencies
+
+Policy:
+
+1. **Pure Rust first.** A crate with C or C++ inside needs a line in `deny.toml` and a reason in [05-decisions](05-decisions.md). The node binary must build for musl as one static file.
+2. **Few and well kept.** Every new dependency is named in the pull request with what it replaces and what it costs in build time and size. `cargo-deny` and `cargo-machete` run in CI.
+3. **We write the parts that are the product** (emulator, multiplexer, protocol, agent loop, path layer, ssh protocol). We do not write cryptographic primitives, a QUIC stack, TLS, an async runtime, or a GPU text renderer.
+4. **Versions are pinned in the workspace `Cargo.toml`** and updated on purpose, not by drift.
+
+Candidates, with the version current on crates.io on 2026-12-05. Each is confirmed or replaced in the area's first spike; none is settled by this table.
+
+| Use | Candidate | Notes |
+|---|---|---|
+| async runtime | `tokio` 1.54 | one runtime for the node; current-thread where a crate allows |
+| serialisation | `serde` 1.0, `serde_json`, `postcard` 1.2 (binary form) | binary form is a spike: postcard against MessagePack (`rmp-serde`) |
+| schema | `schemars` 1.2 | protocol and config schemas, generated |
+| command line | `clap` 4.6 | also generates the command reference |
+| embedded index | `redb` 5.0 | pure Rust; `fjall` 3.1 is the alternative. Not SQLite (C) |
+| search index | `tantivy` 0.27 | later, for search across transcripts and scrollback |
+| escape parser | `vte` 0.15 for the state machine at first; our own grid and screen | decide in the emulator spike whether to keep `vte` |
+| PTY and Linux calls | `rustix` 1.1 | our own PTY code in `seam-sys`; `portable-pty` 0.9 only as a reference |
+| sandbox | `landlock` 0.4, `seccompiler` 0.5 | namespaces by our own code over `rustix` |
+| HTTP client | `hyper` 1.13 + `rustls` 0.23, or `reqwest` 0.13 | model providers; streaming responses are parsed by our code |
+| TLS and QUIC | `rustls` 0.23, `quinn` 0.11 | crypto backend is a decision: `ring` 0.17, `aws-lc-rs` 1.19 (C), or the pure-Rust provider (`rustls-rustcrypto`, still a pre-release) |
+| keys and ciphers | `ed25519-dalek` 3, `x25519-dalek` 3, `chacha20poly1305` 0.11, `ml-kem` 0.3, `ssh-key` 0.7 | RustCrypto family, pure Rust |
+| MCP | our own small client and server; `rmcp` 3.12 as reference | MCP is a small protocol; pi wrote its own client in 5.8k lines |
+| git | the `git` program behind a trait at first; `gix` 0.91 evaluated later | |
+| markdown, diff, highlight | `pulldown-cmark` 0.13, `similar` 3.2, `syntect` 5.3 or `tree-sitter` 0.27 | shared by both clients through `seam-client` |
+| compression | `lz4_flex` 0.14 (recordings, pure Rust), `ruzstd` or `zstd` | `zstd` is C; prefer lz4 unless size matters |
+| desktop | one of `gpui` 0.2 + `gpui-component` 0.12, `iced` 0.14, `egui` 0.38; all on `wgpu` 31 / `cosmic-text` 0.19 | chosen by a spike ([areas/22](areas/22-desktop-app.md)) |
+| tests | `insta` 1.49, `proptest` 1.12, `criterion` 0.8 | |
+| logging | `tracing` 0.1 | structured; the node's own log is one of its event streams |
+
+Reference implementations we read but do not depend on: `russh` 0.66 (ssh), `iroh` 1.6 (path layer on QUIC), `boringtun` 0.7 (WireGuard), `alacritty_terminal` 0.26 and `vt100` 0.18 (emulators), `ratatui` 0.30 (terminal widgets).
+
+## Rules for code
+
+- **Lints** are set once in the workspace: `unsafe_code = "deny"` everywhere except `seam-sys` (where each `unsafe` block has a `// SAFETY:` comment), `clippy::all` and a chosen set of `clippy::pedantic`, `missing_docs` on public items of library crates, no `unwrap` or `expect` outside tests and `xtask`, no holding a lock across an `await`.
+- **Errors**: one error type per crate with `thiserror`-style enums; protocol errors have stable codes. `anyhow`-style catch-alls only in the binary and `xtask`.
+- **No blocking in async code**; file and process work goes through `seam-sys`.
+- **Panics** are bugs. Each agent, pane, connection and link runs in a task whose panic is caught, logged and turned into an event; the node keeps running.
+- **Formatting** by `rustfmt`, checked in CI.
+- **Every public protocol type** derives the schema and has a doc comment; the doc comment is the reference documentation.
+
+## Tests
+
+| Kind | Where | What |
+|---|---|---|
+| unit | beside the code | pure logic; the emulator, layouts, rules, the loop with a fake model |
+| snapshot | `insta` | rendered screens of the terminal client, protocol messages, schema files |
+| property | `proptest` | emulator invariants, layout arithmetic, protocol round trips, log replay |
+| corpus | `tests/corpus` | recorded terminal traces (ported from tmux's `bench/`: neovim, vim, emacs, btop, fzf, less, top; plus our own of each vendor CLI) replayed through the emulator and compared with stored grids; recorded model streams replayed through the loop |
+| differential | `tests/interop` | the same trace through tmux and through `seam-vt`, grids compared cell by cell |
+| end to end | `tests/e2e` | a real node in a temp folder, driven over the protocol: attach, split, spawn, send, approve, restart in place |
+| interop | `tests/interop` | our ssh against OpenSSH both ways; our MCP against real clients; each guest adapter against the real CLI (opt-in, needs logins) |
+| network | `tests/e2e/net` | several nodes in network namespaces with simulated NATs, loss and delay; relay fallback and upgrade to direct |
+| fuzz | `fuzz/` | every decoder that reads bytes from outside: escape parser, protocol, ssh, net packets, config |
+| performance | `benches/` | the budgets below, run in CI on one fixed machine and compared with the last release |
+
+The fake model provider (pi's idea) is built in M0. No test in the default run needs a network, a login or a paid model.
+
+## Performance budgets
+
+These are **targets to be measured, not facts**. No Rust has been built or timed yet. Each is measured in the milestone named, on this machine (8 cores, 12 GB), unloaded, with the workload stated; after that CI holds the measured figure (median and 99th percentile) and a change that breaks it needs a reason in the pull request. A target that turns out wrong is corrected in this table with the measurement beside it.
+
+| What | Workload | Target | Measured in |
+|---|---|---|---|
+| node memory, idle | no panes, no agents, no links; resident and proportional set size | under 15 MB | M1 |
+| one more idle agent | marginal heap for a thread with 200 items loaded; its child processes counted separately | under 1 MB | M2 |
+| one terminal pane | 80 columns, 10 000 lines of ordinary shell output, old history lines compressed | under 3 MB (an uncompressed grid is about 5 bytes a cell, so 4 MB before overhead: compression is what makes this possible) | M1 |
+| attach | `seam` to a running node on the same machine, warm file cache, one 200×50 pane: first full frame | under 30 ms median | M1 |
+| cold start | start node, create session, first frame; warm file cache, empty state | under 150 ms median | M1 |
+| key to echo | added by Seam between key press and the echoed cell, local, unloaded | under 2 ms median, under 10 ms at the 99th percentile | M1 |
+| emulator throughput | the tmux bench traces, same sizes, grids compared for correctness first | at least tmux's | M1 |
+| idle behaviour | node with no links and nothing due | no periodic polling: zero wakeups. With links up: only keep-alives, coalesced, counted per minute and reported | M1, M5 |
+| turn end to lead's wake | one node; measured twice: with the journal sync on this machine's disk, and with the sync stubbed out | under 5 ms median for the part without the sync; the sync's own time is reported beside it and has no target (it belongs to the disk) | M3 |
+| node binary | static, stripped, all version 1 features | under 25 MB (to be revisited when QUIC, TLS and ssh are in) | M5 |
+| build | clean dev build of the workspace without the desktop app | under 4 minutes; rebuild after a one-crate change under 10 s | every milestone |
+
+## Continuous integration
+
+On every pull request: format, lints, `cargo-deny`, build for Linux glibc and musl, build of the client crates for Windows, unit + snapshot + property + corpus + end-to-end tests, schema and generated docs are up to date (`xtask check-generated`), docs build. Nightly: fuzzing for a fixed time, interop tests on a machine with the programs and logins, the network suite, performance run, Windows desktop build on the Windows machine.
+
+Releases are built by `xtask dist`: static musl node binary, Windows desktop installer, checksums, changelog. How a new binary reaches every node is the mesh's job once it exists (`seam node update`), and until then it is a copy.
+
+## Branches and reviews
+
+`main` is always green. Work happens on branches in worktrees, one per agent, one pull request per work package. The owner's rule (O15): a GLM model and a GPT model review every pull request, and Opus is the final reviewer before the merge unless the owner names Fable. Issues, labels, the steps from issue to merge and the machines are in [06](06-build-process.md). Merges are done away from the main checkout (see the existing lesson in tmux-controller: never merge in a checkout that running agents use).

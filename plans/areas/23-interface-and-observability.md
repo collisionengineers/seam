@@ -1,0 +1,114 @@
+# 23 · What a person sees: interface and observability
+
+The owner asked what we can show once every layer is ours. This area owns the answer as a whole: which views exist, what each shows, where the data comes from, and what the node must record for them. The drawing is done by the terminal client ([areas/13](13-terminal-client.md)) and the desktop app ([areas/22](22-desktop-app.md)); how a person operates them (menus, mouse, the overview, commands) is [areas/26](26-interaction-design.md); the view models are shared in `seam-client`. When this area is finished, a person can answer "what is everyone doing, what needs me, what did it cost, what went wrong and when" from either client without reading a single scrollback.
+
+## Scope
+
+| In version 1 | Later (M8) | Never |
+|---|---|---|
+| Status line and pane borders fed by node state | Timeline across a team with replay of panes and threads at a chosen moment | Decoration that costs redraws when nothing changed |
+| Views as panes: approval inbox, team tree, task board, mail, jobs and runs, usage, nodes and links, node log | Search across all transcripts and scrollback on all nodes | A view that needs data only one client has |
+| "Needs you" as one concept: approvals, questions, failures, finished work | Digest: "what happened while I was away", written by a model from the event range | |
+| Presence: who is attached, who is looking at what | Recording limits raised, export of a session as a shareable file | |
+| Command blocks in terminal panes: jump, fold, copy output, rerun, exit status | Metrics export for outside dashboards | |
+| Links between things: a tool call ↔ its pane and block; mail ↔ the turn that caused it; a task ↔ its agent and branch | | |
+| Per-pane recording within a size limit; replay of one pane | | |
+| Notifications with rules (what interrupts, what waits) | | |
+
+## Design
+
+### One source: the bus and the projections
+
+Every view is a subscription to node state ([areas/10](10-protocol.md), attach) or a query over projections ([areas/11](11-node-and-store.md)). No view scrapes a pane or keeps its own bookkeeping. The same view model in `seam-client` feeds both clients, so the terminal client's task board and the desktop app's are the same data with different drawing.
+
+### Attention: "needs you"
+
+Today the lead learns that something needs a person from a notice in its inbox and the person from a pane border. Here there is one list, built by the node, of things waiting for a person, in order of urgency:
+
+| Kind | From | Cleared when |
+|---|---|---|
+| approval | [areas/17](17-safety.md) | answered or expired |
+| question | an agent's `ask` tool | answered |
+| failure | an agent in `failed`, a job or run that failed, a node or link down | acknowledged or recovered |
+| finished | a turn that ended with a report addressed to the person | read |
+| stuck | time since the last *observed* progress, with its source named. Measured exactly: a model request open too long, a tool call running past its usual time. A guess, shown as one ("possibly waiting, quiet for 4 min"): a terminal program that has printed nothing; a quiet screen cannot prove a program waits for input | resolved or dismissed |
+
+It shows as a count in the status line, a view pane, the desktop's inbox, and notifications. **Presence** decides how loudly: the node knows which clients are attached and which pane each is looking at, so something a person is looking at does not also ring *for that person* (another person's focus never silences it for you, and focus older than a minute without input does not count). Each person acknowledges for themselves, per device. With no client attached, the item is kept and delivered when one attaches; version 1 has no push channel to a closed app or a phone, and says so (a running desktop app in the background is attached and does get it).
+
+Every list, count, preview and notification is filtered for the person asking, at the node that owns the object, when it is read and again when it is delivered: seeing a node does not mean seeing its approvals. Data from a node that cannot be reached is shown as unavailable with its age, never as empty; a node's "down" becomes "unknown" when the node that observed it is itself unreachable.
+
+### The views
+
+| View | Shows | Data |
+|---|---|---|
+| **Team tree** | lead → sub-leads → workers and guests; per agent: state with duration, model and level, current tool, tokens and cost this turn and in total, unread mail, branch, node. Keys: open pane, message, interrupt, stop | roster, thread state, usage |
+| **Approval inbox** | every pending approval on every node the client can see: exact request, diff or command, the agent's reason, who may answer; answer in place | approvals |
+| **Task board** | tasks by state with owner, dependencies, age, links to plan file and result | tasks |
+| **Mail** | threads of messages between agents and people; which turn each caused | mail, thread links |
+| **Jobs and runs** | one-shot jobs and workflow runs: steps, state, time active against time waiting for approval, outputs | jobs, runs |
+| **Usage** | tokens and cost by agent, team, model, day; budgets and how full; rate-limit waits. Each figure is marked as reported by the provider, estimated by us, or missing; cost is tokens times the price table of that day and is an estimate of the bill, not the bill | usage projection |
+| **Nodes and links** | each node: load, memory, agents, panes, version; each link: direct or relayed, latency, last change; forwards and named ports | mesh map, node reports |
+| **Activity** | the node's recent events as a readable feed with filters (this team, this agent, errors only) | bus |
+| **Node log and doctor** | the node's own log; health checks with fixes | node |
+
+In the terminal client these are view panes (they sit in the layout like any pane, can be split, floated, zoomed). In the desktop app they are panels and can also be docked as panes.
+
+### Status line and borders
+
+Drawn by each client from subscriptions; nothing is written into a config file or evaluated as a format string (tmc's HUD today passes model text through tmux formats and a shell: `research/tmc-today.md` §6, "Pane sizing and visuals"). Default status line: session and window, the "needs you" count, team summary (`3 working · 1 waiting · 2 idle`), cost today, node and link state. A pane's border shows what it is (agent name and state, or the running command and its last exit status), who is typing in it, and whether its size is clipped for this client. All of it is themeable and can be turned off.
+
+### Terminal panes people can navigate
+
+With shell integration ([areas/12](12-multiplexer.md)) the node marks command blocks. That gives, in both clients: jump to previous or next command, fold a command's output, copy one command's output, a mark in the scrollbar for failures, and how long each command took. Marks come from the shell and can be missing or forged by a program, so a block is shown with how it was established (marks, or the node's own process for an agent's command), and "run again" is never inferred from screen text: it is offered only where the node itself started the command and knows its folder and input, and it is a new, checked action. When an agent ran the command, the block links back to the tool call in its transcript, and the tool call links to the block.
+
+### Recording and replay
+
+- **Threads** are kept in the journal: every committed item. Not kept: the tail of an answer that was streaming when the node died, and whatever a retention or redaction setting removed; both leave a visible mark.
+- **Panes** are recorded as raw output with timing, sizes and marks, compressed, within a size limit per pane (default generous, configurable, oldest dropped first, and the pane says how far back it reaches).
+- **Replay of one pane** (version 1): scrub through what the recording still holds, in either client; the replay shows where it starts (from a saved screen state, or from nothing), every gap, and every resize. Export in the asciicast format for sharing.
+- **Timeline** (M8): one time axis for a team with turns, tool calls, messages, approvals and failures as marks; pick a moment and each open pane and transcript shows that moment. Across nodes the order is by cause where a link exists (a message and the turn it started) and by clock otherwise, and the view says which.
+- **Privacy**: recording can be turned off per pane, per session or entirely; panes running under `ask`/password prompts are not special-cased (we cannot know), so the setting and the limit are the control. Recordings never leave the node unless exported.
+
+### Search (M8, with a small version 1)
+
+Version 1: search within one thread and within one pane's history and recording. M8: an index over all transcripts, mail and pane text on a node, and a fan-out query to the nodes a person can see.
+
+### Digest (M8)
+
+"What happened since I detached": the node takes the event range since that client's last presence, and a small model writes a short account with links (which tasks finished, what was approved by whom, what failed, what is waiting). Without a model it is the activity feed filtered to that range.
+
+## Better because the layers are one
+
+Every row above uses at least two of the layers that are separate tools today: the team tree needs agent state and usage; the inbox needs approvals as objects and clients as node members; command blocks linked to tool calls need the multiplexer and the agent; the nodes view needs the mesh; presence-aware notification needs the node to know its clients. None of them is possible by scraping.
+
+## Work packages
+
+| ID | Package | Crates | Needs | Done when |
+|---|---|---|---|---|
+| V1 | View-model framework in `seam-client`: subscription → model → change set; snapshot tests | client | 10/P4 | a scripted event stream yields identical models on Linux and Windows builds, including across a queue overflow and resync, and after a permission is removed mid-stream |
+| V2 | Status line and border models; presence in the node (who is attached, focused object) | client, node | V1, areas/12 | two clients on one pane each see the other; idle clients cause no redraws |
+| V3 | "Needs you" list in the node with the five kinds, clear rules and urgency, filtered per person | node, safety, team | 17/F5, 14/A9 | scripted run: every case appears once and clears on its condition, across a node restart, a client disconnect and two people answering at once |
+| V4 | Team tree, task board, mail, jobs/runs view models | client | V1, areas/18 | each matches `seam status`/`task list`/`jobs` output for the same state |
+| V5 | Usage projection and view, with reported/estimated/missing | store, client | 15/L8 | sums equal the per-turn usage items; a provider that reports nothing shows as estimated; a missing node shows as unavailable |
+| V6 | Command-block navigation and the two-way link to tool calls | client, mux, tools | 12/M7, 12/M11, 14/A5 | from a tool call, one key opens its block; from a block, one key opens the call; a block made from forged marks is labelled as unverified |
+| V7 | Pane recording limit, per-pane replay, asciicast export | mux, client | 12/M13 | a recorded vim session with two resizes, a gap and a truncated start replays to the same screens at its checkpoints and shows the gap |
+| V8 | Notification rules, per-person acknowledgement, delivery to attached clients, kept for later when none is | node, client | V3 | a thing one person looks at does not notify *that* person and does notify another; stale focus does not silence; with no client attached it is kept and delivered on attach; a viewer whose right was revoked gets nothing more |
+| V9 | Nodes and links view | client | 20/N14 | matches `seam net status`; a partitioned node shows as unknown with its age |
+| V10 | Timeline (M8) | store, client | V7, journal causal links, recordings retained | a scripted two-node run shows messages before the turns they caused, whatever the clocks say; a range without a recording says so |
+| V11 | Search index and fan-out, filtered by what the asker may see (M8); digest (M8) | store, node | V10 | a phrase typed in a pane yesterday on another node is found by its owner and not by a person without access to that pane |
+
+## Tests
+
+View models are pure functions of event streams, so they are snapshot-tested without any UI. A "no change, no redraw" test counts frames in both clients while the node is idle. Recording replay is checked cell by cell against the live grid.
+
+## Documentation
+
+`docs/guides/watching-a-team.md`, `docs/reference/views.md`, `docs/reference/status-line.md`, `docs/guides/recording-and-replay.md`. Built-in skill for leads: how to read the team's state through tools instead of screens.
+
+## Risks and open questions
+
+| Question | Settled by |
+|---|---|
+| "Stuck" thresholds that are right often enough to be trusted | start with only the exact signals (open request age, tool time against its own history); tune during M3 use |
+| Recording size on busy panes | measure in M1 on the bench traces and a day of real use; the limit is per pane and visible |
+| How much of this belongs in version 1 | the table's first column is the proposal; the owner can move rows |

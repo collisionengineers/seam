@@ -1,0 +1,184 @@
+# 04 · Roadmap
+
+The order of the work, what each milestone delivers by itself, what must be proven before we build on it, and how the building is organised. Work packages are named `area/ID` (for example `11/S2` is package S2 in [areas/11](areas/11-node-and-store.md)).
+
+No dates. The unit is the work package (one agent, one worktree, one to three days) and the milestone (usable by itself). How fast milestones pass depends on how many tracks run at once, which is the owner's choice of agents and budget.
+
+## Version 1
+
+**Version 1 is milestones M0 to M7**: a Linux node with multiplexer, native agent, teams, guests, mesh and ssh, a terminal client, and the desktop app on Windows. M8 and the Windows node come after.
+
+## Gates: prove these before building on them
+
+The reviews asked for three proofs before the architecture is frozen. Each ends with a written record in `docs/decisions/` with its measurements. If one fails, the plan changes there and not six milestones later. A gate passed by a prototype proves the design, not the product: each also names the production packages whose own checks must pass later.
+
+| Gate | Proves | Packages | When | If it fails |
+|---|---|---|---|---|
+| **G1 Commit** | with one committer validating against staged state: an acknowledged change is durable, each operation commits at most once, a retry gets the first result. Cases: accept input; turn end → mail → wake; task claim; two competing approval answers and two competing claims in one batch; duplicate keys in one batch. Faults: torn and dropped writes, failed sync, crash between sync and reply, a corrupt record in the middle. A started outside effect with no outcome is a separate case and must come back as *unknown* | `11/S2`, `S2a`, `S2b`, `S2c`, `S2d` | M0 | the same contracts on an embedded transactional database as the journal (compared in S2d; a C database only if the owner allows it, [05](05-decisions.md) O5) |
+| **G2 Link** | two unprivileged processes (real Linux and real Windows) behind simulated NATs: an authenticated, end-to-end encrypted connection through a TCP/TLS relay; wrong peer keys refused; simultaneous dials settle on one link; direct upgrade and fall back; and, measured, whether a live stream survives the switch | `20/N0` | M0–M1, decided before the relay and path-switching packages (`20/N8`, `N9`, `N13`) are designed. Direct links between machines that can already reach each other (M5a, `20/N1` to `N4`) need only the gate's first part, an authenticated direct link, and do not wait for the rest | if only the *switch* fails: reattach-only transport, which is already the promise. If the relayed connection or peer authentication itself fails: M5 is blocked and the transport is redesigned; there is no fallback under that |
+| **G3 Confinement** | on every machine configuration we support (full kernel features; no user namespaces; an older Landlock; WSL2): a command run for an agent cannot write outside its folders, read the node's state or secrets, use a descriptor it was not given, reach the node's socket, reach the network under `none`, or outlive its agent; a swapped link between check and open does not get through; where a feature is missing, the profile that needs it is refused | `17/F3`, `F6`, `F7` | M2, **before the first tool that acts for a model is switched on** | that configuration runs only profiles it can enforce (in the worst case: ask for everything, no unattended agents) and says so; the sandbox design is revisited for it |
+
+"Two clients on one pane and one agent" (sizes, input order, per-person drafts from two devices, a slow client, the input lease, a client that never takes its clipboard events) is not a gate, because its rules are settled; it is a **joined prototype** at the end of M1 and an exit check of M2 on the production packages.
+
+Six more spikes decide a choice or find a problem early:
+
+| Spike | Decides | Package | When |
+|---|---|---|---|
+| Emulator | keep the `vte` parser or write ours; rows-of-runs or damage rectangles on the wire | `12/M1`, `M2`, `M6` | M0 |
+| Holder | whether panes can outlive the node through a separate process that is the only PTY reader, and what it costs per byte | `11/S11` | early M1; if it passes, planned restart through it (`11/S13`) follows in M1 so the people and agents building Seam inside Seam keep their panes across each new build; take-back after a crash (`11/S12`) is hardened in M2 |
+| Guests, early | can a Rust node wake a Claude Code lead that is idle, deliver to a busy one, and exchange two matched turns with each of the five vendor CLIs in its own interface; one final report, an approval and a denial, a person taking over | `19/G1`, `G2` and the first slice of `G4`, `G7`, `G9`, `G11`, `G12` as probes | end of M1 to M2, long before the cutover depends on it |
+| Desktop toolkit | which Rust GUI toolkit | `22/D0` | M1 |
+| Extension by a model | can an agent write a working extension in one turn from the SDK and one example | `16/C10` | M3 |
+| ssh wire layer | a maintained library or our own, after the owner's answer | `21/S9` | before M7 |
+
+## Milestones
+
+Each row says what a person can do at the end that they could not do before.
+
+### M0 · Foundations
+
+Repository, toolchain and rules ([02](02-repo-and-toolchain.md)); the book skeleton and generators ([03](03-documentation.md) X1 to X7); protocol core (`10/P1` to `P7`); journal, committer and node skeleton (`11/S1` to `S5`, gate G1); the capability type and the broker interface with a fake broker (`17/F1`, `14/A4`); the fake model provider (`15`); build capacity (below); the emulator's grid and parser with the trace corpus (`12/M1`, `M2`); Windows CI for the crates that exist (`24/W0`); gate G2 started.
+
+**Build capacity** is planned here because it sets the pace before any milestone does: this machine has 8 cores and 12 GB, and several agents each compiling the workspace in their own worktree will exhaust it. M0 sets up a shared compiler cache (`sccache`), one shared dependency build per toolchain, a limit on how many agents compile at once (a lock the build wrapper takes; `xtask` enforces it), memory limits per worktree build, and measures how many building agents the machine carries. More than that needs a second Linux machine ([05](05-decisions.md) O15).
+
+**Usable as:** nothing for a user yet. For builders: `seam node` starts, a test client attaches to a fake object and resyncs correctly, the journal passes the fault suite, the corpus replays.
+
+**Exit check:** gate G1 passed; both reviewers sign off the protocol core and the journal contract. From here the tracks share one vocabulary.
+
+### M1 · Multiplexer and terminal client
+
+`seam-vt` complete for the first tier of programs; panes, sessions, windows, layouts, size policy, grid sync, recording, command blocks (`12`); the terminal client's compositor, input, copy mode, prompt (`13`, without agent panes); the easy-multiplexer parts of [areas/26](areas/26-interaction-design.md) (`26/U1` to `U5`: menu, mouse, tab bar, presets); holder spike and planned restart (`11/S11`, `S13`); desktop toolkit spike (`22/D0`); gate G2 decided; the two-clients prototype; the early guest probes.
+
+**Usable as:** a small, fast multiplexer that needs no manual: mouse, tabs, a menu, an overview. Detach, attach from two terminals, splits and floats, scrollback and search. Panes survive a planned restart if the holder spike passed; a crash still ends them until M2.
+
+**Exit check:** differential tests against tmux pass on the corpus or every difference is listed with its reason; the installed version of each of Claude Code, Codex, pi, opencode and agy completes a scripted session in a pane (this proves those versions and those sessions; the nightly adapter tests in M4 are what keeps proving it); targets for memory, attach and echo are measured and written into [02](02-repo-and-toolchain.md).
+
+### M2 · The native agent  (parallel track from M0)
+
+In this order inside the milestone, because nothing that acts for a model may come before what confines it:
+
+1. Rules and modes, the real broker with file access by handle, the baseline sandbox, cgroups (`17/F2` to `F4`, `F6`, `F7`): **gate G3**. Network inside the sandbox is `none` or `all` until M4; a profile that asks for an allow-list before then is refused, never widened.
+2. Configuration layers, profiles, trust (`16/C1` to `C5`) and approvals as objects (`17/F5`), which the model layer's credentials and scheduler need; then the model layer with three provider families (`15`; its budget hook is wired when `17/F9` exists in M3); the loop and threads (`14/A1` to `A3`); then the real tools and `seam exec` (`14/A4a`, `A5`, `A10`).
+3. Agent panes and the composer in the terminal client (`13`, `26/U6` to `U9`, `U13`): `/` commands, `@` mentions, modes, the queue; command hooks (`16/C6`, `C7`).
+4. Take-back after a crash through the holder (`11/S12`).
+
+**Usable as:** a coding agent that outlives its terminal. Start `seam` in a project, give it work, close the terminal, reattach from another, watch it from two clients, answer its approvals. A first desktop preview over a local connection can follow here (`22/D1` to `D5`).
+
+**Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16`; the fault suite covers every commit point of a turn; the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed.
+
+### M3 · Native teams
+
+Teams and the tree, spawn with or without panes, fork, mail, wait, tasks, reports and roll-up, jobs and swarms, limits down the tree, budgets by reservation (`17/F9`), approval routing through the team (`18/T1` to `T8`), view panes and "needs you" (`23`), the overview and team layouts (`26/U10`, `U11`); how agents work together: attachments, branch hand-over, the shared folder, edit awareness and reading a teammate's pane (`27/K1` to `K8`, `K11`). On the agent track, in parallel: the extension host and SDK, extensions as sandboxed processes, the model-written-extension spike (`16/C8` to `C10`), and the MCP client (`16/C11`), so native agents use MCP servers.
+
+**Usable as:** a lead with native workers. One agent plans, spawns three workers that share its context, collects their reports, has a reviewer on another model check the result. Fifty agents on one machine.
+
+**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state.
+
+### M4 · Guests and cutover
+
+Guest bridges, screen and structured, in the order set in `19`; the MCP server with today's tool names; workflow files with a durable runner, and worktrees (`18/T9` to `T11`; today's files run unchanged); network allow-lists (`17/F8`); survey, resources, cleanup, doctor, settings (`18/T12` to `T14c`); import from tmc 0.2.0 and side-by-side running (`25`); attachments for guests (`27/K9`); the Android app's first version as the cutover's real project (`28/R0` to `R8`).
+
+**Usable as:** a replacement for tmux-controller for local work. A Claude Code lead runs a team of Claude, Codex, pi, opencode and agy teammates on the Rust node, with the same tool calls it makes today.
+
+**The real project of the cutover** (owner, O13) is an Android controller app for Seam ([areas/28](areas/28-android-app.md)), built by Seam's own teams through the procedure of [06](06-build-process.md) during the two weeks in which Seam and tmux-controller 0.2.0 run side by side. It reaches a node over a network that already works; the mesh comes with M5.
+
+**The cutover is a decision, not a date.** It is local only, for the vendor CLI versions that were tested, after the owner signs off a rehearsal on a real piece of work; tmux-controller 0.2.0 stays installed and usable beside it, and the way back is tested ([areas/25](areas/25-migration.md)). Work on other machines, in the cloud and through the desktop app moves at its own gates (M5, M6, M7). A path that only works by hand does not close its parity row.
+
+**Exit check:** the parity list (`docs/parity.md`) has no open row for local work, each closed by a deterministic test and, where it claims something about a vendor's CLI, a dated live result with the version it was run against (a skipped live test does not close a row); the plugin rows of [areas/19](areas/19-guest-agents.md), "The plugin and MCP, both ways" (Claude Code and agy leading with the plugin as installed today; guests as teammates; a mixed team); evidence for the five vendor paths, the old MCP tool schemas, a nested team, approvals, wake, a durable workflow and a worktree; the rehearsal in `25` (move, work, roll back, move again) passes; the escape suite passes with guests inside the sandbox.
+
+### M5 · Mesh
+
+M5a static peers and direct links, remote panes and agents, reattach; M5b coordinator, relay, pairing, mail outbox, named ports, node update; M5c hole punching (`20`); `seam node add` through the `ssh` program and plain-sshd panes through it (`21/S1` to `S8`); remote teams (`18/T15a` to `T15c`); cloud jobs at both providers (`18/T17a`, `T17b`); the connect view and its commands (`26/U12`); the nodes view (`23/V9`). `seam-ssh` is created here as the narrow adapter around the `ssh` program; its own wire layer is M7. M5a (static peers, direct authenticated links on addresses that already work) does not wait for gate G2; M5b and M5c do.
+
+**Usable as:** every machine with a node is one system. A window mixes panes from three machines; a lead spawns a worker on the build server; a laptop on another network reaches home through the relay.
+
+**Before node update over the mesh is switched on (`20/N15`):** how releases are signed, where the signing key is kept, and how it is rotated is decided and built ([05](05-decisions.md) O11). An unsigned build copied by hand is a development path only.
+
+**Exit check:** the NAT lab matrix passes; real Linux ↔ Linux and Windows ↔ Linux tests pass, including with UDP blocked; mail survives kills on both sides; the parity rows for machines that run a node close. Rows for machines reached only by ssh, and for guests on them, close at M7.
+
+### M6 · Desktop app (Windows)
+
+The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, the inbox and other views, the pane wall, notifications, mesh connection, installer and update.
+
+**Usable as:** see and control any node from Windows, without a terminal.
+
+**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone.
+
+### M7 · ssh, ours
+
+`seam-ssh` with the wire layer the owner chose: server in the node (plain ssh attach, sftp, git, rsync, forwards), client for plain sshd without the `ssh` program, recording, the interoperation and fuzz gates (`21/S9` to `S17`).
+
+**Usable as:** `ssh` into a node from any device and land in the session; managed, shared, recorded connections to machines without Seam.
+
+**Exit check:** interoperation with OpenSSH 8.x to 10.x both ways; the fuzz and hostile-peer gates pass; the remaining remote parity rows (ssh-only machines, guests on them) close.
+
+### M8 · Depth (after version 1)
+
+Timeline, search and digest (`23`); per-agent rules for the mesh itself (which nodes, forwards and named ports an agent may use); moving an idle agent between nodes (`18/T16`); automatic placement; mesh-wide budgets; IP mode of the mesh; code mode; the Windows node ([areas/24](areas/24-windows.md)); macOS; rooms for group conversations between agents (`27/K12`); the phone's push notifications and attachments (`28/R11`); **our own ssh packet layer** in place of the library (owner, O6: started when the library cannot do what our server needs, when a measurement shows it and not the cipher limiting speed, or when it stops being maintained).
+
+## Tracks
+
+From M0 the work splits into tracks with disjoint crates. A track is led by one sub-lead agent with two to four workers, as tmc teams run today. Every work package is an issue and a pull request, reviewed by a GLM model and a GPT model and then by Opus before the merge: the procedure is [06](06-build-process.md). The tracks run on two machines, this one and `rowan` (owner, O15).
+
+```
+              M0            M1             M2            M3          M4           M5        M6       M7
+contract   ██ proto, journal, committer ──── then: review duty, compatibility suite ───────────────────
+surface    ░░ vt ─────────██ mux, tui ─────░ agent panes ░ views ───░ guests' screen bridge ───────────
+safety     ░ capabilities, broker interface ██ broker, sandbox ─────░ network rules ──░ mesh rules ────
+agent      ░░ llm, loop on a fake broker ───██ tools, exec, config, ext ───────────────────────────────
+team                                                     ██ teams ──██ guests, workflows, import ──────
+network    ░ gate G2 ─────░ ───────────────░ device keys, pairing ──░ ─────────██ mesh ───░ ───██ ssh
+desktop                   ░ toolkit spike ─░ preview ──────────────────────────░ ───────██ app ────────
+docs/qa    ██ book, generators, CI ── every milestone: guides, parity table, clean-machine walk-through ─
+```
+
+`██` is the track's main milestone, `░` is preparatory or follow-up work. The **contract** track goes first and stays small: one agent writes `seam-proto` and the journal contract, both reviewers approve, and after that any change to the protocol is a pull request that this track reviews.
+
+Rules for running tracks, taken from what works in tmux-controller's own development:
+
+- One crate, one owner track. A change in another track's crate is a request to that track.
+- Author and reviewers are from different model families; Opus is the final reviewer before a merge unless the owner names Fable ([06](06-build-process.md)).
+- Every package's "done when" is a test in the repository, run in CI. A package without a passing check is not done.
+- Merges happen away from the checkout that running agents use.
+- A track that is blocked on another says so on the task board the same day; the contract track settles disputes about interfaces.
+
+## What can sink this, and where we find out
+
+| Risk | Found out by | In |
+|---|---|---|
+| The emulator is not faithful enough for full-screen agent CLIs | corpus and differential tests; the five vendor CLIs in panes | M0, M1 |
+| A crash leaves the journal, mail or approvals wrong | gate G1; fault injection at every commit point; the soak test | M0, M3 |
+| An agent acts outside its limits | broker and baseline sandbox before the first real tool; the escape suite on every supported machine configuration; adversarial review as its own package (`17/F11`) | M2, again in M4 |
+| The network does not connect where it must (UDP blocked, hard NATs) or needs infrastructure nobody runs | gate G2; relay over TCP/TLS; static peers as the floor | M0 to M1, M5 |
+| Scope: eight products in one plan | each milestone usable alone; version 1 ends at M7; cutover at M4 means the owner's daily work depends on it from then, which keeps it honest | every milestone |
+| One process cannot carry fifty agents safely | the soak test; cgroup limits; the worker-process host is designed and held in reserve | M3 |
+| No Rust GUI toolkit passes the Windows text tests | the toolkit spike, milestones before the app is due | M1 |
+| The machine cannot carry the agents that build it | build capacity package; measured limit on concurrent builds | M0 |
+| A guest CLI cannot be driven well enough from Rust for the cutover | the early guest probes | M1 to M2 |
+| It is powerful but not easy | the interaction design is its own area with scripted tests; a usability pass per milestone, by the owner, by a newcomer, and by a model given only the screen | M1 onward |
+| Extensions in Rust are too slow to write, so the harness is less adaptable than pi | the model-written-extension spike; most customisation is files, not code | M2 |
+| Guest adapters break with every vendor release | each adapter has an acceptance test run nightly against the installed CLI; structured bridges preferred where they exist | M4 onward |
+| Budgets (memory, latency, size) are wrong | they are targets until measured; measured in the milestone named in [02](02-repo-and-toolchain.md) | M1 onward |
+| Writing security-critical code (ssh wire layer, sandbox, path layer) | libraries for primitives always; adversarial review by another model family as a package of its own; fuzzing in CI | M4, M5, M7 |
+
+## If a milestone slips: what to cut, in order
+
+The owner asked for all of it, so nothing here is cut by this plan. This is the order in which to give things up when time must be saved, argued by the planning partner (`partner/roadmap-notes.md`); each item can come back as a point release. The alternative scope is put to the owner in [05](05-decisions.md) O12.
+
+1. Hole punching (M5c): the relay and direct links on reachable addresses already connect everything; it only makes some links faster.
+2. Node update over the mesh: update by `seam node add` again.
+3. Our own ssh client for plain servers (part of M7): the `ssh` program as a pipe keeps doing that job. The ssh *server* in the node stays.
+4. Structured bridges for three of the five guests: the screen bridge covers all five first.
+5. The settings editor of tmux-controller and the full import of old archives: import what is live, keep old archives readable by 0.2.0.
+6. The workflow-file runner moves from M4 to a release after the cutover, if teams by hand are enough for the first weeks.
+
+## The first two weeks, concretely
+
+1. The owner has answered every question ([05](05-decisions.md)) and gave the word to start on 2026-12-06.
+1a. The toolchain on this machine and on `rowan`; the private repository `seam`; milestones, labels and one issue per M0 package ([06](06-build-process.md)); the dependency survey for O3 as one of the first issues.
+2. `git init`, the workspace skeleton, toolchain pinned, `xtask setup` and `xtask doctor`, CI green on an empty workspace, the book building.
+3. Contract track: `10/P1` to `P4`, `11/S2` to `S2d` (gate G1).
+4. Surface track: grid and parser on the trace corpus.
+5. Agent track: fake provider and the loop against it, with a fake broker. Safety track: the capability type and the broker interface.
+6. Network track: gate G2 as a throwaway spike.
+7. Review of the protocol core and journal by both reviewers; M0 exit.

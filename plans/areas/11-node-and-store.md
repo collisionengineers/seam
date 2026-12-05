@@ -1,0 +1,179 @@
+# 11 · The node and the store
+
+The process that owns everything, and how what it owns is kept on disk. When this area is finished, `seam node` starts in milliseconds, serves any number of clients, survives every one of them leaving, loses nothing that was acknowledged when it is killed, comes back with its threads and teams after a restart, and (with the holder) with its panes still running, so it can be replaced by a newer binary without closing one.
+
+## Scope
+
+| In version 1 | Later | Never |
+|---|---|---|
+| One node per user per machine; start on demand; ready handshake; single-instance lock | Several named nodes per user (profiles of work) | A node shared by several OS users (each user runs their own; they meet on the mesh) |
+| The event bus; the front (connections, identity, permissions, subscriptions) | The holder on by default (spiked in M1) | A database server |
+| One journal as truth, rebuildable projections, snapshots | Search index over transcripts and scrollback | |
+| Recovery after a crash: every object comes back in a stated condition | Encrypted logs at rest | |
+| The node's own log, metrics, `seam doctor` | Export and import of a whole node | |
+| Secret store for provider keys and node keys | | |
+| Run as a systemd user service (optional) | | |
+
+## Design
+
+### Process and lifecycle
+
+- **Home:** `$XDG_STATE_HOME/seam/` (state), `$XDG_CONFIG_HOME/seam/` (config), `$XDG_RUNTIME_DIR/seam/node.sock` (socket, mode 0600 in a 0700 folder), `$XDG_CACHE_HOME/seam/` (rebuildable). `SEAM_HOME` moves all four for tests and side-by-side installs.
+- **Start:** `seam` (any command that needs a node) takes a lock file, checks the socket with `hello`, and if no node answers, starts `seam node` detached and waits for its ready line. Two starters racing produce one node (Codex's daemon does the same with a lock and a ready handshake: `research/codex.md`).
+- **Environment:** a node does not inherit the first terminal's environment for later panes. Each `pane/open` and `thread/start` carries the caller's working folder and an environment delta, as tmux's clients do. (Codex's daemon inherits its launch environment and lists that as a weakness.)
+- **Stop:** `seam node stop` drains: no new turns, running tool calls get a deadline, state is flushed. `kill -9` is also safe (see recovery).
+- **Tasks:** one async runtime. Every agent, pane, connection, link and extension *connection* is a supervised task with a name (the extension itself is a separate sandboxed process: areas/16). A panic becomes an event (`node/task_failed`) and the owner object goes to a stated failed condition; the node continues.
+- **One writer per object, one committer for the node.** Each pane, thread and team is owned by one task (an actor) that holds its live state and does its I/O. An actor never decides a durable change by itself: it sends a *proposal* to the committer (below), which is the only task that validates and orders changes. No object has a lock held across an `await`.
+
+### The bus
+
+Every state change is an `Event { seq, time, object, kind, payload }`. `seq` is one counter for the node, so "what happened, in what order" has one answer. Events are published by the committer in journal order, after the record that contains them is synced; nothing is published from a proposal that did not commit. Subscribers (connections, waits, hooks, the index, recordings, extensions) each have a bounded queue; a full queue drops that subscriber to `resync`, never the publisher (areas/10, attach).
+
+High-rate data (pane output, model text deltas) does not go on the bus as one event per byte. Panes publish "pane changed" at most once per event-loop turn; clients pull diffs on their own streams. Model deltas are coalesced per turn of the loop. The bus stays cheap enough to have many readers.
+
+### The store
+
+**One journal is the truth.** `state/journal/` holds numbered segment files of records. A record is one **commit**:
+
+```
+Record { seq, incarnation, time, events: [Event, …],
+         call?: { key, principal, method, fingerprint, result },   // present when the change came from a keyed call
+         checksum }
+```
+
+- A commit may change several objects: `turn ended` + `mail filed to lead` + `waiter woken`; `task claimed` + `mail to creator`; `approval answered` + `tool call resumed`. Either all of it is in the journal or none of it. This removes the window between two files that tmc has today (`research/tmc-today.md` §6, "Disk bus") and that the first review found in revision 1 of this plan.
+- **Format**: one JSON object per line with a length and checksum prefix, so a person can read it with ordinary tools and a torn last record is detected and cut off on recovery. Segments are closed at a size, never rewritten, and can be compressed or archived when every object in them is closed.
+
+**The committer** is one task, and the only path to the journal. A record on disk is atomic by itself; what makes *decisions* atomic is that one task takes them in order (the second review's blocker: two answers to one approval, each built from a stale read, would otherwise both commit in one batch).
+
+```
+Proposal { key?, principal, method, fingerprint, expects: [(object, rev)], events: [Event, …], reply }
+```
+
+1. Every object has a revision `rev` that grows with each committed change to it. A proposal names the revisions it was built against.
+2. The committer checks `expects` against its own table of revisions, which includes the proposals **already staged in the current batch**. A mismatch is answered `conflict` with the current revision; the caller re-reads and decides again (for an approval that is already answered: it gets the first answer). Contended rules (first answer wins, one claimant per task, queue order of inputs) are therefore decided here and nowhere else.
+3. If the proposal has an idempotency `key`, the committer looks it up, scoped to `(principal, method)`, in the same table (committed and staged). Same key and same `fingerprint` of the parameters: the first result is returned, nothing is appended. Same key, different fingerprint: error `key_reused`. Because the record holds the caller, the method, the fingerprint and the result, the key table is rebuilt from the journal alone. Keys are kept for a stated time (default 24 hours; a retry after that is a new call, and the protocol says so), with one exception: a key that belongs to an operation between nodes is pinned, on the sending side while its outbound intent is unsettled and on the receiving side until the sender has confirmed the receipt, however long a link is down ([areas/20](20-mesh-network.md)).
+4. Accepted proposals get consecutive `seq` numbers and are written as one batch, then synced (group commit: one sync for all commits that arrived together).
+5. **Only after the sync succeeds**: revisions advance, projections are updated in journal order, events are published, replies are sent. So a state that could be lost is never visible to anyone.
+6. **If a write or sync fails**, the outcome on disk is uncertain. The committer stops: the node answers every waiting and later mutation with `store_fault`, keeps serving reads and attached panes, and says so in `needs you`. It does not retry the sync and go on (a failed sync can silently drop the pages). Recovery is a restart, which reads back what is really there.
+
+What this guarantees, and what the tests check: **an acknowledged change is durable; each logical operation commits at most once; a retry with the same key gets the first result.** A crash before the sync leaves zero or one copy of an unacknowledged change, and the caller's retry settles which.
+
+**Incarnation and attempts.** `state/incarnation` holds a counter that the node increases and syncs at every start, before it accepts work; it is written into every record and every message to other nodes, so anything from an earlier run of this node (a delayed message, a child process found after a crash) is recognised and refused. (pi's server fences the same way with a fresh time-ordered id per run: `research/pi-server.md`.) Within one run, every tool call execution has an `attempt` id, journaled in the `started` record and given to the child process; a second attempt is never offered while a child of an earlier attempt may still be running (recovery finds it through its cgroup and stops it first). Restoring a backup is an explicit command (`seam store restore`) that sets the counter above anything the node has ever used and tells peers; a copied state folder started beside the original is refused by the home lock and, across machines, by the mesh's fencing (areas/20).
+
+**Not in the journal, referenced from it:**
+
+| What | Where | Durability |
+|---|---|---|
+| streaming text deltas | memory until the item completes; the completed item is committed | a crash loses the unfinished item's tail; the client is told |
+| pane recordings (raw output with times, sizes, marks) | `state/panes/<id>/rec-N` in compressed blocks, with a size limit per pane | buffered; the last second can be lost in a power cut |
+| large tool outputs, attachments | `state/blobs/<hash>` | written to a temporary name, synced, renamed, and the folder synced, all before the record that names them is proposed; a blob no record names is removed by a sweep |
+
+**Projections** (`state/index.redb`, an embedded pure-Rust database): object lists, lookup by path, thread item offsets, unread counts, task states, usage sums, idempotency keys. Updated after each commit; can be deleted and rebuilt from the journal (`seam doctor --rebuild`). **Snapshots** (`state/snapshots/`) hold the folded state of live objects so start-up does not replay history.
+
+**Reading one thread** as a file is an export (`seam thread export`), produced from the journal through the index. Layout on disk:
+
+```
+state/
+├─ node.json                 identity, incarnation, format versions
+├─ journal/00000001.tmcj …   the truth
+├─ index.redb  snapshots/    rebuildable
+├─ panes/<id>/…              recordings
+├─ blobs/<hash>              large content
+└─ secrets/                  keys (see below)
+```
+
+**Formats are versioned.** A newer node reads old segments; it never rewrites them. A folder of old states is kept as a migration test. Faults have defined behaviours. Disk full: refuse new commits and say so. A torn record at the very end: cut off (it was never acknowledged). A bad checksum anywhere else: the node starts read-only on the verified prefix and refuses to write until a person runs `seam store repair`, which shows exactly what is unreadable; it never continues past a missing record by itself. An index that disagrees with the journal: rebuild. Snapshots and the index each record the journal sequence and format they were built at, so a rebuild or a start knows exactly where to continue.
+
+The owner's question "may we use SQLite" ([05-decisions](../05-decisions.md)) only affects the projections. The journal is ours either way.
+
+### Recovery
+
+After a crash or `kill -9`, each kind of object comes back in a stated condition and never pretends to have continued:
+
+| Object | Comes back as |
+|---|---|
+| thread, idle | as it was |
+| thread, input accepted but turn not started | the turn starts (the input was committed) |
+| thread, model request in flight | turn marked `interrupted (node restart)`; text that was streamed but not committed is gone and clients are told; the agent is idle and its lead or the person is told. A profile may say "retry automatically" |
+| thread, tool call `started` with no outcome | first any child process of that attempt still alive in the agent's control group is stopped. No new attempt of that call is made while one could still be running: if a profile says such children are to be left alone, the call stays `outcome unknown` and is not re-run until a person or the agent has stopped or adopted the child. Only then: a call whose tool declares `replay: safe` runs again as a new attempt and the model is told it was re-run (a file may have changed in between; `safe` means repeating has no effect on the world, not that the answer is the same). Anything else is given to the model as `outcome unknown` and is never re-run by the node: an effect that finished just before the crash cannot be told from one that never started |
+| approval pending | still pending, shown again to whoever may answer |
+| mail, tasks, team roster | exact |
+| terminal pane | with the holder: the program is still running; the node rebuilds the screen from its last saved screen state plus the holder's bytes after that offset (see the holder), and marks a gap if the ring no longer reaches back that far. Without the holder: `ended (node restart)` with history and recording kept, and a one-key "run again" |
+| job, workflow run | running steps marked interrupted; `run resume` continues from finished steps |
+| mesh links, ssh sessions, client connections | gone (their encrypted sessions lived in the node's memory); peers and clients reconnect to the new incarnation and resync from cursors. A person who was in a pane through `ssh` reconnects and finds the pane as it was |
+
+### The holder
+
+`seam hold` is a separate, tiny process (a few hundred lines, no async runtime, no dependencies beyond `seam-sys`). When it is in use it, and not the node, is the parent of every pane's program and the **only reader and writer of every PTY**. (Two processes cannot both read one PTY: each byte goes to one reader. The second review caught the first version of this section doing that.)
+
+```
+program ⇄ PTY ⇄ holder ── bytes numbered by offset ──▶ node (parser, grid, recording)
+                  ▲   ◀── input bytes, resize, signals ──┘
+                  └ ring: the last N MiB of output per pane, by offset
+```
+
+- **Output.** The holder reads each PTY, gives every byte an offset (a counter per pane), keeps the last few megabytes in a ring, and sends the bytes with their offsets to the node over a unix socket. The node acknowledges offsets it has parsed.
+- **Input, size, signals, exits.** The node sends input bytes, resizes and signals to the holder, which applies them. The holder reaps children and reports exit statuses, also ones that happened while no node was connected.
+- **Screen state.** The node saves each pane's emulator state (grid, modes, parser state) at a known offset: at intervals, and at a planned stop. This state is small and is written beside the recording.
+- **Take-back after a restart or crash.** The new node loads each pane's saved state at offset `k`, asks the holder for everything from `k`, and parses on. If the ring no longer reaches back to `k`, the node takes the oldest byte the holder has, marks a gap in the pane and its recording, and nudges the program to repaint (a resize to the same size, as tmux does). A full-screen program repaints; a shell's older lines in that gap are missing and the pane says so.
+- **While no node is connected** the holder keeps reading into the ring, so programs do not block; what overflows the ring is lost and counted. Questions a program asks the terminal in that time (cursor position, colours) get no answer until a node is back; programs that wait for one will wait.
+- **Planned upgrade:** the node saves states, exits, the new binary starts and takes back as above; clients see a `resync`.
+- The holder is so small that it should almost never need replacing; when it does, panes are lost and the upgrade says so first.
+- **Cost:** one more copy and one more wake-up per chunk of output. The spike measures it against the direct path; if it is too much for the default, the holder is a setting per pane or session, and panes without it end with the node (as the recovery table says).
+- Windows has the same shape with pseudoconsole handles ([areas/24](24-windows.md)).
+
+What this requires from M0: every long-lived object has a `to_snapshot` / `from_snapshot` pair with a round-trip test, and nothing that must survive lives only in a task's local variables. Live encrypted sessions and in-flight requests are deliberately not saved: they are listed as interrupted, not restored.
+
+### Secrets
+
+Provider keys, node private keys and tokens live in `state/secrets/` (0600), encrypted with a key from the OS keyring when one is available. Agents never read them: the model layer and the mesh ask the node for a handle. `seam secret set|list|rm`. A profile names a secret; it never contains one.
+
+### Where it lives
+
+`seam-store` (journal, projections, snapshots, recordings, recovery), `seam-node` (bus, supervisor, front, lifecycle, wiring), `seam-sys` (lock, socket, service install, the holder).
+
+## Better because the layers are one
+
+- One order of events per node for terminals, agents, teams and links makes the timeline and "what happened while I was away" possible without correlating four tools' logs.
+- Recovery is one procedure. Today a restart means reconciling tmux's panes, each CLI's session files and tmc's JSON state (`research/tmc-today.md` §6, "Seat, restart and version skew").
+- The node knows which processes belong to which agent, so shutdown and cleanup are exact; `leftovers` shrinks to branches and worktrees.
+
+## Work packages
+
+| ID | Package | Crates | Needs | Done when |
+|---|---|---|---|---|
+| S1 | Paths, home layout, lock, socket, start-on-demand with ready handshake | sys, node | areas/10 P5 | 50 concurrent `seam ping` on a cold machine yield one node; e2e test |
+| S2 | Journal format and the committer: checksummed records, segments, proposals with expected revisions checked against staged state, sequence numbers, publish after sync | store | — | property test: any prefix of a valid journal plus garbage recovers to a valid prefix; 1 000 concurrent pairs of conflicting proposals in the same batches produce exactly one winner each |
+| S2a | Durability: group commit, sync before answer, torn-tail cut, the `store_fault` stop on a failed write or sync, blob write order, read-only start on interior corruption, `seam store repair` | store, sys | S2 | fault injection with a file layer that can fail, tear or drop any write and sync (not only `kill -9`): no acknowledged commit is ever missing; a failed sync stops mutations; an interior bad checksum starts read-only |
+| S2b | Idempotency keys: scope, fingerprint, stored result, retention, rebuilt before the first write is accepted | store | S2 | two parallel retries of one key commit once and get the same result; same key with other parameters is `key_reused`; holds across a crash between sync and reply |
+| S2c | Incarnation and attempts: `state/incarnation`, attempt ids in `started` records and in the child's environment, `seam store restore` | store, sys | S2 | a record or message from an older incarnation is refused; restore moves the incarnation above every value ever used |
+| S2d | **Gate before the architecture is frozen:** the four cross-object commits (accept input; turn end → mail → wake; task claim; approval answer) built on S2 to S2c, with faults injected at every write, sync and reply, two competing answers and two competing claims in the same batch | store | S2a, S2b | the oracle holds in every run: acknowledged is durable, each operation commits at most once, a retry gets the first result. Compared against the same four on the embedded database used as the journal; results in `docs/decisions/` |
+| S3 | Bus and supervisor: seq, bounded subscribers, panic capture, named tasks | node | S2 | a task that panics in a loop does not grow memory or stop others; 100k events/s to 10 subscribers on one core |
+| S4 | The front: connections, identity from socket peer, permissions, attach plumbing from areas/10 P4 | node | S3, P4 | permission matrix test: each of observe/input/resize/approve/spawn/manage/admin allows exactly its methods |
+| S5 | Projections (redb) and snapshots anchored to a journal sequence; rebuild from the journal while the node serves and writes, then swap | store | S2 | delete the index under load: queries during the rebuild are answered from the journal or refused as `rebuilding`, never wrong; after the swap every list query equals a fresh fold of the journal |
+| S6 | Recovery scan with the table above as test cases | store, node | S5, areas/12, areas/14 | a fault-injection suite kills the node at every sync point; each object returns in its stated condition |
+| S7 | Secrets store | store, sys | S1 | keys never appear in logs, events, snapshots or process arguments (test greps a full run) |
+| S8 | Node log, metrics, `seam doctor` (machine checks from 02, store checks) | node, sys | S3 | doctor reports each missing kernel feature with the exact fix |
+| S9 | systemd user service: `seam node install` | sys | S1 | node survives logout where lingering is on; documented where it is not |
+| S10 | Snapshot traits and round-trip tests for every object | all node-side | each area | CI test enumerates object kinds and fails when one lacks a round-trip test |
+| S11 | **Holder spike** (M1): `seam hold` as sole PTY reader, offsets, ring, input and resize path, exits; measure the cost per byte against the direct path | sys, mux | areas/12 pane core | a flood and an interactive trace through the holder: overhead measured and recorded; decision "default on / per pane" in `docs/decisions/` |
+| S12 | Take-back: saved screen state at an offset, replay from the ring, gap marking and repaint nudge, exits reported late | sys, node, mux | S11, S10 | node killed at random points in 1 000 runs, including in the middle of an escape sequence, during a state save, and with the ring overflowed: the rebuilt grid equals a reference emulator fed the same bytes, or the pane shows a gap; never a silently wrong screen |
+| S13 | Planned upgrade through the holder; `seam node restart` | node, sys | S12 | vim and a running build survive 100 restarts; an ssh login into a pane is dropped, reconnects, and finds the pane unchanged |
+
+## Tests
+
+Fault injection is the main tool: a test build of `seam-store` can abort the process at any numbered write point; the suite runs every point. Property tests on log recovery. A soak test runs a scripted team for hours under random client disconnects and node kills and compares the final state with a model. Budgets: idle node under 15 MB; start to ready under 20 ms with 1 000 threads on disk (snapshots make this independent of history size); no periodic timers when idle (target and measurement in [02](../02-repo-and-toolchain.md)).
+
+## Documentation
+
+`docs/concepts/node.md` (lifecycle, where files are, what survives what), `docs/reference/files.md` (every file and format, generated where possible), `docs/guides/backup-and-move.md`, `docs/internals/store.md` (sync classes, recovery rules), and a `doctor` page listing each check.
+
+## Risks and open questions
+
+| Question | Settled by |
+|---|---|
+| Is `redb` good enough as the only index (size on disk, crash safety, write rate)? | S5 measures it; fallback `fjall`, or SQLite if the owner allows C |
+| One process means one crash domain. How often will a panic in one area take the node down despite task isolation (aborts, stack overflow, out of memory)? | S3 soak test; cgroup memory limit on tool processes so they die before the node; the holder plus recovery bound the damage |
+| Own journal code against using the embedded database as the journal too | S2d compares both on the crash tests; the contract (one atomic commit, sync before answer, keys in the commit) holds either way |
+| Journal growth: threads are kept forever | segments compress well; archiving closed segments and a retention setting for recordings; measure a month of real use in M3 |

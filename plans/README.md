@@ -1,0 +1,98 @@
+# Seam: the plan set
+
+Plans for one Rust system that is an agent harness, a terminal multiplexer, a private network between machines, an ssh server and client, and a desktop app, built as one thing. Nothing of the new system is built yet: these are plans, reviewed three times by other models, with the proofs they still need named as gates and spikes. Nothing has been installed on any machine.
+
+**Status of the plan set (2026-12-05):** every blocker raised in review has a change in the plans; whether each change closes it is recorded in `reviews/terra-04-closure.md`. "Planned" below never means "proven": the gates in [04](04-roadmap.md) are where the design is tested first.
+
+**The name.** The system is called **Seam** since 2026-12-05 (before that, tmc-harness). In these plans `seam` is the new system and `tmc` is today's tmux-controller or the alias kept for it. The research notes, reviews and partner notes were written before the name and still say `tmc` for both; they also name the folder `tmc-harness/`, which became this repository on 2026-12-06.
+
+**The owner's answers.** All sixteen questions were answered on 2026-12-05: and five more on 2026-12-06, when M0 started: see [05](05-decisions.md). They added a build procedure ([06](06-build-process.md)) and two areas ([27](areas/27-agent-collaboration.md), [28](areas/28-android-app.md)); these three are new and have not been through the reviewers.
+
+**If you read four files:** [00-vision](00-vision.md) (what it is and what becomes possible), [areas/26](areas/26-interaction-design.md) (what using it is like), [04-roadmap](04-roadmap.md) (the order, and what is usable at each step), [05-decisions](05-decisions.md) (the sixteen questions that are the owner's).
+
+## Read in this order
+
+| File | What it settles |
+|---|---|
+| [BRIEF.md](BRIEF.md) | The owner's requirements as given, numbered. Every plan answers to this. |
+| [00-vision.md](00-vision.md) | The words we use, the principles, thirty things that become possible when the layers are one, and what we will not build. |
+| [01-architecture.md](01-architecture.md) | The shape: one node process per machine, three kinds of pane, one protocol, one journal with one committer, the trusted base and the sandbox, the holder, the crates. Revision 3; its last two sections list what each review changed. |
+| [02-repo-and-toolchain.md](02-repo-and-toolchain.md) | The repository layout, what this machine has and lacks (Rust is not installed), dependency policy, code rules, tests, performance targets, CI. |
+| [03-documentation.md](03-documentation.md) | How everything is documented for people, for agents and for builders; what is generated; pages per feature area. |
+| [04-roadmap.md](04-roadmap.md) | Milestones M0 to M8, the three gates (commit, link, confinement), spikes, tracks, risks, what to cut first, the first two weeks. |
+| [05-decisions.md](05-decisions.md) | The owner's answers (2026-12-05 and 2026-12-06) and the decisions that come back with a result; decisions taken and who argued what; what spikes will decide. |
+| [06-build-process.md](06-build-process.md) | How the build is run: one issue and one pull request per work package, GLM and GPT reviews, Opus as the final reviewer, the machines. |
+
+## Feature areas
+
+Each file has the same sections: scope (version 1, later, never), design, what is better because the layers are one, work packages with a check for each, tests, documentation, risks. Work packages are referred to as `area/ID`, for example `11/S2`. IDs are local to an area: `12/M7` is package M7 of area 12, not milestone M7, and `19/G1` is not gate G1.
+
+| # | Area | Crates | Milestone | Written by |
+|---|---|---|---|---|
+| [10](areas/10-protocol.md) | The protocol every client and node speaks | proto, base | M0 | lead |
+| [11](areas/11-node-and-store.md) | The node process, the journal, recovery, the holder, secrets | node, store, sys | M0, M1 | lead |
+| [12](areas/12-multiplexer.md) | Terminal emulator, panes, sessions, layouts, grid sync, command blocks, recording | vt, mux | M0, M1 | partner |
+| [13](areas/13-terminal-client.md) | The terminal client: drawing, keys, copy mode, agent panes, views | client, tui | M1, M2 | partner |
+| [14](areas/14-agent-core.md) | The native agent: threads, the loop, tools, context, `seam exec` | agent, tools | M2 | lead |
+| [15](areas/15-models.md) | Model providers, the registry, thinking levels, usage and cost, scheduling | llm | M0, M2 | partner |
+| [16](areas/16-config-and-extensions.md) | Configuration layers, profiles, skills, hooks, the extension host and SDK, MCP client | config, ext, ext-sdk | M2 (config, hooks), M3 (extensions, MCP client) | partner |
+| [17](areas/17-safety.md) | Capabilities, the broker, rules, modes, sandbox, approvals, budgets, audit | safety, sys | M0 (types), M2 (broker, baseline sandbox, before the first real tool), M4 (network rules) | lead |
+| [18](areas/18-orchestration.md) | Teams: everything tmux-controller does today, native | team | M3, M4 | astra |
+| [19](areas/19-guest-agents.md) | Other vendors' agent CLIs as guests; the plugin and MCP both ways, with today's tool names | guest | M4 (probes from M1) | astra |
+| [20](areas/20-mesh-network.md) | The private network: identity, coordinator, relay, links, forwards, mail between nodes | net, coord | M5 | terra |
+| [21](areas/21-ssh.md) | ssh: the `ssh` program as a pipe, our server in the node, our client for plain machines | ssh | M5, M7 | terra |
+| [22](areas/22-desktop-app.md) | The Windows desktop app | desktop, client | M6 | lead |
+| [23](areas/23-interface-and-observability.md) | What a person sees: views, "needs you", presence, recording, timeline, search | client, node | M3, M8 | lead |
+| [24](areas/24-windows.md) | The full node on Windows (after version 1) and the rules that keep it cheap | sys | after v1 | lead |
+| [25](areas/25-migration.md) | Moving from tmux-controller 0.2.0: side by side, import, cutover, rollback | all | M4 | astra |
+| [26](areas/26-interaction-design.md) | How a person uses it: the composer (`/`, `@`, `!`), mouse, the menu, the overview, layouts, connecting, settings; one spec for terminal and desktop | client, tui, desktop | M1 to M6 | lead |
+| [27](areas/27-agent-collaboration.md) | How agents work together: attachments in mail (files, diffs, branches, pane output), the shared folder, seeing each other's work, edit awareness, across machines and with guests | team, store, safety | M3 to M5 | lead (not yet reviewed) |
+| [28](areas/28-android-app.md) | The Android controller app: pair by QR, overview, approvals, agent panes; the cutover's real project | mobile, client | M4 first version | lead (not yet reviewed) |
+
+Requirement to plan, for checking nothing was dropped. "Where" means where it is planned; what proves it is the tests and gates named there:
+
+| Requirement in the brief | Where |
+|---|---|
+| Fusion of pi and Codex, own agent | 14, 15, 16; `research/pi.md`, `research/codex.md` |
+| A full multiplexer inside; starting it starts an agent and a server | 01, 11, 12, 13 |
+| Good in every role: controller, worker, planner, reviewer, lead, sub-lead, subagent | 14 (profiles), 17 (limits down the tree), 18 |
+| All of tmux-controller built in | 18, 19, 25; parity list in `research/tmc-today.md` |
+| Better than the references, new concepts | 00; "Better because the layers are one" in every area |
+| Our own ssh | 21 |
+| Our own Tailscale | 20 |
+| Desktop app that shows and controls the server; typing lands in an agent's composer | 22, 23 |
+| All Rust | 02; decision O3 in 05 |
+| Fast, light, minimal, very configurable | 02 (targets), 16 |
+| The app-server idea from Codex | 10, 01 |
+| Repository structure first | 02 |
+| Everything the machine needs | 02 (prerequisites table), decision O1 |
+| How everything is documented | 03 |
+| Linux first, desktop on Windows, a plan for full Windows | 22, 24 |
+| Interface, layout and interaction for terminal, agent and desktop; `/` and `@` like the known CLIs | 26 (behaviour), 13 and 22 (the two clients), 23 (views); `research/cli-conventions.md` |
+| An easy multiplexer: mouse, overview | 26 ("The multiplexer, made easy"), 12, 13 |
+| Simple connecting in terminal and desktop | 26 ("Connecting, made simple"), 20, 21, 22 |
+| Full MCP both ways; Claude Code and agy keep using the plugin, as leads or as agents of the harness | 19 ("The plugin and MCP, both ways"), 16 (MCP client), 25 |
+| The name is Seam | 05 (decision 28), 25 (the `tmc` alias) |
+| Connecting as easy as a code, or easier | 26 ("Connecting, made simple": same-network join, QR), 20, 28 |
+| Full control to optimise; say why where something is not our Rust | 05 ("O3: what the survey has to show"), 02 |
+| Issues and pull requests; GLM and GPT review, Opus last | 06 |
+| More tracks on two machines | 06, 04 |
+| The first real project is an Android controller app | 28, 04 (M4) |
+| Agents work together, files included | 27 |
+| Learn from oh-my-pi | `research/oh-my-pi.md`; what was taken is in 05 ("Ideas taken from oh-my-pi") and 27 |
+
+## How this was made
+
+A lead (Claude) wrote the core files and ran a team through tmux-controller: a planning partner on another model family (glm-5.4 on pi) that wrote its own architecture before seeing the lead's and then argued the differences; two adversarial reviewers (Codex, two models) that also wrote the areas they knew best from the research; two fast scouts (deepseek and glm flash on pi) that read the reference code and checked the plans' factual claims against it.
+
+| Folder | Contents |
+|---|---|
+| [research/](research/) | Notes on each reference with file paths: [codex](research/codex.md), [codex-surface](research/codex-surface.md), [cli-conventions](research/cli-conventions.md), [pi](research/pi.md), [oh-my-pi](research/oh-my-pi.md), [pi-server](research/pi-server.md), [tmux](research/tmux.md), [tmux-commands](research/tmux-commands.md), [openssh](research/openssh.md), [tailscale](research/tailscale.md), [tmc-today](research/tmc-today.md) (the parity checklist) |
+| [partner/](partner/) | The partner's independent proposal, its reply to the lead's architecture, and its argument with the roadmap |
+| [reviews/](reviews/) | Three adversarial reviews by one reviewer, one by the other, two fact checks against the reference sources (354 checks), and the closing check. What was done about each blocker is in the revision tables of [01](01-architecture.md) and in [05](05-decisions.md); findings that were rejected say why in the file concerned |
+| [tasks/](tasks/) | The briefs the team worked from |
+| `../references/` | The reference source trees: codex, pi, tmux, openssh-portable, tailscale |
+
+## Reading a cited path
+
+Links between plan files are ordinary relative links. Source citations in running text are written from the root of this repository: `references/tmux/input.c:24` is under `references/` (not committed; fetched study material), and `../src/mcp.ts` is tmux-controller's own source at version 0.2.0, which was one level above when the plans were written and is now the checkout beside this one (`../tmux-controller/src/mcp.ts`). `research/…`, `reviews/…` and `areas/…` are under `plans/`.

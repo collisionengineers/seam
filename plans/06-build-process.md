@@ -1,0 +1,71 @@
+# 06 · How the build is run
+
+The owner's rule (BRIEF item 18): the work runs through issues and pull requests; GLM and GPT models review; Opus is the final reviewer before a merge, unless the owner names Fable. This file turns that into a procedure that agents follow without being told again. It applies from the first commit of M0.
+
+## The unit of work
+
+One **work package** from an area plan (`11/S2`, `12/M7` …) is one **issue** and, when it is built, one **pull request**. Packages are one to three days of an agent's work by design; a package that turns out larger is split into issues before code is written, not after.
+
+| Thing | Where | Rule |
+|---|---|---|
+| Milestone | a GitHub milestone, `M0` to `M7` | its description is the milestone's "usable for" line and exit check from [04](04-roadmap.md) |
+| Work package | an issue titled `11/S2 · journal record format and committer` | the body is the package row from the area plan: what, crates, needs, the test that says it is done; links to the plan section |
+| Dependency | "needs" in the issue body, as issue links | an issue is not started while a needed issue is open, unless the plan says it builds against an interface |
+| Gate or spike | an issue with the label `gate` or `spike` | closes with a written result in `docs/decisions/`, pass or fail |
+| Question for the owner | an issue with the label `owner` | one question, the recommendation first; work that does not depend on it goes on |
+| Something found while building | a new issue, linked to the package | not fixed silently inside an unrelated pull request |
+
+Labels: the area (`area:11`), the track (`track:contract`), the kind (`package`, `gate`, `spike`, `bug`, `owner`, `docs`), and the state of review (`review:glm`, `review:gpt`, `review:final`).
+
+## From issue to merge
+
+```
+issue ─► branch in a worktree ─► draft pull request ─► checks green ─► GLM review ┐
+                                                                     GPT review ┴► fixes ─► Opus final review ─► merge
+```
+
+1. **Take it.** The track's lead assigns the issue to one agent. The agent works on a branch `area/package-short-name` (for example `11/s2-committer`) in its own worktree.
+2. **Open a draft pull request early**, linked to the issue ("Closes #n"). Its description says what was built, how it was tested, and what is knowingly left out.
+3. **Checks.** Everything in [02](02-repo-and-toolchain.md) "On every pull request" must be green before any review is asked for: a reviewer's time is not spent on what a machine can find.
+4. **Two reviews, in parallel, by different model families**: one GLM model and one GPT model. Each reads the diff, the issue and the plan section, runs the tests, and writes findings on the pull request as review comments: what is wrong, where, and what would show it. A reviewer does not fix; it reports. Neither sees the other's review before writing its own.
+5. **The author fixes** or answers each finding. A finding is closed by a change, by a test that shows it does not apply, or by the lead's ruling with the reason written down. "Won't fix" without a reason is not an answer.
+6. **Final review by Opus.** It reads the diff as it now stands, both reviews and how each finding was closed, and checks the package's own "done" test from the plan. It approves, or sends it back with a short list. Opus is the last reviewer before every merge. The owner can name Fable for a pull request, a track or a milestone; without that word it is Opus.
+7. **Merge.** Squash merge by the track's lead after the final approval, never by the author, and never in a checkout that running agents use (a side worktree, as today). The issue closes with the merge.
+8. **Documentation is part of the package** ([03](03-documentation.md)): a pull request that adds a command, a setting or a protocol method without its page and its generated reference does not pass the checks.
+
+Rules that keep this honest:
+
+- **The author's model family is never one of its own reviewers.** If GLM wrote it, the two reviewers are GPT and a third family, and the same the other way round. Opus does not write code it will be the final reviewer of.
+- **Reviews are reproducible.** A finding names a file and line and, where it claims a bug, the input that shows it. The fact checks during planning used the same rule.
+- **Disagreement goes up once.** Author and reviewer exchange at most two rounds; then the track's lead rules, and a ruling that changes a plan is written into the plan in the same pull request.
+- **Gates need both.** A pull request that closes a gate (`G1`, `G2`, `G3`) is reviewed adversarially by both reviewers ("try to make it fail") before the final review, and the owner is told the result.
+- **Outward actions stay the owner's.** Agents push branches and open pull requests in this repository. They do not publish releases, change repository settings, add secrets or collaborators, or touch other repositories.
+
+## Who does what
+
+Authors per track (proposed as owner question N5 and accepted on 2026-12-06). Reviewers are fixed by the owner's rule.
+
+| Track | Lead (plans, splits, merges) | Authors | Reviews |
+|---|---|---|---|
+| Contract (protocol, journal) | a strong model, one sub-lead | one or two strong implementers; this track stays small on purpose | GLM + GPT, then Opus |
+| Surface (emulator, multiplexer, terminal client) | sub-lead | strong implementers for the emulator and compositor; fast models for corpus tests and tables | same |
+| Safety (broker, sandbox) | sub-lead | strong implementers only; adversarial review on every package | same |
+| Agent (models, loop, tools, config) | sub-lead | strong implementers; fast models for provider fixtures | same |
+| Team, Network, Desktop, Docs | as they start ([04](04-roadmap.md)) | as above | same |
+
+"Strong" and "fast" are tiers, not names, so the table survives new models. The leads' profiles name the models; the owner's word on a model overrides the table.
+
+## Machines
+
+| Machine | Role | State on 2026-12-06 |
+|---|---|---|
+| this machine (WSL, 8 cores, 12 GB) | the owner's seat; leads; light builds | Rust installed for the user on 2026-12-06, with `mold`, `clang`, `musl-tools` |
+| `rowan` (Linux, tailnet) | second build machine: the heavy compiles and test suites, and the tracks that do not fit here | 8 cores, 15 GB, Ubuntu 24.04. Reached with the login tmux-controller already has (host `rowan`); toolchain brought to the same state as here on 2026-12-06 (N2) |
+| `cealex-may25` (Windows) | Windows build runner for the client crates and the desktop app (O14) | reachable over ssh |
+| GitHub Actions | the checks on every pull request | to be set up in M0 |
+
+How many agents compile at once on each machine is measured in M0 (the build-capacity package in [04](04-roadmap.md)); builds share one cache and a per-machine limit so that a team cannot starve the owner's own work.
+
+## Until Seam can run this itself
+
+The first milestones are built with today's tmux-controller teams, which is where these rules come from. From M3 the native teams take over track by track (that is the soak test of M3), and the Android app ([28](areas/28-android-app.md)) is the first project built entirely on Seam. What agents need to know about this procedure is written into the repository's `AGENTS.md` and the built-in skills, not kept in anyone's memory.

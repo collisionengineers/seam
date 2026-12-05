@@ -16,7 +16,7 @@ The owner answered all sixteen questions. Thirteen followed the recommendation; 
 | O4 | An exception for about twenty lines of shell? | **Decide at M1**, and explain it better. | Explained below ("O4: why this cannot be Rust"). Asked again at M1 with the measured difference between marked and guessed command boundaries. Until then nothing in another language is written. |
 | O5 | May a C database (SQLite) be considered? | **No: pure Rust only.** | SQLite is off the candidate list. Projections in `redb` if `11/S5` passes, with `seam store` to inspect and export. |
 | O6 | The ssh packet layer: a library, or our own code? | **A library under our own layer**, with our own packet layer as a later plan. | `21/S9` picks the library. "Our own ssh packet layer" is added to the list after version 1 ([04](04-roadmap.md), M8) with its conditions. See "O6: what slower means" below. |
-| O7 | How do native agents reach models? | **API keys for native agents; subscriptions through guests.** | As planned in [15](areas/15-models.md) and [19](areas/19-guest-agents.md). Subscription logins for native agents are revisited per provider after reading their terms. |
+| O7 | How do native agents reach models? | **API keys for native agents; subscriptions through guests.** | As planned in [15](areas/15-models.md) and [19](areas/19-guest-agents.md). Subscription logins for native agents are revisited per provider after reading their terms. BRIEF 26 and 27 revised this on 2026-12-06 (N6 to N8 below). |
 | O8 | Where do the coordinator and the relay run? | **Decide at M5; plan on one small rented server for both.** | As planned in [20](areas/20-mesh-network.md). |
 | O9 | Who holds the key that admits devices? | **The first node, with an offline recovery copy.** | As planned; moved offline when there are more than a handful of machines. |
 | O10 | How are releases signed? | **Our own release key from M5; the Windows certificate only when someone else installs the app.** | Until then builds for the owner's machines are installed by hand. |
@@ -68,7 +68,19 @@ The owner answered the five questions that were open after the first round. M0 s
 
 ### Open now
 
-Nothing is waiting for the owner today. Four decisions come back with a result, each as an issue with the label `owner`:
+Build work can proceed on the common paths. The provider switches, compatibility options and remote issuer below need the owner's decisions before they are enabled.
+
+| # | Recommendation | Owner's question | Needed by |
+|---|---|---|---|
+| N6 | Qualify the vendor app-server first. Consider Seam's public Responses SIWC login where the deployment and terms qualify. Require explicit provider support before enabling the private route. | Is stock app-server the only subscription path, or may native agents also use Seam's own Sign in with ChatGPT on public Responses? Should the private Codex backend also be considered? Other tools use it; authorization for a third-party client is unverified. Seam eligibility and shared-mesh topology on the public preview are also unverified. The SIWC terms say “Use your app’s own name during sign-in and activation.” [Codex study and terms](research/providers-and-logins.md#3-the-codex-subscription) · [OpenAI SIWC Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) | M4, before enabling a Codex subscription switch in `15/L19`. The vendor bridge in `19/G15` can be qualified first. |
+| N7 | Keep Claude subscriptions inside the unmodified Claude Code guest binary, with direct user sign-in under the published product conditions. | Confirm this route, or specify a different route and its permission. Anthropic's published rules bar third-party apps from offering Claude.ai login and reserve the right to enforce the restrictions “without prior notice.” Authorized API or cloud credentials remain available to native agents. [Claude terms in the study](research/providers-and-logins.md#3-the-codex-subscription) · [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance) | M4, before enabling a Claude subscription path in `15/L19`. |
+| N8 | Use the official SDK/CLI route with user-authorized GitHub App or OAuth credentials and org policy. Require GitHub confirmation before using internal routes directly. | Official SDK and CLI only, or also internal Copilot routes? The SDK documents user subscription billing; a published grant for Seam's direct use of internal inference is unverified. GitHub's terms say “You may not share API tokens to exceed GitHub's rate limitations.” [Copilot terms in the study](research/providers-and-logins.md#3-the-codex-subscription) · [SDK OAuth setup](https://docs.github.com/en/copilot/how-tos/copilot-sdk/setup/github-oauth) · [GitHub terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) | M4, before a Copilot subscription switch in `15/L19`. |
+| N9 | Old HTTP+SSE on the client as fallback. Add the server side if a real host needs it. | Should the node also serve old HTTP+SSE? Without it a 2024-11-05-only HTTP client needs another supported connection, such as stdio where the host offers it. [MCP compatibility study](research/mcp.md#for-seam) | M4, before server transport qualification in `29/MC2`. |
+| N10 | Offer legacy roots, sampling and logging for old servers and leave them off by default with grants per profile. | Include these deprecated client features, or leave them out? [MCP compatibility study](research/mcp.md#for-seam) | M2, before the deprecated capability fixtures in `29/MC8`. |
+| N11 | Qualify one conforming external authorization server first. Keep the node as resource server and keep local seats for local clients. | Which authorization server fronts remote `/mcp`: external, node-issued, or both? If both, which is first in discovery for hosts that use one issuer? [MCP authorization study](research/mcp.md#33-server-exposed-over-http) | M4, before remote endpoint qualification in `29/MC12`. |
+| N12 | Keep Kimi, Google, xAI and Meta subscription logins out of version 1 unless the owner names one. Check the terms and supported route for each named provider. | Which providers should get a separate review for interactive use, unattended use and Seam's client registration? Authorization for the exact third-party subscription routes is unverified. Kimi says “Kimi Code subscriptions are for interactive use only.” [Provider questions](research/providers-and-logins.md#for-the-owner-to-decide) · [Kimi guidelines](https://www.kimi.com/en/help/kimi-code/community-guidelines) · [oh-my-pi risk notes](research/omp-providers-and-logins.md#b12-terms-of-service-bans-risk) | Before enabling any of these switches in `15/L19`, starting at M4. |
+
+Four earlier decisions still come back with a result. Each becomes an issue with the label `owner`.
 
 | When | Decision | What the owner gets first |
 |---|---|---|
@@ -114,6 +126,11 @@ Nothing is waiting for the owner today. Four decisions come back with a result, 
 | 31 | The build runs through issues and pull requests; every pull request is reviewed by a GLM model and a GPT model, then by Opus as the last review before the merge (Fable only when the owner says so) | owner's answer to O15 | owner |
 | 32 | The cutover's real project is an Android controller app for Seam, built with Seam | it tests the cutover on real work and produces something wanted | owner's answer to O13 |
 | 33 | Agents can pass each other files, not only text: mail carries attachments by reference, with the same grants as everything else | owner asked how agents collaborate; today a path in a message only works when both sit in the same folder on the same machine | owner; design in [27](areas/27-agent-collaboration.md) |
+| 34 | Full MCP in both eras, client and server, with the modern and legacy contract on one endpoint | keep installed hosts usable and give newer peers the full negotiated surface | owner, BRIEF 23; [MCP study](research/mcp.md#for-seam) argued for dated conformance and host-specific claims |
+| 35 | Model routes, quirks, capabilities and prices as data with provenance and a last-known-good copy | a small number of wire families can cover many providers and local hosts | [Provider study](research/providers-and-logins.md#6-for-seam) proposed model-level routing; [opencode study](research/opencode.md#for-seam) proposed the pinned catalogue overlay |
+| 36 | One node custodian per login, bound to user, account and host | a rotating refresh grant has one durable successor and stays with its authorised user | [Provider study](research/providers-and-logins.md#5-secrets) drew on coordination in pi, Codex, opencode and oh-my-pi |
+| 37 | Drive opencode 2.x through its private server, with separate qualification per guest tier | typed replies and recovered history make more of a guest turn attributable | [opencode study](research/opencode.md#how-seam-can-integrate) proposed the private adapter and limited SDK probe |
+| 38 | Qualify the vendor Codex app-server first for the Codex subscription | the vendor owns sign-in, storage and inference; Seam qualifies the thread and approval bridge | owner, BRIEF 26; [Provider study](research/providers-and-logins.md#3-the-codex-subscription) recommended app-server first and asked about native routes per N6 |
 
 ## Ideas taken from oh-my-pi
 
@@ -132,6 +149,13 @@ The owner asked for a look at oh-my-pi (BRIEF item 22). The note is `research/oh
 | An advisor: a second model reads the transcript as it grows and files notes by severity | a shipped observer profile; it gets no tools that change anything | area 18, M3 |
 | Stream rules: a pattern in the live output aborts the request, injects a rule and retries | considered for the loop after version 1 | area 14 |
 | **Not taken:** its safety model. Approvals are off by default, subagents always run without them, there is no OS sandbox and plugins run inside the process | the opposite of [17](areas/17-safety.md) | |
+
+## Ideas taken from opencode
+
+| Taken | Not taken | Why |
+|---|---|---|
+| Typed schema parity at the pinned guest boundary, explicit inbox delivery and recovered pending requests | opencode's server as the native wire | Seam already has the native attach barrier, committed cursors and approval journal. [The server](research/opencode.md#the-server) |
+| Pinned provider catalogue with overlay and coordinated refresh; private server adapter with a separate capability record | JSON token rows and a full opencode API clone | Login custody and broker grants stay in the node. A read-only SDK slice can measure compatibility cost before a wider commitment. [For Seam](research/opencode.md#for-seam) · [Not taken in the study](research/opencode.md#not-taken-and-why) |
 
 ## Decided by a spike or a measurement
 
@@ -156,6 +180,7 @@ The owner asked for a look at oh-my-pi (BRIEF item 22). The note is `research/oh
 | Can the chosen ssh library do what our server needs (custom host key, principal mapping, sftp, certificates)? | `21/S9` | before M7 |
 | How wrong is guessing command boundaries in the owner's own shells without marks? (for O4) | measurement in `12/M11` | M1 |
 | Which toolkit carries the Android app, and what on Android cannot be reached from Rust? (for N4) | `28/R0` | M4 |
+| Which Rust MCP wire implementation meets both eras within O3's control and performance requirements? | `29/MC1` | M2 |
 
 ## Hardening noted for later
 

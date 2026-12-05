@@ -95,7 +95,7 @@ The core ([areas/14](areas/14-agent-core.md)) is a thread, a loop, a model layer
 
 Teams, mail, tasks, jobs, workflows, profiles, approvals, observers, resources and cleanup are node objects with protocol methods, commands, built-in tools and views ([areas/18](areas/18-orchestration.md)). The parity list is `research/tmc-today.md` §3; every row has an owner and a milestone in area 18.
 
-Guests ([areas/19](areas/19-guest-agents.md)) join through a structured bridge where the vendor offers one, and through a screen bridge otherwise. The node also serves MCP with today's tool names, so a guest (Claude Code) can lead.
+Guests ([areas/19](areas/19-guest-agents.md)) join through a structured bridge where the vendor offers one, and through a screen bridge otherwise. [Area 29](areas/29-mcp.md) owns both MCP wire directions, with both eras on one endpoint and today's tool names for a guest or outside lead.
 
 ### 7. The mesh and ssh
 
@@ -141,9 +141,10 @@ One Cargo workspace. This is the target; a crate is created when its track start
 | `seam` | the binary and every command | node, tui | M0 |
 | `seam-safety` | capabilities, rules, broker implementation, approvals, budgets, audit | proto, sys | M0 (capability type), M2 |
 | `seam-team` | teams, mail, tasks, jobs, workflows, profiles, team tools | agent, safety | M3 |
-| `seam-ext` | extension host, MCP client | proto, sys | M3 |
+| `seam-ext` | extension host | proto, sys | M3 |
 | `seam-ext-sdk` | what an extension author depends on | proto | M3 |
-| `seam-guest` | vendor adapters, structured bridges, MCP server for guests | mux, team | M4 |
+| `seam-mcp` | both MCP wire directions, versioning, transports and extensions; node ports for broker, secrets and journal | base | M2 (client), M4 (server) |
+| `seam-guest` | vendor adapters, structured bridges and legacy MCP manifests | mux, team | M4 |
 | `seam-net` | keys, links, path layer, relay client, forwards | base, proto | M5 (spike in M1) |
 | `seam-coord` | coordinator and relay services | net | M5 |
 | `seam-desktop` | desktop app | client, vt, net | M6 (spike in M1) |
@@ -173,6 +174,7 @@ Rules: `seam-proto` does no I/O. Client crates never depend on node-side crates.
 |---|---|---|
 | **pi** | small loop and core; hook points; steering and follow-up queues; threads as trees; prompt as sections; skills and templates as files; one model layer; the fake provider; from its server parts: one server per person, persist before show, intent/effect/outcome, incarnation numbers, a hash-verified remote binary | extensions inside the agent's process; no permissions or sandbox; one process per agent; a general object platform |
 | **Codex** | a server that owns threads; thread/turn/item; server-to-client requests for approvals; attach with snapshot then events; generated schemas; rules separate from sandbox; real OS sandbox; agent tree with limits; origin classes for context | two protocol generations; several half-authoritative stores; ~130 crates; cloud and account machinery; the size of the TUI |
+| **opencode** | pinned server adapter, typed session and inbox evidence, catalogue overlay with a bundled fallback, runtime model discovery | the server as our native wire, a full API clone and vendor token rows. [Server and comparison](research/opencode.md#the-server) · [For Seam](research/opencode.md#for-seam) |
 | **tmux** | sessions, windows, panes; detach and attach; the layout tree; command marks per line; resize rules; the event idea; the bench traces | the server drawing into the client's terminal; formats and command strings as the programming interface; killing slow clients; terminfo |
 | **OpenSSH** | the protocol as specified, modern subset; connection sharing; forwards; privilege separation as a pattern | old algorithms and auth methods; the config language |
 | **Tailscale** | keys as identity; a coordinator narrowed to who and where (Tailscale's also carries filters, DNS and ssh policy; ours does not); probing for a direct path with a relay to fall back on (Tailscale treats its relay as the last resort; we may start on it and upgrade); access decided by identity for connections that arrive over the mesh | the kernel device as a requirement; scale and enterprise features |
@@ -183,7 +185,7 @@ Rules: `seam-proto` does no I/O. Client crates never depend on node-side crates.
 Decided after the owner's later requirements ([BRIEF](BRIEF.md) 11 to 14):
 
 - **One behaviour, two clients.** The terminal client and the desktop app share connection, state, view models and one **action registry** (`seam-client`). `/` commands, the menu, key bindings and mouse menus are views of that registry; [areas/26](areas/26-interaction-design.md) specifies the behaviour once: a composer with `/`, `@` and `!` like the agent CLIs people know; a multiplexer that works with the mouse and shows a tab bar, a menu and an overview; `simple` keys by default with `tmux` as a preset; connecting by one command or one code.
-- **MCP both ways.** The node is an MCP server (stdio and HTTP) offering today's 36 tool names unchanged, so Claude Code and agy keep using the tmux-controller plugin as installed: as leads from outside whose workers are guests, native agents or both, or as guests inside a team led by a native agent or a person. Native agents are MCP clients. The arrangements and their limits are in [areas/19](areas/19-guest-agents.md), "The plugin and MCP, both ways".
+- **MCP both ways.** The node is an MCP server (stdio and HTTP) offering today's 36 tool names unchanged, so Claude Code and agy keep using the tmux-controller plugin as installed: as leads from outside whose workers are guests, native agents or both, or as guests inside a team led by a native agent or a person. Native agents are MCP clients. [Area 29](areas/29-mcp.md) specifies both eras and the richer Seam operations; [area 19](areas/19-guest-agents.md#the-plugin-and-mcp-both-ways) keeps the plugin arrangements and their limits.
 
 ## What changed in revision 2
 

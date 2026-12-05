@@ -62,21 +62,31 @@ In this order inside the milestone, because nothing that acts for a model may co
 3. Agent panes and the composer in the terminal client (`13`, `26/U6` to `U9`, `U13`): `/` commands, `@` mentions, modes, the queue; command hooks (`16/C6`, `C7`).
 4. Take-back after a crash through the holder (`11/S12`).
 
+- `15/L15`, `15/L16`, `15/L17`, `15/L18`: the native agent needs catalogue routes, endpoint variants and node-owned login before using qualified grants. Finish the existing `15/L13` Gemini path after the first three text families and their endpoint variants.
+- `29/MC1`, `29/MC8`, `29/MC9`, `29/MC10`, `29/MC11`: native agents are the first MCP consumers. Build the wire after the SDK spike, then test both eras, terminal elicitation, durable tasks and OAuth with the login engine.
+
 **Usable as:** a coding agent that outlives its terminal. Start `seam` in a project, give it work, close the terminal, reattach from another, watch it from two clients, answer its approvals. A first desktop preview over a local connection can follow here (`22/D1` to `D5`).
 
-**Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16`; the fault suite covers every commit point of a turn; the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed.
+**Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16`; the fault suite covers every commit point of a turn; the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed. Add client conformance for all five MCP revisions, a task recovered after restart, a brokered login with one refresh under contention, and a catalogue that starts offline and keeps its last good data on bad refresh.
 
 ### M3 · Native teams
 
-Teams and the tree, spawn with or without panes, fork, mail, wait, tasks, reports and roll-up, jobs and swarms, limits down the tree, budgets by reservation (`17/F9`), approval routing through the team (`18/T1` to `T8`), view panes and "needs you" (`23`), the overview and team layouts (`26/U10`, `U11`); how agents work together: attachments, branch hand-over, the shared folder, edit awareness and reading a teammate's pane (`27/K1` to `K8`, `K11`). On the agent track, in parallel: the extension host and SDK, extensions as sandboxed processes, the model-written-extension spike (`16/C8` to `C10`), and the MCP client (`16/C11`), so native agents use MCP servers.
+Teams and the tree, spawn with or without panes, fork, mail, wait, tasks, reports and roll-up, jobs and swarms, limits down the tree, budgets by reservation (`17/F9`), approval routing through the team (`18/T1` to `T8`), view panes and "needs you" (`23`), the overview and team layouts (`26/U10`, `U11`); how agents work together: attachments, branch hand-over, the shared folder, edit awareness and reading a teammate's pane (`27/K1` to `K8`, `K11`). On the agent track, in parallel: the extension host and SDK, extensions as sandboxed processes, the model-written-extension spike (`16/C8` to `C10`), and the MCP profile handoff and pickers (`16/C11`).
+
+- `15/L20` uses the team budget gate and usage view for account quotas. `15/L21` adds the Converse wire after Gemini and AWS credential/signing coverage.
+- `29/MC16` consumes MCP Events and Skills once teams have durable receipts and wake budgets.
 
 **Usable as:** a lead with native workers. One agent plans, spawns three workers that share its context, collects their reports, has a reviewer on another model check the result. Fifty agents on one machine.
 
-**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state.
+**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. Add a Converse tool round trip, a shared account quota test and a recovered MCP event cursor with duplicate wake suppression.
 
 ### M4 · Guests and cutover
 
-Guest bridges, screen and structured, in the order set in `19`; the MCP server with today's tool names; workflow files with a durable runner, and worktrees (`18/T9` to `T11`; today's files run unchanged); network allow-lists (`17/F8`); survey, resources, cleanup, doctor, settings (`18/T12` to `T14c`); import from tmc 0.2.0 and side-by-side running (`25`); attachments for guests (`27/K9`); the Android app's first version as the cutover's real project (`28/R0` to `R8`).
+Guest bridges, screen and structured, in the order set in `19`; the two-era MCP server with today's tool names; workflow files with a durable runner, and worktrees (`18/T9` to `T11`; today's files run unchanged); network allow-lists (`17/F8`); survey, resources, cleanup, doctor, settings (`18/T12` to `T14c`); import from tmc 0.2.0 and side-by-side running (`25`); attachments for guests (`27/K9`); the Android app's first version as the cutover's real project (`28/R0` to `R8`).
+
+- `29/MC2`, `29/MC3`, `29/MC4`, `29/MC5`, `29/MC6`, `29/MC7`, `29/MC12`, `29/MC13`, `29/MC14`, `29/MC17`: guests and cutover need the server, durable workflow and approval mapping, App views, Events, Skills and richer Seam operations. Test remote OAuth on a network that already works after N11.
+- `19/G15`, `19/G16`: qualify the vendor Codex login bridge and the opencode server alongside the pinned guest adapters.
+- `15/L19`: qualify subscription switches alongside the vendor routes. Each stays off until the owner decides and its route qualifies.
 
 **Usable as:** a replacement for tmux-controller for local work. A Claude Code lead runs a team of Claude, Codex, pi, opencode and agy teammates on the Rust node, with the same tool calls it makes today.
 
@@ -84,7 +94,7 @@ Guest bridges, screen and structured, in the order set in `19`; the MCP server w
 
 **The cutover is a decision, not a date.** It is local only, for the vendor CLI versions that were tested, after the owner signs off a rehearsal on a real piece of work; tmux-controller 0.2.0 stays installed and usable beside it, and the way back is tested ([areas/25](areas/25-migration.md)). Work on other machines, in the cloud and through the desktop app moves at its own gates (M5, M6, M7). A path that only works by hand does not close its parity row.
 
-**Exit check:** the parity list (`docs/parity.md`) has no open row for local work, each closed by a deterministic test and, where it claims something about a vendor's CLI, a dated live result with the version it was run against (a skipped live test does not close a row); the plugin rows of [areas/19](areas/19-guest-agents.md), "The plugin and MCP, both ways" (Claude Code and agy leading with the plugin as installed today; guests as teammates; a mixed team); evidence for the five vendor paths, the old MCP tool schemas, a nested team, approvals, wake, a durable workflow and a worktree; the rehearsal in `25` (move, work, roll back, move again) passes; the escape suite passes with guests inside the sandbox.
+**Exit check:** the parity list (`docs/parity.md`) has no open row for local work, each closed by a deterministic test and, where it claims something about a vendor's CLI, a dated live result with the version it was run against (a skipped live test does not close a row); the plugin rows of [areas/19](areas/19-guest-agents.md), "The plugin and MCP, both ways" (Claude Code and agy leading with the plugin as installed today; guests as teammates; a mixed team); evidence for the five vendor paths, the old MCP tool schemas, a nested team, approvals, wake, a durable workflow and a worktree; the rehearsal in `25` (move, work, roll back, move again) passes; the escape suite passes with guests inside the sandbox. Add mixed-era server conformance, restart of a task and its pending input, an authorised App and text fallback, tested Events delivery and a dynamic run through the Seam extension. Record Codex and opencode guest capability results and verify unapproved subscription switches stay off.
 
 ### M5 · Mesh
 
@@ -94,15 +104,17 @@ M5a static peers and direct links, remote panes and agents, reattach; M5b coordi
 
 **Before node update over the mesh is switched on (`20/N15`):** how releases are signed, where the signing key is kept, and how it is rotated is decided and built ([05](05-decisions.md) O11). An unsigned build copied by hand is a development path only.
 
-**Exit check:** the NAT lab matrix passes; real Linux ↔ Linux and Windows ↔ Linux tests pass, including with UDP blocked; mail survives kills on both sides; the parity rows for machines that run a node close. Rows for machines reached only by ssh, and for guests on them, close at M7.
+**Exit check:** the NAT lab matrix passes; real Linux ↔ Linux and Windows ↔ Linux tests pass, including with UDP blocked; mail survives kills on both sides; the parity rows for machines that run a node close. Rows for machines reached only by ssh, and for guests on them, close at M7. The cloud exit needs dated live proof of the requested branch/base and recoverable result for both CLIs. Codex records cloud thread/message IDs, and Claude records the session URL and verified result SHA. A restart must reconcile a known handle without submitting again.
 
 ### M6 · Desktop app (Windows)
 
 The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, the inbox and other views, the pane wall, notifications, mesh connection, installer and update.
 
+- `29/MC15` brings the MCP App sandbox, terminal handoff and elicitation forms to the production desktop.
+
 **Usable as:** see and control any node from Windows, without a terminal.
 
-**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone.
+**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone. Add hostile App isolation and the same elicitation answered from the desktop inbox.
 
 ### M7 · ssh, ours
 
@@ -115,6 +127,8 @@ The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, 
 ### M8 · Depth (after version 1)
 
 Timeline, search and digest (`23`); per-agent rules for the mesh itself (which nodes, forwards and named ports an agent may use); moving an idle agent between nodes (`18/T16`); automatic placement; mesh-wide budgets; IP mode of the mesh; code mode; the Windows node ([areas/24](areas/24-windows.md)); macOS; rooms for group conversations between agents (`27/K12`); the phone's push notifications and attachments (`28/R11`); **our own ssh packet layer** in place of the library (owner, O6: started when the library cannot do what our server needs, when a measurement shows it and not the cipher limiting speed, or when it stops being maintained).
+
+- `19/G17` is an optional read-only opencode SDK probe when there is a real consumer. Its exit evidence, if started, is the pinned-client loss map and cost estimate.
 
 ## Tracks
 

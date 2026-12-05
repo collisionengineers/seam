@@ -35,12 +35,24 @@ Added by the owner on 2026-12-05, with the answers to the sixteen questions ([05
 21. **Agents work together well**: how they interact, communicate and collaborate is designed as a whole, down to "can they send each other files?".
 22. **Learn from oh-my-pi** (`references/oh-my-pi`): look it over for ideas and concepts.
 
+Added on 2026-12-06, when the build started:
+
+23. **Full MCP, all of it**: "full mcp functionality and support, including tasks, apps, elicitations, and also providing support for the earlier protocol."
+24. **Our own ecosystem may go further than the standards**: "For our own app we could also just enhance anything", for example "better versions of tasks, dynamic workflows".
+25. **Cloud agents through other CLIs**: "we still want to be able to integrate other clis to launch cloud agents".
+26. **The Codex app-server**: use it, "unless we can build our own and use our codex subscription through that".
+27. **OAuth logins**: "we do need to support oauthing things - everthing we can".
+28. **Many providers**: "Look at how all of them can support so many different providers and we need to be too."
+29. **Study opencode in depth** (clone it): "how it works, its design and features". Also pi and oh-my-pi again for providers and logins.
+30. **Build it all**: "As there are no further decisions, proceed to full implementation. Implement full plans end to end." Agents run without permission prompts on the build machine (the owner's answer of 2026-12-06).
+
 ## Where things are
 
 | Path (from `tmc-harness/`) | What |
 |---|---|
 | `references/pi` | pi, the coding agent (TypeScript). Style model. |
 | `references/oh-my-pi` | oh-my-pi, a fork of pi with Rust parts (cloned 2026-12-05). Notes in `research/oh-my-pi.md`. |
+| `references/opencode` | opencode (cloned 2026-12-06). Notes in `research/opencode.md`. |
 | `references/codex` | OpenAI Codex CLI (`codex-rs/` is the Rust workspace; see `app-server*`, `core`, `exec-server`, `tui`). |
 | `references/tmux` | tmux (C). |
 | `references/openssh-portable` | OpenSSH (C). `PROTOCOL*` files describe the protocol extensions. |

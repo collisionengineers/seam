@@ -1,6 +1,7 @@
 //! The cut of a child's capability set from its parent's, what it records, and the authority it
-//! makes. The data types are in [`crate::capabilities`]; the policies are traits in `policies`,
-//! and the one declaration of every field is read by the macro in `declare`.
+//! makes. The data types are `seam_proto::capabilities`'s; the policies are traits in
+//! `policies`, and the one declaration of every field is read by the macro in `declare`. A field
+//! added to a data struct there and not here fails to build.
 
 mod declare;
 mod policies;
@@ -10,11 +11,11 @@ use std::collections::BTreeSet;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::capabilities::{
-    Budget, Capabilities, Fs, Hosts, McpTarget, Mode, Net, Outward, Principal, Roots, Rule, Spawn,
-};
-use crate::capabilities::{Depth, Limit};
 use declare::cuttable;
+use seam_proto::capabilities::{
+    Budget, Capabilities, Depth, Fs, Hosts, Limit, McpTarget, Mode, Net, Outward, Principal, Roots,
+    Rule, Spawn,
+};
 
 /// A set that is cut field by field, checked for containment the same way, and reported leaf by
 /// leaf. Implemented for [`Capabilities`] and its parts by the one declaration at the top of this
@@ -150,8 +151,8 @@ impl CapabilityCut {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::capabilities::{Effect, Matcher, Root};
     use crate::cut::policies::Meet;
+    use seam_proto::capabilities::{Effect, Matcher, Root};
 
     fn root(s: &str) -> Root {
         Root::new(s).unwrap()
@@ -183,7 +184,39 @@ mod tests {
 
     /// One set with every field filled, as the tests start from.
     pub(crate) fn set() -> Capabilities {
-        crate::capabilities::fixture::set()
+        Capabilities {
+            mode: Mode::Auto,
+            rules: vec![Rule {
+                effect: Effect::Deny,
+                matcher: Matcher::Tool("shell".to_owned()),
+                reason: "no shell for a reviewer".to_owned(),
+            }],
+            fs: Fs {
+                read: [Root::new("/work").ok()].into_iter().flatten().collect(),
+                write: Roots::new(),
+            },
+            net: Net {
+                hosts: Hosts::List(["example.com".to_owned()].into()),
+            },
+            tools: ["read".to_owned(), "search".to_owned()].into(),
+            mcp: [McpTarget::Server("docs".to_owned())].into(),
+            spawn: Spawn {
+                may: true,
+                max_children: Limit::Finite(2),
+                max_depth: Depth::new(Limit::Finite(3)),
+                profiles: ["worker".to_owned()].into(),
+                nodes: ["here".to_owned()].into(),
+            },
+            outward: [Outward::Push].into(),
+            budget: Budget {
+                tokens: Limit::Finite(1_000_000),
+                cost: Limit::Unlimited,
+                wall_time: Limit::Unlimited,
+                processes: Limit::Finite(64),
+                memory: Limit::Finite(1 << 30),
+            },
+            answer_approvals_for: ["agent:team/lead".to_owned()].into(),
+        }
     }
 
     fn effective(set: Capabilities) -> EffectiveCapabilities {

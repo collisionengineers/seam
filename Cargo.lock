@@ -346,6 +346,7 @@ version = "0.0.0"
 dependencies = [
  "proptest",
  "schemars",
+ "seam-proto",
  "serde",
  "serde_json",
 ]

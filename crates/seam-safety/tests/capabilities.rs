@@ -11,10 +11,11 @@ use std::ops::Range;
 
 use proptest::prelude::*;
 use schemars::schema_for;
-use seam_safety::{
-    Budget, Capabilities, CapabilityCut, Cuttable, Depth, Effect, EffectiveCapabilities, Field, Fs,
-    Hosts, Limit, Matcher, McpTarget, Mode, Net, Outward, Root, Roots, Rule, Spawn,
+use seam_proto::capabilities::{
+    Budget, Capabilities, Depth, Effect, Fs, Hosts, Limit, Matcher, McpTarget, Mode, Net, Outward,
+    Root, Roots, Rule, Spawn,
 };
+use seam_safety::{CapabilityCut, Cuttable, EffectiveCapabilities, Field};
 
 /// Roots of a `/` tree, so that pairs with one under the other come up.
 const UNIX_ROOTS: [&str; 10] = [

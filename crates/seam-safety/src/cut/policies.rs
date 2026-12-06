@@ -6,8 +6,9 @@
 
 use std::collections::BTreeSet;
 
-use crate::capabilities::{Depth, Limit};
-use crate::capabilities::{Effect, Hosts, McpTarget, Mode, Roots, Rule};
+use seam_proto::capabilities::{
+    Depth, Effect, Hosts, Limit, McpTarget, Mode, Outward, Roots, Rule,
+};
 
 /// `meet`: the most that both allow. The smaller of two ordered values; the intersection of two
 /// sets.
@@ -124,7 +125,7 @@ impl Meet for BTreeSet<McpTarget> {
     }
 }
 
-impl Meet for BTreeSet<crate::capabilities::Outward> {
+impl Meet for BTreeSet<Outward> {
     /// Only what both list. Not listed means no, in every mode.
     fn meet(&self, ceiling: &Self) -> Self {
         self.intersection(ceiling).copied().collect()

@@ -3,9 +3,12 @@
 //! makes of a newer peer.
 
 use seam_base::{Address, ClientId, Incarnation, NodeId};
+use seam_proto::capabilities::{
+    Budget, Capabilities, Depth, Fs, Hosts, Limit, Mode, Net, Root, Roots, Spawn,
+};
 use seam_proto::hello::{
-    self, Capability, CapabilitySet, ClientInfo, ClientKind, HelloParams, HelloResult, Identity,
-    Limits, NodeInfo, Permission, ProtocolVersion, Token,
+    self, Capability, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits, NodeInfo,
+    Permission, ProtocolVersion, Token,
 };
 use seam_proto::{
     ConflictData, Cursor, CursorParts, Error, ErrorCode, ErrorData, LimitData, LimitKind, RawJson,
@@ -104,28 +107,60 @@ fn hello_result() {
     assert_eq!(parse::<HelloResult>(&wire), result);
 }
 
-/// An agent or an extension also gets the effective capability set. A 1.0
-/// decoder takes an object it does not understand and keeps it as it is.
+/// An agent or an extension also gets the effective capability set, as a typed
+/// set: a restriction this build does not understand is refused, not carried.
 #[test]
 fn hello_result_with_a_capability_set() {
-    let set = r#"{"mode":"plan","budget":{"tokens":18446744073709551616},"later":[1.50,null]}"#;
-    let wire = format!("{BEFORE_CAPABILITY_SET}\"capability_set\":{set},{AFTER_CAPABILITY_SET}");
+    let set = Capabilities {
+        mode: Mode::Plan,
+        rules: Vec::new(),
+        fs: Fs {
+            read: [Root::new("/work").ok()].into_iter().flatten().collect(),
+            write: Roots::new(),
+        },
+        net: Net {
+            hosts: Hosts::List(["example.com".to_owned()].into()),
+        },
+        tools: ["read".to_owned()].into(),
+        mcp: Default::default(),
+        spawn: Spawn {
+            may: false,
+            max_children: Limit::Finite(0),
+            max_depth: Depth::new(Limit::Finite(0)),
+            profiles: Default::default(),
+            nodes: Default::default(),
+        },
+        outward: Default::default(),
+        budget: Budget {
+            tokens: Limit::Finite(1),
+            cost: Limit::Unlimited,
+            wall_time: Limit::Finite(1),
+            processes: Limit::Finite(1),
+            memory: Limit::Finite(1),
+        },
+        answer_approvals_for: Default::default(),
+    };
+    let text = json(&set);
+    let wire = format!("{BEFORE_CAPABILITY_SET}\"capability_set\":{text},{AFTER_CAPABILITY_SET}");
     let result: HelloResult = parse(&wire);
-    assert_eq!(
-        result.capability_set.as_ref().map(|s| s.json().get()),
-        Some(set)
-    );
+    assert_eq!(result.capability_set.as_ref(), Some(&set));
     assert_eq!(json(&result), wire);
     let built = HelloResult {
-        capability_set: RawJson::from_text(set.into())
-            .ok()
-            .and_then(CapabilitySet::new),
+        capability_set: Some(set),
         ..person_result()
     };
     assert_eq!(built, result);
 
-    // It is an object or it is not there.
-    for other in ["[]", "7", r#""plan""#] {
+    // A set with a restriction this build does not understand, or a limit left
+    // out, is an error: it is never read as a wider set. Not an object is too.
+    for other in [
+        r#"{"mode":"plan","budget":{"tokens":18446744073709551616},"later":[1.50,null]}"#,
+        r#"[]"#,
+        r#"7"#,
+        r#""plan""#,
+        r#"{"mode":"plan"}"#,
+        r#"{"mode":"plan","on_ask":"deny"}"#,
+    ] {
         let wire =
             format!("{BEFORE_CAPABILITY_SET}\"capability_set\":{other},{AFTER_CAPABILITY_SET}");
         assert!(
@@ -318,18 +353,6 @@ fn data_through_a_value_is_changed_without_an_error() {
     let error: Error = through_value(&wire);
     assert_eq!(error.data().map(RawJson::get), Some(changed));
     assert_eq!(parse::<Error>(&wire).data().map(RawJson::get), Some(data));
-
-    let wire = format!("{BEFORE_CAPABILITY_SET}\"capability_set\":{data},{AFTER_CAPABILITY_SET}");
-    let result: HelloResult = through_value(&wire);
-    assert_eq!(
-        result.capability_set.as_ref().map(|s| s.json().get()),
-        Some(changed)
-    );
-    let result: HelloResult = parse(&wire);
-    assert_eq!(
-        result.capability_set.as_ref().map(|s| s.json().get()),
-        Some(data)
-    );
 }
 
 /// The routes that keep the text: from a string, bytes, a reader, and a raw

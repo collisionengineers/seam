@@ -1,12 +1,17 @@
-//! The capability set as data: what a principal may do, as it travels and is stored.
+//! The capability set as data: what a principal may do, as it travels in `hello`
+//! and is stored ([`super::hello::HelloResult::capability_set`]; 17, "Principals and
+//! capabilities").
 //!
 //! These types are the wire form (serde) and the schema (schemars); the cut of a child's set from
-//! its parent's is in [`crate::cut`]. To add a field to `Capabilities` or to a part of it, name it
-//! with a policy in the one declaration in `crate::cut::declare`, or nothing builds.
+//! its parent's is `seam-safety`'s, which names every field of these structs in one declaration
+//! and fails to build when one is added there and not here.
 //!
 //! Nothing here is assumed: every limit is stated, unknown fields are refused, a root or a match
 //! that this build does not understand is a decode error. A restriction that is dropped silently
-//! would be a wider set than the one that was sent.
+//! would be a wider set than the one that was sent. (This is the one place in the protocol where
+//! unknown fields are not ignored: a set is a ceiling, and a ceiling one has not understood is
+//! none.) Decoding one confers nothing: whether an agent may act with a set is `seam-safety`'s
+//! `EffectiveCapabilities`, which only the cut makes.
 
 use std::collections::BTreeSet;
 
@@ -36,9 +41,9 @@ pub type Principal = String;
 /// What a principal may do: the capability set of "Principals and capabilities" in
 /// `plans/areas/17-safety.md`.
 ///
-/// A child's set is cut from its parent's field by field with [`crate::CapabilityCut::cut`], so
-/// that an agent cannot give what it does not have. There is no `Default`: every value names every
-/// field. Decoding one confers nothing: authority is an [`crate::EffectiveCapabilities`], which
+/// A child's set is cut from its parent's field by field (`seam-safety`'s `CapabilityCut`), so
+/// that an agent cannot give what it does not have. There is no `Default`: every value names
+/// every field. Decoding one confers nothing: authority is an `EffectiveCapabilities`, which
 /// only the cut makes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

@@ -90,6 +90,7 @@ pub fn families() -> Vec<Family> {
         tls("tls-ring", &["ring"]),
         tls("tls-aws-lc-rs", &["aws-lc-rs"]),
         tls("tls-rustcrypto", &["rustcrypto"]),
+        tls("tls-rustcrypto-tls-only", &["rustcrypto-tls-only"]),
         Family { name: "prims", dir: "prims-bench", features: &["rc-fast"], rustflags: "", build: Build::Host, bin: "prims-bench", group: "bench" },
         Family { name: "prims-slow", dir: "prims-bench", features: &[], rustflags: "", build: Build::Host, bin: "prims-bench", group: "bench" },
         Family {

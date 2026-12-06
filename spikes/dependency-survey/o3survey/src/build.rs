@@ -122,7 +122,7 @@ fn stripped(path: &Path) -> (u64, bool, Vec<String>) {
     let _ = run(path.parent().unwrap(), "strip", &[tmp.to_str().unwrap()]);
     let size = std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
     let file = run(path.parent().unwrap(), "file", &["-b", tmp.to_str().unwrap()]).1;
-    let statik = file.contains("statically linked");
+    let statik = file.contains("statically linked") || file.contains("static-pie linked");
     let ldd = run(path.parent().unwrap(), "ldd", &[tmp.to_str().unwrap()]).1;
     let libs: Vec<String> = ldd
         .lines()

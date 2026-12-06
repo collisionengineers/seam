@@ -5,11 +5,14 @@ edition = "2021"
 publish = false
 
 [features]
-ring = ["dep:ring", "rustls/ring", "quinn/rustls-ring"]
-aws-lc-rs = ["dep:aws-lc-rs", "rustls/aws-lc-rs", "quinn/rustls-aws-lc-rs"]
+ring = ["dep:ring", "rustls/ring", "quic", "quinn/rustls-ring"]
+aws-lc-rs = ["dep:aws-lc-rs", "rustls/aws-lc-rs", "quic", "quinn/rustls-aws-lc-rs"]
 # quinn has no TLS integration without ring or aws-lc-rs, so the pure-Rust
 # provider can be measured for TLS but still carries ring for QUIC.
-rustcrypto = ["dep:rustls-rustcrypto", "quinn/rustls-ring"]
+rustcrypto = ["dep:rustls-rustcrypto", "quic", "quinn/rustls-ring"]
+# TLS only, no QUIC: the pure-Rust provider with nothing non-Rust at all.
+rustcrypto-tls-only = ["dep:rustls-rustcrypto"]
+quic = []
 
 [dependencies]
 libc = "0.2"

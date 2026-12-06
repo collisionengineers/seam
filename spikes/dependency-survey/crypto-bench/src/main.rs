@@ -27,7 +27,6 @@
 
 use std::collections::VecDeque;
 use std::io::{Read, Write};
-use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
@@ -82,13 +81,15 @@ fn provider_name() -> &'static str {
     let n = (cfg!(feature = "ring") as u32)
         + (cfg!(feature = "aws-lc-rs") as u32)
         + (cfg!(feature = "rustcrypto") as u32);
-    assert_eq!(n, 1, "build with exactly one of: --features ring | aws-lc-rs | rustcrypto");
+    assert_eq!(n, 1, "build with exactly one of: --features ring | aws-lc-rs | rustcrypto | rustcrypto-tls-only");
     if cfg!(feature = "ring") {
         "ring"
     } else if cfg!(feature = "aws-lc-rs") {
         "aws-lc-rs"
+    } else if cfg!(feature = "rustcrypto") {
+        "rustls-rustcrypto (+ ring for quinn)"
     } else {
-        "rustls-rustcrypto"
+        "rustls-rustcrypto (TLS only, no quinn)"
     }
 }
 
@@ -102,7 +103,7 @@ fn base_provider() -> CryptoProvider {
     {
         rustls::crypto::aws_lc_rs::default_provider()
     }
-    #[cfg(feature = "rustcrypto")]
+    #[cfg(any(feature = "rustcrypto", feature = "rustcrypto-tls-only"))]
     {
         rustls_rustcrypto::provider()
     }
@@ -403,6 +404,7 @@ fn resume_round(cfg: &Cfgs, n: usize) -> (Duration, usize) {
 
 /// One connection; the client sends `total` bytes in `chunk`-sized writes and
 /// waits for one byte back. The handshake is done before the clock starts.
+#[allow(unused_variables)]
 fn throughput_round(cfg: &Cfgs, total: usize, chunk: usize) -> Duration {
     let (tx, rx) = mpsc::channel::<End>();
     let server_cfg = cfg.0.clone();
@@ -444,7 +446,10 @@ fn throughput_round(cfg: &Cfgs, total: usize, chunk: usize) -> Duration {
 
 // ---------- QUIC over UDP loopback ----------
 
+#[cfg(feature = "quic")]
 async fn quic(cfg: Cfgs, args: &Args, emit: &mut dyn FnMut(&str, &str, f64, &str)) {
+    use std::net::UdpSocket;
+
     use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 
     // quinn only knows rustls suites backed by ring or aws-lc-rs. With another
@@ -594,6 +599,7 @@ fn main() {
     println!("RESULT provider={name} cpu={}", args.cpu);
     let (chain, key) = load(&args.cert, &args.key);
 
+    #[allow(unused_mut)]
     let mut emit = |what: &str, unit: &str, value: f64, note: &str| {
         println!("RESULT {what}={value:.4} {note}");
         println!("  {what:<52} {value:>11.2}  {unit}  ({note})");
@@ -689,10 +695,16 @@ fn main() {
         }
 
         // QUIC is defined with AES-128-GCM initial keys only, so it is measured
-        // with that suite alone.
+        // with that suite alone. This build has no QUIC at all when the
+        // provider cannot be used with quinn (the `quic` feature is off).
+        #[cfg(feature = "quic")]
         if !args.skip_quic && suite_name == "TLS13_AES_128_GCM_SHA256" {
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
             rt.block_on(quic((cfg.0.clone(), cfg.1.clone(), cfg.2.clone()), &args, &mut emit));
+        }
+        #[cfg(not(feature = "quic"))]
+        if suite_name == "TLS13_AES_128_GCM_SHA256" {
+            emit("quic", "not available: quinn-proto 0.11 accepts only ring or aws-lc-rs cipher suites", 0.0, "no-quinn-in-this-build");
         }
     }
 }

@@ -591,6 +591,9 @@ fn what_cannot_be_a_torn_record_is_damage_even_at_the_end() {
     let content = fs::read(&first).unwrap();
     fs::write(&first, &content[..content.len() - 5]).unwrap();
     assert_read_only(&home, &records[..1], "closed segment");
+    // The same with every record still in sequence around it.
+    fs::write(&first, [&content[..], b"1 000000"].concat()).unwrap();
+    assert_read_only(&home, &records[..2], "closed segment, whole records");
 }
 
 /// Everything a journal holds, by file name.
@@ -684,6 +687,25 @@ fn examine_shows_exactly_what_is_unreadable_and_changes_nothing() {
     );
 }
 
+#[test]
+fn examine_lists_a_readable_record_that_is_in_the_wrong_place() {
+    let home = Home::new();
+    let lines = journal_of(&home, 4);
+    // Record 2 gone from the end of its segment: record 3 is whole, and damage.
+    fs::write(home.segment(1), &lines[0]).unwrap();
+    let report = examine(&home.journal()).unwrap().unwrap();
+    assert_eq!(report.stranded, [4]);
+    assert_eq!(
+        report.unreadable,
+        [Unreadable {
+            segment: 2,
+            offset: 0,
+            length: lines[2].len() as u64,
+            reason: "nonconsecutive journal sequence",
+        }]
+    );
+}
+
 /// Every byte that was taken out of the journal is in a file set aside.
 fn assert_nothing_destroyed(home: &Home, before: &BTreeMap<String, Vec<u8>>, context: &str) {
     let after = contents(home);
@@ -703,7 +725,12 @@ fn repair_ends_the_journal_at_the_verified_prefix_and_keeps_the_rest() {
     for harm in [Harm::BadChecksum, Harm::MissingSegment] {
         let (home, prefix) = harmed(harm);
         let before = contents(&home);
-        let repaired = repair(&home.journal()).unwrap().unwrap();
+        let mut disk = home.disk();
+        let mut repaired = None;
+        disk.run(None, || repaired = repair(&home.journal()).unwrap());
+        // All of it is durable when repair returns.
+        disk.power_cut(false);
+        let repaired = repaired.unwrap();
         assert_eq!(repaired.report.last_verified, prefix.len() as u64);
         assert_eq!(home.records(), prefix, "{harm:?}");
         assert_nothing_destroyed(&home, &before, "repair");

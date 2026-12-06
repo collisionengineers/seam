@@ -233,9 +233,14 @@ impl Line {
         true
     }
 
-    pub(super) fn append_text(&self, text: &mut String) {
+    pub(super) fn append_text(
+        &self,
+        cells: impl Iterator<Item = CellEntry>,
+        newline: bool,
+        text: &mut String,
+    ) {
         let mut extended = self.extd.iter();
-        for entry in &self.cells {
+        for entry in cells {
             let Some(scalar) = entry.scalar() else {
                 continue;
             };
@@ -246,6 +251,9 @@ impl Line {
             } else {
                 text.push(scalar);
             }
+        }
+        if newline && !self.wrapped {
+            text.push('\n');
         }
     }
 }

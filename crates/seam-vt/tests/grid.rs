@@ -241,3 +241,104 @@ fn wrap_flags_and_regional_scrolls_move_with_the_rows() {
     assert_eq!(grid.text(0..4), "\n\n\n");
     assert_eq!(grid.hsize(), 0);
 }
+
+#[test]
+fn cold_pages_preserve_the_grid_across_partial_and_whole_page_trims() {
+    use std::borrow::Cow;
+
+    let mut grid = Grid::new(8, 2, 220);
+    let mut expected = Vec::new();
+    for number in 0..200 {
+        let style = Style {
+            fg: Colour::Indexed(u8::try_from(number).unwrap()),
+            bg: Colour::Rgb([1, 2, 3]),
+            ul: Colour::Indexed(16),
+            link: NonZeroU32::new(5),
+            attrs: 1 << 12,
+        };
+        let glyph = if number % 2 == 0 {
+            "👩‍💻"
+        } else {
+            "e\u{301}"
+        };
+        assert!(grid.put(0, 1, glyph, style));
+        assert!(grid.put(0, 5, " ", PLAIN));
+        if number % 8 == 7 {
+            assert!(grid.set_wrapped(0, true));
+        }
+        expected.push((
+            grid.visible(0).unwrap().clone(),
+            grid.text(number..number + 1),
+        ));
+        assert!(grid.scroll(0..2, 1));
+    }
+    let extract = |from: usize, to: usize| {
+        let mut text = String::new();
+        for (row, (line, contents)) in expected[from..to].iter().enumerate() {
+            text.push_str(contents);
+            if row + 1 < to - from && !line.wrapped() {
+                text.push('\n');
+            }
+        }
+        text
+    };
+    assert!(matches!(grid.line(0), Some(Cow::Owned(_))));
+    assert!(matches!(grid.line(199), Some(Cow::Borrowed(_))));
+    assert_eq!(grid.text(61..196), extract(61, 196));
+
+    for base in [1, 63, 64, 70, 129, 192, 199, 200] {
+        assert!(grid.trim(200 - base));
+        assert_eq!(grid.hsize(), 200 - base);
+        assert_eq!(grid.base(), u64::try_from(base).unwrap());
+        assert!(grid.line(grid.base() - 1).is_none());
+        for (absolute, (line, _)) in expected.iter().enumerate().skip(base) {
+            assert_eq!(
+                grid.line(u64::try_from(absolute).unwrap())
+                    .unwrap()
+                    .as_ref(),
+                line
+            );
+        }
+        assert_eq!(grid.text(0..200), extract(base, 200));
+    }
+}
+
+#[test]
+fn packed_fields_round_trip_without_spilling() {
+    use seam_vt::grid::CellEntry;
+
+    assert_eq!(size_of::<CellEntry>(), 8);
+    let mut grid = Grid::new(1, 1, 0);
+    for fg in 0..=255 {
+        let style = Style {
+            fg: Colour::Indexed(fg),
+            bg: Colour::Indexed(255 - fg),
+            attrs: u16::from(fg) | 0x1f00,
+            ..PLAIN
+        };
+        assert!(grid.put(0, 0, "𐀀", style));
+        let line = grid.visible(0).unwrap();
+        assert_eq!(line.style(0), style);
+        assert_eq!(line.cells()[0].scalar(), Some('𐀀'));
+        assert!(!line.cells()[0].is_extended());
+        assert!(line.extended().is_empty());
+    }
+    assert!(grid.put(0, 0, "x", PLAIN));
+    assert_eq!(grid.visible(0).unwrap().style(0), PLAIN);
+}
+
+#[test]
+fn rejects_controls_and_a_width_changing_suffix_at_the_margin() {
+    let mut grid = Grid::new(3, 1, 0);
+    assert!(grid.put(0, 2, "❤", PLAIN));
+    let frame = grid.frame();
+    assert!(!grid.put(0, 2, "\u{fe0f}", PLAIN));
+    assert!(!grid.put(0, 0, "\n", PLAIN));
+    assert!(!grid.put(0, 0, "", PLAIN));
+    assert_eq!(grid.text(0..1), "  ❤");
+    assert_eq!(grid.frame(), frame);
+    assert!(grid.put(0, 0, "❤", PLAIN));
+    assert!(grid.put(0, 0, "\u{fe0f}", PLAIN));
+    assert!(grid.visible(0).unwrap().cells()[1].is_continuation());
+    assert_eq!(grid.text(0..1), "❤️❤");
+}

@@ -1,22 +1,26 @@
 //! Packed terminal cells, visible rows and bounded scrollback.
 
 mod cell;
+mod cold;
 mod line;
 
 pub use cell::{CellEntry, Colour, ExtCell, Style};
 pub use line::{Line, Mark, MarkKind};
 
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::ops::Range;
 
+use cold::{ColdPage, PAGE_ROWS};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// A terminal grid containing retained history followed by the visible rows.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Grid {
     cols: u16,
     rows: u16,
     lines: VecDeque<Line>,
+    cold: VecDeque<ColdPage>,
     hsize: usize,
     hlimit: usize,
     base: u64,
@@ -31,6 +35,7 @@ impl Grid {
             cols,
             rows,
             lines: VecDeque::from(vec![Line::default(); usize::from(rows)]),
+            cold: VecDeque::new(),
             hsize: 0,
             hlimit,
             base: 0,
@@ -77,20 +82,27 @@ impl Grid {
     /// Absolute line numbers currently retained, including the visible rows.
     #[must_use]
     pub fn retained(&self) -> Range<u64> {
-        self.base..self.base + self.lines.len() as u64
+        self.base..self.base + self.hsize as u64 + u64::from(self.rows)
     }
 
-    /// Look up a retained row by its absolute number.
+    /// Look up a retained row by its absolute number. A cold row is decoded
+    /// from its page and returned owned.
     #[must_use]
-    pub fn line(&self, absolute: u64) -> Option<&Line> {
+    pub fn line(&self, absolute: u64) -> Option<Cow<'_, Line>> {
         let index = usize::try_from(absolute.checked_sub(self.base)?).ok()?;
-        self.lines.get(index)
+        match index.checked_sub(self.cold_size()) {
+            Some(hot) => self.lines.get(hot).map(Cow::Borrowed),
+            None => {
+                let (page, offset) = self.cold_line(index)?;
+                page.line(offset).map(Cow::Owned)
+            }
+        }
     }
 
     /// Look up a visible row by its zero-based screen row.
     #[must_use]
     pub fn visible(&self, row: u16) -> Option<&Line> {
-        self.lines.get(self.hsize + usize::from(row))
+        self.lines.get(self.hot_history() + usize::from(row))
     }
 
     /// Store one glyph at a visible row and column. Supply a complete
@@ -125,10 +137,15 @@ impl Grid {
         if width > self.cols - col {
             return false;
         }
-        let line = &mut self.lines[self.hsize + usize::from(row)];
+        let index = self.hot_history() + usize::from(row);
+        let line = &mut self.lines[index];
         let changed = if width == 0 {
             line.combine(col, self.cols, text)
         } else {
+            let style = Style {
+                attrs: style.attrs & CellEntry::ATTR_MASK,
+                ..style
+            };
             line.put(col, self.cols, width, scalar, text, style)
         };
         self.frame += u64::from(changed);
@@ -140,7 +157,8 @@ impl Grid {
         if row >= self.rows || self.frame == u64::MAX {
             return false;
         }
-        let line = &mut self.lines[self.hsize + usize::from(row)];
+        let index = self.hot_history() + usize::from(row);
+        let line = &mut self.lines[index];
         if line.wrapped == wrapped {
             return false;
         }
@@ -172,23 +190,24 @@ impl Grid {
             self.discard_over_limit();
             self.lines
                 .extend(std::iter::repeat_with(Line::default).take(shift));
+            self.archive();
         } else {
-            let start = self.hsize + usize::from(region.start);
-            let end = self.hsize + usize::from(region.end);
-            if count > 0 {
+            let history = self.hot_history();
+            let start = history + usize::from(region.start);
+            let end = history + usize::from(region.end);
+            let exposed = if count > 0 {
                 for index in start..end - shift {
                     self.lines.swap(index, index + shift);
                 }
-                for index in end - shift..end {
-                    self.lines[index] = Line::default();
-                }
+                end - shift..end
             } else {
                 for index in (start + shift..end).rev() {
                     self.lines.swap(index, index - shift);
                 }
-                for index in start..start + shift {
-                    self.lines[index] = Line::default();
-                }
+                start..start + shift
+            };
+            for line in self.lines.range_mut(exposed) {
+                *line = Line::default();
             }
         }
         self.frame += 1;
@@ -209,9 +228,49 @@ impl Grid {
 
     fn discard_over_limit(&mut self) {
         let excess = self.hsize.saturating_sub(self.hlimit);
-        self.lines.drain(..excess);
+        let mut remaining = excess;
+        while remaining != 0 {
+            let Some(page) = self.cold.front_mut() else {
+                self.lines.drain(..remaining);
+                break;
+            };
+            let count = page.lines.len();
+            if remaining < count {
+                page.discard(remaining);
+                break;
+            }
+            self.cold.pop_front();
+            remaining -= count;
+        }
         self.hsize -= excess;
         self.base += excess as u64;
+    }
+
+    fn cold_size(&self) -> usize {
+        // Only the first page may have had rows trimmed.
+        self.cold.front().map_or(0, |page| {
+            page.lines.len() + (self.cold.len() - 1) * PAGE_ROWS
+        })
+    }
+
+    fn cold_line(&self, index: usize) -> Option<(&ColdPage, usize)> {
+        let first = self.cold.front()?;
+        match index.checked_sub(first.lines.len()) {
+            Some(rest) => Some((self.cold.get(1 + rest / PAGE_ROWS)?, rest % PAGE_ROWS)),
+            None => Some((first, index)),
+        }
+    }
+
+    fn hot_history(&self) -> usize {
+        self.hsize - self.cold_size()
+    }
+
+    fn archive(&mut self) {
+        let old = self.hot_history().saturating_sub(usize::from(self.rows));
+        for _ in 0..old / PAGE_ROWS {
+            self.cold
+                .push_back(ColdPage::new(self.lines.drain(..PAGE_ROWS)));
+        }
     }
 
     /// Extract text for the intersection of an absolute range with the
@@ -223,13 +282,30 @@ impl Grid {
         let start = range.start.max(retained.start);
         let end = range.end.min(retained.end);
         let mut text = String::new();
-        for absolute in start..end {
-            if let Some(line) = self.line(absolute) {
-                line.append_text(&mut text);
-                if !line.wrapped && absolute + 1 < end {
-                    text.push('\n');
-                }
-            }
+        if start >= end {
+            return text;
+        }
+        // The clipped range is within the number of allocated rows.
+        let mut index = usize::try_from(start - self.base).unwrap_or_default();
+        let end = usize::try_from(end - self.base).unwrap_or_default();
+        let cold = self.cold_size();
+        while index < end.min(cold) {
+            let Some((page, offset)) = self.cold_line(index) else {
+                return text;
+            };
+            let count = (end - index).min(page.lines.len() - offset);
+            index += count;
+            page.append_text(offset..offset + count, index < end, &mut text);
+        }
+        let count = end - index;
+        for (row, line) in self
+            .lines
+            .iter()
+            .skip(index.saturating_sub(cold))
+            .take(count)
+            .enumerate()
+        {
+            line.append_text(line.cells.iter().copied(), row + 1 < count, &mut text);
         }
         text
     }

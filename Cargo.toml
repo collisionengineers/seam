@@ -16,6 +16,7 @@ publish = false
 [workspace.dependencies]
 crc = "=3.4.0"
 futures-channel = "=0.3.34"
+lz4_flex = { version = "=0.14.2", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 regex = "=1.13.2"
 schemars = "=1.2.3"

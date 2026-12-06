@@ -54,13 +54,21 @@ pub struct CellEntry(u64);
 
 impl CellEntry {
     const CH_MASK: u64 = (1 << 21) - 1;
-    const ATTR_MASK: u16 = (1 << 13) - 1;
+    pub(super) const ATTR_MASK: u16 = (1 << 13) - 1;
     const COLOUR_MASK: u64 = (1 << 14) - 1;
     const WIDE_CONT: u64 = 1 << 34;
     const EXTENDED: u64 = 1 << 35;
 
     pub(super) const BLANK: Self = Self(0);
     pub(super) const CONTINUATION: Self = Self(Self::WIDE_CONT);
+
+    pub(super) const fn to_le_bytes(self) -> [u8; 8] {
+        self.0.to_le_bytes()
+    }
+
+    pub(super) const fn from_le_bytes(bytes: [u8; 8]) -> Self {
+        Self(u64::from_le_bytes(bytes))
+    }
 
     pub(super) fn new(ch: char, style: Style, extended: bool) -> Self {
         Self(

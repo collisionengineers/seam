@@ -1,6 +1,7 @@
 use std::mem::{size_of, size_of_val};
 use std::process::Command;
 
+use super::cold::ColdPage;
 use super::{CellEntry, ExtCell, Grid, Line, Style};
 
 const COLS: u16 = 80;
@@ -21,19 +22,37 @@ impl Line {
     }
 }
 
-fn report(grid: &Grid, workload: &str) -> usize {
+fn report(grid: &Grid, workload: &str, expected_used: usize) -> usize {
     assert_eq!(grid.hsize(), HISTORY);
     assert_eq!(grid.retained(), 23..10_047);
-    let used = grid
+    let lines = grid
         .lines
         .iter()
+        .chain(grid.cold.iter().flat_map(|page| &page.lines));
+    let used = lines
+        .clone()
         .map(|line| usize::from(line.used))
         .sum::<usize>();
-    let heap = grid.lines.iter().map(Line::heap_bytes).sum::<usize>();
-    let row_slots = grid.lines.capacity();
-    let total = size_of_val(grid) + row_slots * size_of::<Line>() + heap;
+    assert_eq!(used, expected_used);
+    let heap = lines.map(Line::heap_bytes).sum::<usize>();
+    let row_slots = grid.lines.capacity()
+        + grid
+            .cold
+            .iter()
+            .map(|page| page.lines.capacity())
+            .sum::<usize>();
+    let packed = grid
+        .cold
+        .iter()
+        .map(|page| page.packed.len())
+        .sum::<usize>();
+    let total = size_of_val(grid)
+        + row_slots * size_of::<Line>()
+        + grid.cold.capacity() * size_of::<ColdPage>()
+        + heap
+        + packed;
     println!(
-        "{workload}: {used} occupied cells, {row_slots} row slots × {} bytes, {heap} payload bytes, {total} total bytes",
+        "{workload}: {used} occupied cells, {row_slots} row slots × {} bytes, {heap} unpacked payload bytes, {packed} compressed bytes, {total} total bytes",
         size_of::<Line>()
     );
     total
@@ -55,7 +74,7 @@ fn dense_history_footprint() {
         grid.scroll(0..ROWS, 1);
     }
     grid.put(ROWS - 1, 0, "x", Style::default());
-    report(&grid, "dense ASCII");
+    assert!(report(&grid, "dense ASCII", 801_841) < 4_000_000);
 }
 
 #[test]
@@ -110,5 +129,5 @@ fn shell_history_footprint() {
     for _ in 1..ROWS {
         grid.scroll(0..ROWS, 1);
     }
-    report(&grid, "git grep");
+    assert!(report(&grid, "git grep", 674_133) < 4_000_000);
 }

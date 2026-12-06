@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+lz4_flex.workspace = true
 unicode-width.workspace = true
 
 [dev-dependencies]

@@ -21,7 +21,7 @@ regex = "=1.13.2"
 schemars = "=1.2.3"
 seam-base = { path = "crates/seam-base" }
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["float_roundtrip"] }
+serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
 

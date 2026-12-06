@@ -310,18 +310,25 @@ fn data_through_a_value_is_changed_without_an_error() {
             Err(error) => panic!("{error}"),
         }
     }
-    let data = r#"{"b":9007199254740993.0,"a":1}"#;
-    let changed = r#"{"a":1,"b":9007199254740994.0}"#;
+    // Interior whitespace exposes reserialization independently of float rounding.
+    let data = r#"{ "b": 1 }"#;
+    let changed = r#"{"b":1}"#;
 
     let wire = format!(r#"{{"code":"x","message":"m","data":{data}}}"#);
     let error: Error = through_value(&wire);
     assert_eq!(error.data().map(RawJson::get), Some(changed));
+    assert_eq!(parse::<Error>(&wire).data().map(RawJson::get), Some(data));
 
     let wire = format!("{BEFORE_CAPABILITY_SET}\"capability_set\":{data},{AFTER_CAPABILITY_SET}");
     let result: HelloResult = through_value(&wire);
     assert_eq!(
         result.capability_set.as_ref().map(|s| s.json().get()),
         Some(changed)
+    );
+    let result: HelloResult = parse(&wire);
+    assert_eq!(
+        result.capability_set.as_ref().map(|s| s.json().get()),
+        Some(data)
     );
 }
 

@@ -13,6 +13,40 @@ pub(crate) mod sim;
 #[cfg(test)]
 pub(crate) use sim::{Operation, capture};
 
+/// Outside tests each operation just runs: the same line of code does the work in
+/// both builds.
+#[cfg(not(test))]
+mod sim {
+    use std::{fs::File, io, path::Path};
+
+    type Done = io::Result<()>;
+
+    pub(super) fn create(_: &Path, real: impl FnOnce() -> io::Result<File>) -> io::Result<File> {
+        real()
+    }
+    pub(super) fn write(_: &Path, bytes: &[u8], real: impl FnOnce(&[u8]) -> Done) -> Done {
+        real(bytes)
+    }
+    pub(super) fn rewrite(_: &Path, bytes: &[u8], real: impl FnOnce(&[u8]) -> Done) -> Done {
+        real(bytes)
+    }
+    pub(super) fn truncate(_: &Path, _: u64, real: impl FnOnce() -> Done) -> Done {
+        real()
+    }
+    pub(super) fn rename(_: &Path, _: &Path, real: impl FnOnce() -> Done) -> Done {
+        real()
+    }
+    pub(super) fn remove(_: &Path, real: impl FnOnce() -> Done) -> Done {
+        real()
+    }
+    pub(super) fn sync_file(_: &Path, real: impl FnOnce() -> Done) -> Done {
+        real()
+    }
+    pub(super) fn sync_directory(_: &Path, real: impl FnOnce() -> Done) -> Done {
+        real()
+    }
+}
+
 pub(crate) fn entries(directory: &Path) -> io::Result<impl Iterator<Item = io::Result<PathBuf>>> {
     Ok(fs::read_dir(directory)?.map(|entry| entry.map(|entry| entry.path())))
 }
@@ -49,28 +83,18 @@ impl AppendFile {
 
     pub(crate) fn create(path: &Path) -> io::Result<Self> {
         let create = || OpenOptions::new().write(true).create_new(true).open(path);
-        #[cfg(test)]
-        let file = sim::create(path, create)?;
-        #[cfg(not(test))]
-        let file = create()?;
         Ok(Self {
-            file,
+            file: sim::create(path, create)?,
             path: path.to_owned(),
         })
     }
 
     pub(crate) fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
-        #[cfg(test)]
-        return sim::write(&self.path, bytes, |bytes| self.file.write_all(bytes));
-        #[cfg(not(test))]
-        self.file.write_all(bytes)
+        sim::write(&self.path, bytes, |bytes| self.file.write_all(bytes))
     }
 
     pub(crate) fn sync(&self) -> io::Result<()> {
-        #[cfg(test)]
-        return sim::sync_file(&self.path, || self.file.sync_all());
-        #[cfg(not(test))]
-        self.file.sync_all()
+        sim::sync_file(&self.path, || self.file.sync_all())
     }
 
     /// Cuts the file to `length` bytes and continues writing there.
@@ -79,10 +103,7 @@ impl AppendFile {
             self.file.set_len(length)?;
             (&self.file).seek(SeekFrom::Start(length)).map(|_| ())
         };
-        #[cfg(test)]
-        return sim::truncate(&self.path, length, cut);
-        #[cfg(not(test))]
-        cut()
+        sim::truncate(&self.path, length, cut)
     }
 
     /// Writes the file's own contents over it, so that the operating system
@@ -93,33 +114,20 @@ impl AppendFile {
             (&self.file).seek(SeekFrom::Start(0))?;
             (&self.file).write_all(bytes)
         };
-        #[cfg(test)]
-        return sim::rewrite(&self.path, &contents, write);
-        #[cfg(not(test))]
-        write(&contents)
+        sim::rewrite(&self.path, &contents, write)
     }
 }
 
 pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    #[cfg(test)]
-    return sim::rename(from, to, || fs::rename(from, to));
-    #[cfg(not(test))]
-    fs::rename(from, to)
+    sim::rename(from, to, || fs::rename(from, to))
 }
 
 pub(crate) fn remove(path: &Path) -> io::Result<()> {
-    #[cfg(test)]
-    return sim::remove(path, || fs::remove_file(path));
-    #[cfg(not(test))]
-    fs::remove_file(path)
+    sim::remove(path, || fs::remove_file(path))
 }
 
 pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
-    let sync = || open_directory(path)?.sync_all();
-    #[cfg(test)]
-    return sim::sync_directory(path, sync);
-    #[cfg(not(test))]
-    sync()
+    sim::sync_directory(path, || open_directory(path)?.sync_all())
 }
 
 #[cfg(not(windows))]

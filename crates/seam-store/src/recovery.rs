@@ -250,10 +250,11 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
         }
     }
 
-    // Highest first, so that stopping part way leaves no new gap.
+    // Damage stays in place until all of this is durable, so stopping part way
+    // leaves a journal that is still read-only.
     let mut renamed = Vec::new();
     let mut moved = Ok(());
-    for path in later.into_iter().rev() {
+    for path in later {
         let to = free_name(&path)?;
         renamed.push((path.clone(), to.clone()));
         moved = files::rename(&path, &to);
@@ -271,7 +272,7 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
         }
         return Err(error.into());
     }
-    let mut set_aside: Vec<_> = renamed.into_iter().rev().map(|(_, to)| to).collect();
+    let mut set_aside: Vec<_> = renamed.into_iter().map(|(_, to)| to).collect();
 
     if let Some(path) = damaged {
         let copy = free_name(&path)?;

@@ -1,0 +1,21 @@
+[package]
+name = "ssh-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[features]
+ring = ["russh/ring"]
+# russh's default; spelled out here so both builds carry the same other features
+aws-lc-rs = ["russh/aws-lc-rs"]
+
+[dependencies]
+libc = "0.2"
+rand = "0.10"
+tokio = { version = "1.54", features = ["rt", "io-util", "macros", "time"] }
+# russh 0.66 does not compile without the ring or the aws-lc-rs feature.
+russh = { version = "0.66", default-features = false, features = ["cipher-aes-gcm"] }
+
+# Its own workspace: russh 0.66 pins ssh-key to a release candidate that
+# cannot share a lockfile with ssh-key 0.7.0.
+[workspace]

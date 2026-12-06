@@ -1,0 +1,9 @@
+[package]
+name = "f-rustix-default"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# rustix 1.x: the raw-syscall backend is the default on x86-64 Linux (there is no linux_raw feature any more).
+rustix = { version = "1.1", default-features = false, features = ["std", "process", "thread"] }

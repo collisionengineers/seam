@@ -1,0 +1,8 @@
+[package]
+name = "f-compress-zstd"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+zstd = "0.14"

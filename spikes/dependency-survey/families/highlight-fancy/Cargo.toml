@@ -1,0 +1,8 @@
+[package]
+name = "f-highlight-fancy"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+syntect = { version = "5.3", default-features = false, features = ["default-fancy"] }

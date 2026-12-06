@@ -1,0 +1,22 @@
+[package]
+name = "crypto-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[features]
+ring = ["dep:ring", "rustls/ring", "quinn/rustls-ring"]
+aws-lc-rs = ["dep:aws-lc-rs", "rustls/aws-lc-rs", "quinn/rustls-aws-lc-rs"]
+# quinn has no TLS integration without ring or aws-lc-rs, so the pure-Rust
+# provider can be measured for TLS but still carries ring for QUIC.
+rustcrypto = ["dep:rustls-rustcrypto", "quinn/rustls-ring"]
+
+[dependencies]
+libc = "0.2"
+tokio = { version = "1.54", features = ["rt", "net", "io-util", "time", "macros"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio"] }
+rustls-pemfile = "2"
+ring = { version = "0.17", optional = true }
+aws-lc-rs = { version = "1.19", optional = true }
+rustls-rustcrypto = { version = "0.1.0-pre", optional = true }

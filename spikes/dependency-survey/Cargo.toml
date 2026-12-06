@@ -1,0 +1,15 @@
+# The dependency survey for O3 (issue #34): its own workspace, not a member of
+# the main one. `cargo run --release -p o3survey -- all` reproduces every
+# number in docs/decisions/0001-dependency-survey.md on the machine it runs on.
+[workspace]
+resolver = "2"
+members = [
+    "o3survey",
+    "crypto-bench",
+    "prims-bench",
+    "lib-bench",
+    "families/*",
+]
+# ssh-bench is its own workspace: russh 0.66 pins ssh-key to a release candidate
+# (=0.7.0-rc.13) and cannot share a lockfile with ssh-key 0.7.0 (families/keys-rustcrypto).
+exclude = ["ssh-bench"]

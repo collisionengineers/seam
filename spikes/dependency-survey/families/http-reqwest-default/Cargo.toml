@@ -1,0 +1,10 @@
+[package]
+name = "f-http-reqwest-default"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros"] }
+# the default of reqwest 0.13 is rustls with aws-lc-rs (see the survey)
+reqwest = "0.13"

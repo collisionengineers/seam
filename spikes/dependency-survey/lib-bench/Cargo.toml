@@ -1,0 +1,23 @@
+[package]
+name = "lib-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[features]
+zstd = ["dep:zstd"]
+lz4 = ["dep:lz4_flex"]
+ruzstd = ["dep:ruzstd"]
+onig = ["dep:syntect", "syntect?/default-onig"]
+fancy = ["dep:syntect", "syntect?/default-fancy"]
+ts = ["dep:tree-sitter", "dep:tree-sitter-rust", "dep:tree-sitter-highlight"]
+
+[dependencies]
+libc = "0.2"
+zstd = { version = "0.14", optional = true }
+lz4_flex = { version = "0.14", optional = true }
+ruzstd = { version = "0.9", optional = true }
+syntect = { version = "5.3", optional = true, default-features = false }
+tree-sitter = { version = "0.27", optional = true }
+tree-sitter-rust = { version = "0.24", optional = true }
+tree-sitter-highlight = { version = "0.27", optional = true }

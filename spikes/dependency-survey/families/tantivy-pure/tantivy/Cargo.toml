@@ -1,0 +1,8 @@
+[package]
+name = "f-tantivy"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tantivy = "0.27"

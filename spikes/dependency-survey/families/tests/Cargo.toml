@@ -1,0 +1,10 @@
+[package]
+name = "f-tests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+insta = "1.49"
+proptest = "1.12"
+criterion = "0.8"

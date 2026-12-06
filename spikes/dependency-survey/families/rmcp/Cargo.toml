@@ -1,0 +1,9 @@
+[package]
+name = "f-rmcp"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rmcp = { version = "3.12", features = ["client", "server", "transport-io", "transport-worker"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "io-util", "macros"] }

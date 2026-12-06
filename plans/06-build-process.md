@@ -2,6 +2,8 @@
 
 The owner's rule (BRIEF item 18): the work runs through issues and pull requests; GLM and GPT models review; Opus is the final reviewer before a merge, unless the owner names Fable. This file turns that into a procedure that agents follow without being told again. It applies from the first commit of M0.
 
+BRIEF 30 authorises build agents to run without interactive permission prompts on the build machine. This is a setting for the build agents. Seam's broker, sandbox and approval contracts still apply to the system being built.
+
 ## The unit of work
 
 One **work package** from an area plan (`11/S2`, `12/M7` …) is one **issue** and, when it is built, one **pull request**. Packages are one to three days of an agent's work by design; a package that turns out larger is split into issues before code is written, not after.

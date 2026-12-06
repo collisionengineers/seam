@@ -33,7 +33,7 @@ seam/
 │   ├─ seam-base/  seam-proto/  seam-sys/  seam-store/
 │   ├─ seam-vt/  seam-mux/
 │   ├─ seam-llm/  seam-agent/  seam-tools/  seam-safety/
-│   ├─ seam-team/  seam-guest/  seam-ext/
+│   ├─ seam-team/  seam-guest/  seam-ext/  seam-mcp/
 │   ├─ seam-net/  seam-coord/  seam-ssh/
 │   ├─ seam-node/  seam-client/  seam-tui/  seam-desktop/
 │   └─ seam/                the binary
@@ -114,7 +114,7 @@ Candidates, with the version current on crates.io on 2026-12-05. Each is confirm
 | HTTP client | `hyper` 1.13 + `rustls` 0.23, or `reqwest` 0.13 | model providers; streaming responses are parsed by our code |
 | TLS and QUIC | `rustls` 0.23, `quinn` 0.11 | crypto backend is a decision: `ring` 0.17, `aws-lc-rs` 1.19 (C), or the pure-Rust provider (`rustls-rustcrypto`, still a pre-release) |
 | keys and ciphers | `ed25519-dalek` 3, `x25519-dalek` 3, `chacha20poly1305` 0.11, `ml-kem` 0.3, `ssh-key` 0.7 | RustCrypto family, pure Rust |
-| MCP | our own small client and server; `rmcp` 3.12 as reference | MCP is a small protocol; pi wrote its own client in 5.8k lines |
+| MCP | initial candidate: our own client and server with `rmcp` as reference. Also measure `rmcp` behind our own interface | `29/MC1` compares both candidates on both eras, measures dependency and control costs under O3 and records the decision. [MCP SDK study](research/mcp.md#for-seam) |
 | git | the `git` program behind a trait at first; `gix` 0.91 evaluated later | |
 | markdown, diff, highlight | `pulldown-cmark` 0.13, `similar` 3.2, `syntect` 5.3 or `tree-sitter` 0.27 | shared by both clients through `seam-client` |
 | compression | `lz4_flex` 0.14 (recordings, pure Rust), `ruzstd` or `zstd` | `zstd` is C; prefer lz4 unless size matters |

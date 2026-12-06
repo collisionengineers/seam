@@ -13,5 +13,11 @@ Unknown fields are ignored. A string enum keeps a value it does not know as `Unk
 newer peer does not break an older one.
 
 `Error.data` and `HelloResult.capability_set` are `RawJson`: the text that arrived is the text that
-leaves. This only works when `serde_json` decodes the message directly, so the types that hold them
-must not be reached through `#[serde(untagged)]`, an internally tagged enum or `#[serde(flatten)]`.
+leaves. So `Error` and `HelloResult` are decoded from the message text: `serde_json`'s `from_str`,
+`from_slice` or `from_reader`, or a `&RawValue` or `Box<RawValue>` cut from it.
+
+- **Never from a `serde_json::Value`.** `from_value` succeeds and changes the data without an error:
+  a number can lose digits and an object's keys are reordered. A dispatcher that reads the envelope
+  keeps the rest as `RawValue`.
+- Through `#[serde(untagged)]`, an internally tagged enum or `#[serde(flatten)]`, decoding fails
+  with an error.

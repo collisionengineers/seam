@@ -13,8 +13,29 @@ use seam_proto::{
 };
 use serde_json::Value;
 
+/// A description is reference text for any client; Rust examples and tests do
+/// not belong in it.
+fn no_code_blocks(schema: &Value) {
+    match schema {
+        Value::Object(map) => {
+            if let Some(text) = map.get("description").and_then(Value::as_str) {
+                assert!(
+                    !text.contains("```") && !text.contains("~~~"),
+                    "a code block in a description: {text}"
+                );
+            }
+            map.values().for_each(no_code_blocks);
+        }
+        Value::Array(list) => list.iter().for_each(no_code_blocks),
+        _ => {}
+    }
+}
+
+/// The schema of a wire type: documented, and without code blocks anywhere in
+/// it, the types it refers to included.
 fn schema<T: JsonSchema>() -> Value {
     let schema = schema_for!(T).to_value();
+    no_code_blocks(&schema);
     assert!(
         schema["description"]
             .as_str()

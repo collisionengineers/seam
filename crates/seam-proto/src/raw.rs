@@ -7,9 +7,15 @@ use serde_json::value::RawValue;
 /// One JSON value, kept as its text: decoding and encoding it again gives the
 /// same bytes, so numbers keep their digits and objects their order.
 ///
-/// Only `serde_json` can decode it, and not from inside `#[serde(untagged)]`, an
-/// internally tagged enum or `#[serde(flatten)]`, which parse the text away:
-/// that is an error, never a changed value.
+/// Decode it, and every type that holds one ([`Error`](crate::Error) and
+/// [`HelloResult`](crate::hello::HelloResult)), from the message text:
+/// `serde_json`'s `from_str`, `from_slice` or `from_reader`, or a `&RawValue` or
+/// `Box<RawValue>` cut from that text. **Never from a `serde_json::Value`:**
+/// `from_value` succeeds and changes the data without an error, because the text
+/// is gone by then and the value is written out anew.
+///
+/// Decoding from inside `#[serde(untagged)]`, an internally tagged enum or
+/// `#[serde(flatten)]` fails with an error. Only `serde_json` can decode it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RawJson(Box<RawValue>);

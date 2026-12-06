@@ -1,5 +1,14 @@
 //! The protocol error: a stable code, a message for people and typed `data`
 //! (`plans/areas/10-protocol.md`, "Messages", rule 3).
+//!
+//! The test below is here and not on [`Error`], whose documentation is its
+//! schema's description. The fields are private, so `conflict` without its
+//! revision cannot be written down:
+//!
+//! ```compile_fail
+//! use seam_proto::{Error, ErrorCode};
+//! let error = Error { code: ErrorCode::Conflict, message: String::new(), data: None };
+//! ```
 
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -63,12 +72,6 @@ open_enum! {
 /// Decoding takes whatever a peer sent, and encoding it again gives `data` byte
 /// for byte, `null` and absence kept apart. Other fields this build does not
 /// know are dropped. See [`RawJson`] for how it must be decoded.
-///
-/// ```compile_fail
-/// use seam_proto::{Error, ErrorCode};
-/// // `conflict` without its revision cannot be written down.
-/// let error = Error { code: ErrorCode::Conflict, message: String::new(), data: None };
-/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, thiserror::Error)]
 #[error("{code}: {message}")]
 pub struct Error {

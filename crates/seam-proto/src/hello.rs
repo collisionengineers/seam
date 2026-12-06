@@ -1,5 +1,15 @@
 //! `hello`, the first message on a connection (`plans/areas/10-protocol.md`,
 //! "Hello").
+//!
+//! The test below is here and not on [`Permission`], whose documentation is its
+//! schema's description. The payload of an unknown value is private, so nobody
+//! can make one that would be sent as `admin` and read back as
+//! [`Permission::Admin`]:
+//!
+//! ```compile_fail
+//! use seam_proto::hello::{Permission, UnknownPermission};
+//! let permission = Permission::Unknown(UnknownPermission("admin".to_owned()));
+//! ```
 
 use std::fmt;
 
@@ -69,12 +79,6 @@ pub struct Capability(pub String);
 
 open_enum! {
     /// Something a connection may do.
-    ///
-    /// ```compile_fail
-    /// use seam_proto::hello::Permission;
-    /// // This would be sent as `admin` and read back as `Permission::Admin`.
-    /// let permission = Permission::Unknown("admin".into());
-    /// ```
     pub enum Permission, unknown UnknownPermission {
         /// See objects and their events.
         Observe = "observe",

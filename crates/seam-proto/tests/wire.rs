@@ -298,6 +298,62 @@ fn data_inside_a_larger_message() {
     assert!(serde_json::from_str::<Buffered>(wire).is_err());
 }
 
+/// The limit that does not announce itself: through a `serde_json::Value`,
+/// decoding succeeds and the data is no longer what was sent. This is why these
+/// types are decoded from the message text. If this test fails, `serde_json` has
+/// changed and what `RawJson` says about it needs another look.
+#[test]
+fn data_through_a_value_is_changed_without_an_error() {
+    fn through_value<T: serde::de::DeserializeOwned>(wire: &str) -> T {
+        match serde_json::from_value(parse(wire)) {
+            Ok(value) => value,
+            Err(error) => panic!("{error}"),
+        }
+    }
+    let data = r#"{"b":9007199254740993.0,"a":1}"#;
+    let changed = r#"{"a":1,"b":9007199254740994.0}"#;
+
+    let wire = format!(r#"{{"code":"x","message":"m","data":{data}}}"#);
+    let error: Error = through_value(&wire);
+    assert_eq!(error.data().map(RawJson::get), Some(changed));
+
+    let wire = format!("{BEFORE_CAPABILITY_SET}\"capability_set\":{data},{AFTER_CAPABILITY_SET}");
+    let result: HelloResult = through_value(&wire);
+    assert_eq!(
+        result.capability_set.as_ref().map(|s| s.json().get()),
+        Some(changed)
+    );
+}
+
+/// The routes that keep the text: from a string, bytes, a reader, and a raw
+/// value cut out of a larger message.
+#[test]
+fn data_decoded_from_the_text_is_kept() {
+    #[derive(serde::Deserialize)]
+    struct Envelope<'a> {
+        #[serde(borrow)]
+        error: &'a serde_json::value::RawValue,
+    }
+    let wire = r#"{"code":"x","message":"m","data":{"b":9007199254740993.0,"a":1}}"#;
+    let message = format!(r#"{{"error":{wire}}}"#);
+    let envelope: Envelope<'_> = match serde_json::from_str(&message) {
+        Ok(envelope) => envelope,
+        Err(error) => panic!("{error}"),
+    };
+    let decoded = [
+        serde_json::from_str::<Error>(wire),
+        serde_json::from_slice::<Error>(wire.as_bytes()),
+        serde_json::from_reader::<_, Error>(wire.as_bytes()),
+        <Error as serde::Deserialize>::deserialize(envelope.error),
+    ];
+    for error in decoded {
+        let Ok(error) = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(json(&error), wire);
+    }
+}
+
 #[test]
 fn each_data_type_has_its_code_and_shape() {
     let requires = vec![Capability("scope".into())];

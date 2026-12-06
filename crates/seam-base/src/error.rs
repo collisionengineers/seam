@@ -12,7 +12,7 @@ pub enum Error {
     /// The text cannot be a name inside an address.
     #[error(
         "not a name: {text:?} (a name is not empty and has no white space, \
-         control character or any of @ / : . #)"
+         control or format character or any of @ / : . #)"
     )]
     Name {
         /// The rejected text.

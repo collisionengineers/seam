@@ -126,7 +126,7 @@ One Cargo workspace. This is the target; a crate is created when its track start
 | Crate | Holds | Depends on | Created |
 |---|---|---|---|
 | `seam-base` | IDs, addresses, errors, time, paths, the layout arithmetic (one pure function used by node and clients) | — | M0 |
-| `seam-proto` | protocol types, framing, schema generation, dispatch skeleton | base | M0 |
+| `seam-proto` | protocol types, shared action descriptors, framing, schema generation, dispatch skeleton | base | M0 |
 | `seam-sys` | OS layer: PTY, processes, cgroups, sockets, sandbox primitives, holder | base | M0 |
 | `seam-store` | journal, projections, snapshots, recordings | base, proto | M0 |
 | `seam-vt` | escape parser, grid, history, screen state, diffing | base, proto (key and cell types only; no I/O) | M0 |
@@ -134,8 +134,8 @@ One Cargo workspace. This is the target; a crate is created when its track start
 | `seam-llm` | model providers, streaming, registry, usage and cost | base | M0 |
 | `seam-agent` | threads, loop, queues, compaction, tool and broker traits, context | llm, proto | M0 |
 | `seam-tools` | built-in tools | agent | M2 (after the broker and baseline sandbox) |
-| `seam-node` | bus, supervisor, front, broker, wiring | the node-side crates | M0 |
-| `seam-client` | connection, mirrors of node state, view models and the action registry for both UIs | proto | M0 |
+| `seam-node` | bus, supervisor, front, broker, node action handlers, wiring | the node-side crates | M0 |
+| `seam-client` | connection, mirrors of node state, view models, menus and action bindings for both UIs | proto | M0 |
 | `seam-config` | configuration types, layers, origins, schema | base | M2 |
 | `seam-tui` | terminal client | client, vt | M1 |
 | `seam` | the binary and every command | node, tui | M0 |

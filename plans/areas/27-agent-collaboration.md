@@ -68,6 +68,8 @@ A message says what it is, so that agents do not wake each other for nothing (al
 
 `attach: branch` sends a commit, not a pile of files. The recipient gets a read-only checkout of exactly that commit in its own worktree ([18](18-orchestration.md) worktrees), so a reviewer can build and run what the author built. A **review request** is a message with a branch attachment and a checklist; its answer is a **verdict** object (`approve | changes`, findings with file and line), which the author's wait resolves on and the team view shows. This is the same shape [06](../06-build-process.md) uses on pull requests, so a team can run its internal review loop before anything reaches GitHub.
 
+The winning candidate of a [speculative run](30-history-and-automation.md#speculative-runs) uses this hand-over. Carry the exact base and candidate commit, or a scoped diff with that base, along with the permitted test evidence and verdict. Accepting the message does not apply the diff or merge the branch.
+
 ### The team's shared folder
 
 Each team has one folder managed by the node, visible inside every member's sandbox at `.seam/shared/`. Rights come from the role: a lead and planners write, workers write under their own name, reviewers read. It is for what several agents need and nobody owns: the plan, interface notes, fixtures, a decisions log. Writes go through the broker like any other, so the team view shows who changed what, and the folder is archived with the team.
@@ -76,7 +78,7 @@ Each team has one folder managed by the node, visible inside every member's sand
 
 - **A teammate's pane.** With `panes.read` on it (a lead has this for its team; peers get it by profile or by a one-time grant), an agent reads a teammate's terminal by range, the same way it reads its own ([14](14-agent-core.md) `pane` tool). "The tests fail on my side, look at pane impl-2" needs no pasting.
 - **A teammate's thread.** `agent items` returns another agent's items within the caller's subtree, filtered by kind. A reviewer can read what the author actually did, not only its summary.
-- **Who touched what.** Every edit by a native agent passes the broker, so the node keeps, per worktree, who last changed each file and when. Before an `edit` or `write` on a file another agent changed since the caller last read it, the caller gets a warning with the other agent's name and the diff; it can re-read, ask, or go on. A **claim** (`claim { paths, until }`) announces intent and makes the warning sharper for others; it is advice, not a lock, and it expires. Guests' edits are seen through the file watcher, with less certainty about who.
+- **Who touched what.** The broker attributes native write/edit effects, so the node keeps their last writer and time per worktree. A coarse turn checkpoint in [30](30-history-and-automation.md) records the interval delta without asserting who made each change. A watcher finding without matching evidence is shown as a change from outside. Before an `edit` or `write` on a file another agent changed since the caller last read it, the caller gets a warning with the other agent's name and the diff; it can re-read, ask, or go on. A **claim** (`claim { paths, until }`) announces intent and makes the warning sharper for others; it is advice, not a lock, and it expires. Guests' edits are seen through the file watcher, with less certainty about who.
 
 ### Across machines
 

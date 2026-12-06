@@ -20,7 +20,7 @@ The reviews asked for three proofs before the architecture is frozen. Each ends 
 
 "Two clients on one pane and one agent" (sizes, input order, per-person drafts from two devices, a slow client, the input lease, a client that never takes its clipboard events) is not a gate, because its rules are settled; it is a **joined prototype** at the end of M1 and an exit check of M2 on the production packages.
 
-Seven more spikes decide a choice or find a problem early:
+Eleven more spikes decide a choice or find a problem early:
 
 | Spike | Decides | Package | When |
 |---|---|---|---|
@@ -30,6 +30,10 @@ Seven more spikes decide a choice or find a problem early:
 | Desktop toolkit | which Rust GUI toolkit | `22/D0` | M1 |
 | MCP wire | compare `rmcp` and our Rust boundary on both eras before production implementation | `29/MC1` | M2, prepare for the M3 client |
 | Extension by a model | can an agent write a working extension in one turn from the SDK and one example | `16/C10` | M3 |
+| Before-images | measure durable capture, dedupe and retained bytes before choosing undo budgets | `30/H1` | M3, on the agent track after the native file tools |
+| Git checkpoints | cost of a baseline and post-build diff and pin under the capture limit | `30/H34` | M7, before coarse undo and fork with files |
+| Workspace copies | compare bounded copies and qualified copy-on-write on Linux and WSL2 filesystem placements | `30/H14` | M8 |
+| Staged shell | measure costs and define visibility, Git, publication and background semantics | `30/H12` | M8 |
 | ssh wire layer | a maintained library or our own, after the owner's answer | `21/S9` | before M7 |
 
 ## Milestones
@@ -75,10 +79,11 @@ Teams and the tree, spawn with or without panes, fork, mail, wait, tasks, report
 - `15/L15`, `15/L15a`, `15/L15b`, `15/L15c`, `15/L16`, `15/L17`, `15/L17a`, `15/L17b`, `15/L18`, `15/L18a`, `15/L18b` deliver catalogue routes and the login foundation for the MCP and provider clients that first need them here.
 - `15/L20` uses the team budget gate and usage view for account quotas. `15/L22` proves OpenRouter's documented PKCE flow and a real request using the resulting account key.
 - After G3 on the M3 agent track, `29/MC8`, `29/MC8a`, `29/MC8b`, `29/MC8c`, `29/MC8d`, `29/MC8e`, `29/MC8f`, `29/MC8g`, `29/MC8h`, `29/MC9`, `29/MC10`, `29/MC10a`, `29/MC11`, `29/MC11a`, `29/MC11b`, `29/MC11c`, `29/MC11d`, `29/MC16` make native threads MCP consumers. Finish C11 with the existing composer picker contracts. Durable team wake receipts allow Events delivery in this milestone.
+- `30/H2`, `30/H3`, `30/H4`, `30/H5`, `30/H6`, `30/H33` add exact native undo, its guarded preview and purge after the normal tools. `30/H8` gives a small read-only view from the existing thread item index.
 
 **Usable as:** a lead with native workers. One agent plans, spawns three workers that share its context, collects their reports, has a reviewer on another model check the result. Fifty agents on one machine.
 
-**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. Add a catalogue that boots offline and rejects a bad update, and a refresh intent that recovers without spending a stale token. The live OpenRouter sign-in and stream, shared account quota, five-revision client conformance, task restart and event cursor recovery pass.
+**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. Add a catalogue that boots offline and rejects a bad update, and a refresh intent that recovers without spending a stale token. The live OpenRouter sign-in and stream, shared account quota, five-revision client conformance, task restart and event cursor recovery pass. Undo captured file-tool edits after a crash and refuse an outside edit. Read a retained native thread page with current redactions and no live effects.
 
 ### M4 · Guests and cutover
 
@@ -115,25 +120,30 @@ M5a static peers and direct links, remote panes and agents, reattach; M5b coordi
 The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, the inbox and other views, the pane wall, notifications, mesh connection, installer and update.
 
 - `29/MC15b`, `29/MC15c`, `29/MC15d` bring App availability, text and elicitation to the desktop and measure the omissions for N13. `29/MC15a` and `29/MC15e` can build the browser host and message channel only if N13 approves the exception.
+- `30/H21`, `30/H21a`, `30/H21b`, `30/H22`, `30/H23`, `30/H24`, `30/H25`, `30/H25a`, `30/H26`, `30/H27`, `30/H28`, `30/H29` and `30/H35` add rules once the shared registry, approval notices, terminal replay and both overviews are available.
 
 **Usable as:** see and control any node from Windows, without a terminal.
 
-**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone. Verify the desktop lists Apps, shows their text and answers the same elicitation in its inbox. Report the measured omissions to the owner. A browser qualification applies only if N13 enables that path.
+**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone. Verify the desktop lists Apps, shows their text and answers the same elicitation in its inbox. Report the measured omissions to the owner. A browser qualification applies only if N13 enables that path. The rule core refuses untrusted effects without a user-level exception, stops a loop through a spawned agent, and shows scope and budget receipts in both overviews.
 
 ### M7 · ssh, ours
 
 `seam-ssh` with the wire layer the owner chose: server in the node (plain ssh attach, sftp, git, rsync, forwards), client for plain sshd without the `ssh` program, recording, the interoperation and fuzz gates (`21/S9` to `S17`).
 
+- `30/H11` follows the Git checkpoint spike and adds explicitly coarse whole-turn file history. `30/H13`, `30/H15`, `30/H16`, `30/H16a`, `30/H17`, `30/H18`, `30/H19` and `30/H20` build historical folders and speculative runs over the existing workflow, worktree and hand-over paths.
+
 **Usable as:** `ssh` into a node from any device and land in the session; managed, shared, recorded connections to machines without Seam.
 
-**Exit check:** interoperation with OpenSSH 8.x to 10.x both ways; the fuzz and hostile-peer gates pass; the remaining remote parity rows (ssh-only machines, guests on them) close.
+**Exit check:** interoperation with OpenSSH 8.x to 10.x both ways; the fuzz and hostile-peer gates pass; the remaining remote parity rows (ssh-only machines, guests on them) close. Exercise a coarse restore conflict, a verified fork with files and a best-of-N hand-over under one budget with changed judge inputs flagged.
 
 ### M8 · Depth (after version 1)
 
-Timeline, search and digest (`23`); per-agent rules for the mesh itself (which nodes, forwards and named ports an agent may use); moving an idle agent between nodes (`18/T16`); automatic placement; mesh-wide budgets; IP mode of the mesh; code mode; the Windows node ([areas/24](areas/24-windows.md)); macOS; rooms for group conversations between agents (`27/K12`); the phone's push notifications and attachments (`28/R11`); **our own ssh packet layer** in place of the library (owner, O6: started when the library cannot do what our server needs, when a measurement shows it and not the cipher limiting speed, or when it stops being maintained).
+The session and team timeline (`23/V10`), search and digest (`23/V11`); per-agent rules for the mesh itself (which nodes, forwards and named ports an agent may use); moving an idle agent between nodes (`18/T16`); automatic placement; mesh-wide budgets; IP mode of the mesh; code mode; the Windows node ([areas/24](areas/24-windows.md)); macOS; rooms for group conversations between agents (`27/K12`); the phone's push notifications and attachments (`28/R11`); **our own ssh packet layer** in place of the library (owner, O6: started when the library cannot do what our server needs, when a measurement shows it and not the cipher limiting speed, or when it stops being maintained).
 
 - `15/L21` adds Bedrock Converse only when a missing model, feature or entitled quota needs it. The binary stream and tool round trip are its exit checks.
 - `19/G17` is an optional read-only opencode SDK probe when there is a real consumer. Its exit evidence, if started, is the pinned-client loss map and cost estimate.
+
+- `30/H30a`, `30/H30b` bring undo and speculative comparison to desktop. `30/H32` qualifies optional copy-on-write only after the measured backend spike. Session scrubbing stays with the area 23 timeline.
 
 ## Tracks
 
@@ -180,6 +190,8 @@ Rules for running tracks, taken from what works in tmux-controller's own develop
 | Budgets (memory, latency, size) are wrong | they are targets until measured; measured in the milestone named in [02](02-repo-and-toolchain.md) | M1 onward |
 | Writing security-critical code (ssh wire layer, sandbox, path layer) | libraries for primitives always; adversarial review by another model family as a package of its own; fuzzing in CI | M4, M5, M7 |
 
+Area 30 uses the existing tracks. The contract track reviews history references and firing records. The agent track owns file capture and shell measurements. The team track owns reactive dispatch and speculative jobs. The surface track owns client views. Changes to broker and sandbox code go through the safety track.
+
 ## If a milestone slips: what to cut, in order
 
 The owner asked for all of it, so nothing here is cut by this plan. This is the order in which to give things up when time must be saved, argued by the planning partner (`partner/roadmap-notes.md`); each item can come back as a point release. The alternative scope is put to the owner in [05](05-decisions.md) O12.
@@ -190,6 +202,8 @@ The owner asked for all of it, so nothing here is cut by this plan. This is the 
 4. Structured bridges for three of the five guests: the screen bridge covers all five first.
 5. The settings editor of tmux-controller and the full import of old archives: import what is live, keep old archives readable by 0.2.0.
 6. The workflow-file runner moves from M4 to a release after the cutover, if teams by hand are enough for the first weeks.
+
+If a later milestone slips, defer speculative runs and optional file or approval deadline trigger sources before relaxing any safety gate. Area 30 adds no cutover dependency. Enabled rules still keep proof classes, cause checks and budgets.
 
 ## The first two weeks, concretely
 

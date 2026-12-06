@@ -12,7 +12,7 @@ It is one more client of the protocol. It has no private interface to the node.
 | Terminal panes: GPU-drawn grid, input, mouse, selection, copy/paste, scrollback | Local panes on the Windows machine itself (needs the Windows node: [areas/24](24-windows.md)) | The app holding state the node needs |
 | Agent panes: transcript as formatted text, tool calls, diffs, images; composer with Windows input methods | Embedded web preview of a named port | |
 | Layout: sessions, windows, splits, tabs, zoom, the pane wall (live thumbnails) | Voice input; a phone app | |
-| Views: approval inbox, team tree, task board, mail, jobs and workflow runs, usage and cost, network map, node list | Timeline with replay (M8) | |
+| Views: approval inbox, team tree, task board, mail, jobs and workflow runs, usage and cost, network map, node list | Session and team timeline with replay (`23/V10`, M8) | |
 | Notifications (Windows toasts) for approvals, finished turns, failures | Editing files in the app | |
 | Command palette, key bindings shared with the terminal client where they make sense | | |
 | Installer, auto-update with rollback, key in the Windows credential store | | |

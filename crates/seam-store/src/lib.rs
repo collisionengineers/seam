@@ -1,6 +1,7 @@
 //! The node's append-only journal and single committer.
 
 mod committer;
+mod files;
 mod journal;
 
 use std::{io, path::PathBuf};

@@ -59,12 +59,13 @@ impl Committer {
     ///
     /// The caller must keep the node's exclusive home lock for this committer's
     /// entire lifetime. The supplied incarnation is written to every new record.
+    /// The active segment and directory are synced before proposals are accepted.
     /// This method performs blocking I/O.
     ///
     /// # Errors
     ///
     /// Returns an error if the directory cannot be read, the journal is invalid, or
-    /// the active segment cannot be opened.
+    /// the active segment or directory cannot be opened and synced.
     pub fn open(directory: &Path, incarnation: u64) -> Result<(Self, Proposer), Error> {
         let mut state = State {
             incarnation,
@@ -137,14 +138,17 @@ impl State {
         if proposal.events.is_empty() {
             return Err(Error::InvalidProposal("commit contains no events"));
         }
-        if proposal
-            .events
-            .iter()
-            .any(|event| !proposal.expects.contains_key(&event.object))
-        {
-            return Err(Error::InvalidProposal(
-                "changed object lacks an expected revision",
-            ));
+        for event in &proposal.events {
+            if event.object.is_empty() || event.kind.is_empty() {
+                return Err(Error::InvalidProposal(
+                    "event object and kind must be nonempty",
+                ));
+            }
+            if !proposal.expects.contains_key(&event.object) {
+                return Err(Error::InvalidProposal(
+                    "changed object lacks an expected revision",
+                ));
+            }
         }
 
         let seq = batch.seq.checked_add(1).ok_or(Error::SequenceExhausted)?;
@@ -326,7 +330,12 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(batches, [vec![32; PAIRS / 32], vec![PAIRS % 32]].concat());
+        let pairs_per_batch = BATCH_LIMIT / 2;
+        let expected_batches: Vec<_> = (0..PAIRS)
+            .step_by(pairs_per_batch)
+            .map(|start| (PAIRS - start).min(pairs_per_batch))
+            .collect();
+        assert_eq!(batches, expected_batches);
         assert_eq!(published.len(), PAIRS);
         for (index, (left, right)) in left.into_iter().zip(right).enumerate() {
             let (winner, seq, error) = match (ready(left), ready(right)) {
@@ -420,6 +429,118 @@ mod tests {
         );
         let later = proposer.submit(proposal("another", 0, 3));
         assert!(matches!(ready(later), Err(Error::StoreFault)));
+    }
+
+    #[test]
+    fn rejected_records_do_not_consume_a_sequence() {
+        let directory = tempdir().unwrap();
+        let (committer, proposer) = Committer::open(directory.path(), 1).unwrap();
+        let mut oversize = proposal("task", 0, 1);
+        oversize.events[0].payload = json!("x".repeat(4 * 1024 * 1024));
+        let mut too_deep = proposal("task", 0, 2);
+        too_deep.events[0].payload =
+            (0..121).fold(serde_json::Value::Null, |inner, _| json!([inner]));
+        let bad_size = proposer.submit(oversize);
+        let bad_depth = proposer.submit(too_deep);
+        let valid = proposer.submit(proposal("task", 0, 3));
+        drop(proposer);
+
+        let mut published = Vec::new();
+        committer
+            .run(|record| published.push(record.clone()))
+            .unwrap();
+        assert!(matches!(
+            ready(bad_size),
+            Err(Error::InvalidProposal("record exceeds 4 MiB of JSON"))
+        ));
+        assert!(matches!(
+            ready(bad_depth),
+            Err(Error::InvalidProposal("payload nesting exceeds 120 levels"))
+        ));
+        assert_eq!(ready(valid).unwrap(), 1);
+        assert_eq!(published.len(), 1);
+
+        let mut recovered = Vec::new();
+        journal::scan(directory.path(), |record| recovered.push(record)).unwrap();
+        assert_eq!(recovered, published);
+    }
+
+    #[test]
+    fn empty_object_or_kind_is_rejected() {
+        let directory = tempdir().unwrap();
+        let (committer, proposer) = Committer::open(directory.path(), 1).unwrap();
+        let empty_object = proposer.submit(proposal("", 0, 1));
+        let mut empty_kind = proposal("task", 0, 2);
+        empty_kind.events[0].kind.clear();
+        let empty_kind = proposer.submit(empty_kind);
+        drop(proposer);
+        committer
+            .run(|_| panic!("published an event with an empty object or kind"))
+            .unwrap();
+        for reply in [empty_object, empty_kind] {
+            assert!(matches!(
+                ready(reply),
+                Err(Error::InvalidProposal(
+                    "event object and kind must be nonempty"
+                ))
+            ));
+        }
+    }
+
+    #[test]
+    fn torn_tail_cannot_bury_the_next_acknowledged_commit() {
+        use std::{fs::OpenOptions, io::Write};
+
+        let directory = tempdir().unwrap();
+        let (committer, proposer) = Committer::open(directory.path(), 1).unwrap();
+        let first = proposer.submit(proposal("task", 0, 1));
+        drop(proposer);
+        let mut acknowledged = Vec::new();
+        committer
+            .run(|record| acknowledged.push(record.clone()))
+            .unwrap();
+        assert_eq!(ready(first).unwrap(), 1);
+
+        let mut torn = acknowledged[0].clone();
+        torn.seq = 2;
+        torn.events[0].seq = 2;
+        let torn = journal::encode(&torn).unwrap();
+        let path = directory.path().join("00000001.tmcj");
+        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        let offset = file.metadata().unwrap().len();
+        file.write_all(&torn[..torn.len() - 10]).unwrap();
+        drop(file);
+
+        let (committer, proposer) = match Committer::open(directory.path(), 2) {
+            Ok(opened) => opened,
+            Err(Error::InvalidRecord {
+                segment: 1,
+                offset: end,
+                reason: "incomplete line",
+            }) if end == offset => {
+                // S2a owns truncation. Simulate its tail cut only after open
+                // identifies the torn record, then use the normal append path.
+                OpenOptions::new()
+                    .write(true)
+                    .open(path)
+                    .unwrap()
+                    .set_len(end)
+                    .unwrap();
+                Committer::open(directory.path(), 2).unwrap()
+            }
+            Err(error) => panic!("wrong error from opening a torn journal: {error}"),
+        };
+        let next = proposer.submit(proposal("task", 1, 3));
+        drop(proposer);
+        committer
+            .run(|record| acknowledged.push(record.clone()))
+            .unwrap();
+        assert_eq!(ready(next).unwrap(), 2);
+
+        let _reopened = Committer::open(directory.path(), 3).unwrap();
+        let mut recovered = Vec::new();
+        journal::scan(directory.path(), |record| recovered.push(record)).unwrap();
+        assert_eq!(recovered, acknowledged);
     }
 
     #[test]

@@ -1,0 +1,600 @@
+//! Streams and flow control: what each side may do, and what a peer that does
+//! something else gets.
+
+// All of it is test code, helpers included; clippy.toml only excuses `#[test]`.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod support;
+
+use seam_proto::frame::{Boundary, StreamId};
+use seam_proto::hello::Limits;
+use seam_proto::mux::{Event, Mux, Side};
+use seam_proto::{ErrorCode, LimitData, LimitKind};
+use support::{deliver, flush, frame, limits, ok, raw, refused};
+
+const DATA: u8 = 0;
+const CREDIT: u8 = 1;
+const RESET: u8 = 2;
+const END: u8 = 1;
+const MORE: u8 = 2;
+
+fn pair() -> (Mux, Mux) {
+    (
+        Mux::new(Side::Connector, &limits()),
+        Mux::new(Side::Acceptor, &limits()),
+    )
+}
+
+/// A stream that both sides have and each may receive `window` bytes on.
+fn stream(a: &mut Mux, b: &mut Mux, window: u32) -> StreamId {
+    let id = ok(a.open());
+    ok(b.accept(id));
+    ok(b.grant(id, window));
+    assert_eq!(flush(b, a), [Event::Writable { stream: id }]);
+    ok(a.grant(id, window));
+    assert_eq!(flush(a, b), [Event::Writable { stream: id }]);
+    id
+}
+
+/// One call of `send`, delivered.
+fn send(
+    from: &mut Mux,
+    to: &mut Mux,
+    id: StreamId,
+    bytes: &[u8],
+    boundary: Boundary,
+) -> (usize, Vec<Event>) {
+    let mut wire = Vec::new();
+    let taken = ok(from.send(id, bytes, boundary, &mut wire));
+    (taken, ok(deliver(to, &wire)))
+}
+
+fn data(id: StreamId, payload: &[u8], boundary: Boundary) -> Event {
+    Event::Data {
+        stream: id,
+        payload: payload.to_vec(),
+        boundary,
+    }
+}
+
+fn limit_of(error: &seam_proto::Error) -> (LimitKind, u64) {
+    let data: LimitData = error.data_as().expect("no limit data");
+    (data.limit, data.max)
+}
+
+#[test]
+fn numbers_are_odd_or_even_and_rise() {
+    let (mut a, mut b) = pair();
+    assert_eq!(ok(a.open()), StreamId(1));
+    assert_eq!(ok(a.open()), StreamId(3));
+    assert_eq!(ok(b.open()), StreamId(2));
+    ok(b.accept(StreamId(1)));
+    ok(b.accept(StreamId(3)));
+    ok(a.accept(StreamId(2)));
+    assert_eq!((a.streams(), b.streams()), (3, 3));
+}
+
+#[test]
+fn a_stream_is_opened_once() {
+    let (_, mut b) = pair();
+    ok(b.accept(StreamId(5)));
+    // Again, and a lower number than one already used.
+    for id in [5, 3] {
+        refused(b.accept(StreamId(id)), &ErrorCode::InvalidParams);
+    }
+    // Also after it is gone.
+    ok(b.reset(StreamId(5)));
+    b.flush(&mut Vec::new());
+    assert_eq!(b.streams(), 0);
+    refused(b.accept(StreamId(5)), &ErrorCode::InvalidParams);
+    // The connection stays.
+    ok(b.accept(StreamId(7)));
+}
+
+#[test]
+fn only_the_peer_s_numbers_are_accepted() {
+    let (mut a, mut b) = pair();
+    for id in [0, 2] {
+        refused(b.accept(StreamId(id)), &ErrorCode::InvalidParams);
+    }
+    for id in [0, 1] {
+        refused(a.accept(StreamId(id)), &ErrorCode::InvalidParams);
+    }
+}
+
+#[test]
+fn max_streams_is_an_error_with_a_code_and_the_connection_stays() {
+    let (mut a, mut b) = pair();
+    for _ in 0..4 {
+        let id = ok(a.open());
+        ok(b.accept(id));
+    }
+    let error = refused(a.open(), &ErrorCode::LimitExceeded);
+    assert_eq!(limit_of(&error), (LimitKind::Streams, 4));
+    let error = refused(b.accept(StreamId(9)), &ErrorCode::LimitExceeded);
+    assert_eq!(limit_of(&error), (LimitKind::Streams, 4));
+    // The refused number is used up: what still comes for it is dropped.
+    refused(b.accept(StreamId(9)), &ErrorCode::InvalidParams);
+    assert_eq!(deliver(&mut b, &frame(9, DATA, 0, b"late")), Ok(vec![]));
+    // Room again once one is gone and the peer has been told.
+    ok(a.reset(StreamId(1)));
+    refused(a.open(), &ErrorCode::LimitExceeded);
+    assert_eq!(
+        flush(&mut a, &mut b),
+        [Event::Reset {
+            stream: StreamId(1)
+        }]
+    );
+    assert_eq!((a.streams(), b.streams()), (3, 3));
+    let id = ok(a.open());
+    assert_eq!(id, StreamId(9), "a refused `open` uses no number up");
+    ok(b.accept(StreamId(11)));
+}
+
+#[test]
+fn nothing_is_sent_without_credit() {
+    let (mut a, mut b) = pair();
+    let id = ok(a.open());
+    ok(b.accept(id));
+    // A peer that never grants: nothing is taken and nothing is kept.
+    let mut wire = Vec::new();
+    for _ in 0..3 {
+        assert_eq!(a.send(id, b"abc", Boundary::Complete, &mut wire), Ok(0));
+    }
+    assert_eq!(wire, b"");
+    assert_eq!(a.credit(id), 0);
+    // A grant counts only once it has arrived.
+    ok(b.grant(id, 2));
+    assert_eq!(a.credit(id), 0);
+    flush(&mut b, &mut a);
+    assert_eq!(a.credit(id), 2);
+    let (taken, events) = send(&mut a, &mut b, id, b"abc", Boundary::Complete);
+    assert_eq!((taken, events), (2, vec![data(id, b"ab", Boundary::More)]));
+    assert_eq!(a.credit(id), 0);
+    assert_eq!(a.send(id, b"c", Boundary::Complete, &mut wire), Ok(0));
+}
+
+#[test]
+fn what_is_consumed_is_granted_again() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 5);
+    assert_eq!(send(&mut a, &mut b, id, b"abcde", Boundary::Complete).0, 5);
+    // Received is not consumed.
+    assert_eq!(flush(&mut b, &mut a), []);
+    ok(b.consume(id, 3));
+    assert_eq!(a.credit(id), 0);
+    assert_eq!(flush(&mut b, &mut a), [Event::Writable { stream: id }]);
+    assert_eq!(a.credit(id), 3);
+    // Once, not on every flush.
+    assert_eq!(flush(&mut b, &mut a), []);
+    refused(b.consume(id, 3), &ErrorCode::InvalidParams);
+    ok(b.consume(id, 2));
+    refused(b.consume(id, 1), &ErrorCode::InvalidParams);
+    flush(&mut b, &mut a);
+    assert_eq!(a.credit(id), 5);
+}
+
+#[test]
+fn a_peer_that_sends_more_than_its_credit_is_cut_off() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 5);
+    assert_eq!(
+        deliver(&mut b, &frame(id.0, DATA, 0, b"abcd")),
+        Ok(vec![data(id, b"abcd", Boundary::Complete)])
+    );
+    // One byte is left of the five.
+    let error = refused(
+        deliver(&mut b, &frame(id.0, DATA, 0, b"ef")),
+        &ErrorCode::ProtocolError,
+    );
+    // For good.
+    let mut input = &frame(id.0, DATA, 0, b"e")[..];
+    assert_eq!(b.receive(&mut input), Err(error));
+}
+
+#[test]
+fn credit_not_yet_written_does_not_count() {
+    let (mut a, mut b) = pair();
+    let id = ok(a.open());
+    ok(b.accept(id));
+    ok(b.grant(id, 5));
+    refused(
+        deliver(&mut b, &frame(id.0, DATA, 0, b"a")),
+        &ErrorCode::ProtocolError,
+    );
+}
+
+#[test]
+fn consumed_bytes_are_credit_only_once_written() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 2);
+    ok(deliver(&mut b, &frame(id.0, DATA, 0, b"ab")));
+    ok(b.consume(id, 2));
+    refused(
+        deliver(&mut b, &frame(id.0, DATA, 0, b"c")),
+        &ErrorCode::ProtocolError,
+    );
+}
+
+#[test]
+fn frames_for_a_stream_that_was_never_opened() {
+    // Data and credit end the connection; the next number, one of this side's
+    // own and one of the peer's.
+    for wire in [
+        frame(1, DATA, 0, b"x"),
+        frame(1, DATA, END, b""),
+        frame(2, DATA, 0, b"x"),
+        frame(1, CREDIT, 0, &[0, 0, 0, 1]),
+        frame(2, CREDIT, 0, &[0, 0, 0, 1]),
+    ] {
+        let (_, mut b) = pair();
+        refused(deliver(&mut b, &wire), &ErrorCode::ProtocolError);
+    }
+    // A reset of nothing is nothing.
+    let (_, mut b) = pair();
+    assert_eq!(deliver(&mut b, &frame(1, RESET, 0, b"")), Ok(vec![]));
+    refused(b.consume(StreamId(1), 0), &ErrorCode::NotFound);
+    refused(b.reset(StreamId(2)), &ErrorCode::NotFound);
+    refused(b.grant(StreamId(1), 1), &ErrorCode::NotFound);
+    refused(
+        b.send(StreamId(1), b"x", Boundary::Complete, &mut Vec::new()),
+        &ErrorCode::NotFound,
+    );
+}
+
+#[test]
+fn a_half_closed_stream_goes_on_the_other_way() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 8);
+    let (taken, events) = send(&mut a, &mut b, id, b"ask", Boundary::End);
+    assert_eq!((taken, events), (3, vec![data(id, b"ask", Boundary::End)]));
+    // This side may not send again, and takes no more credit for itself.
+    for boundary in [Boundary::Complete, Boundary::End] {
+        refused(
+            a.send(id, b"", boundary, &mut Vec::new()),
+            &ErrorCode::InvalidParams,
+        );
+    }
+    assert_eq!(a.credit(id), 0);
+    // The other way still flows, credit and all.
+    ok(b.consume(id, 3));
+    assert_eq!(flush(&mut b, &mut a), [], "no credit after the peer's end");
+    let (_, events) = send(&mut b, &mut a, id, b"answered", Boundary::Complete);
+    assert_eq!(events, [data(id, b"answered", Boundary::Complete)]);
+    assert_eq!(b.credit(id), 0);
+    ok(a.consume(id, 8));
+    assert_eq!(flush(&mut a, &mut b), [Event::Writable { stream: id }]);
+    assert_eq!((a.streams(), b.streams()), (1, 1));
+    let (_, events) = send(&mut b, &mut a, id, b"", Boundary::End);
+    assert_eq!(events, [data(id, b"", Boundary::End)]);
+    // Gone where both have ended and all is consumed.
+    assert_eq!((a.streams(), b.streams()), (0, 0));
+}
+
+/// A peer that has ended takes no more credit: none is written to it.
+#[test]
+fn no_credit_is_written_after_the_peer_s_end() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 8);
+    send(&mut a, &mut b, id, b"abc", Boundary::Complete);
+    // Due and not yet written when the end arrives.
+    ok(b.consume(id, 1));
+    send(&mut a, &mut b, id, b"de", Boundary::End);
+    // Consumed and granted after it.
+    ok(b.consume(id, 2));
+    ok(b.grant(id, 5));
+    let mut wire = Vec::new();
+    b.flush(&mut wire);
+    assert_eq!(wire, b"");
+}
+
+#[test]
+fn an_ended_stream_stays_until_what_arrived_is_consumed() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 8);
+    send(&mut b, &mut a, id, b"", Boundary::End);
+    send(&mut a, &mut b, id, b"abc", Boundary::End);
+    assert_eq!(a.streams(), 0);
+    assert_eq!(b.streams(), 1);
+    ok(b.consume(id, 2));
+    assert_eq!(b.streams(), 1);
+    ok(b.consume(id, 1));
+    assert_eq!(b.streams(), 0);
+    assert_eq!(b.consume(id, 1), Ok(()), "gone");
+}
+
+#[test]
+fn data_after_the_peer_s_end_is_cut_off() {
+    for after in [frame(1, DATA, 0, b"x"), frame(1, DATA, END, b"")] {
+        let (mut a, mut b) = pair();
+        let id = stream(&mut a, &mut b, 8);
+        assert_eq!(id, StreamId(1));
+        send(&mut a, &mut b, id, b"a", Boundary::End);
+        refused(deliver(&mut b, &after), &ErrorCode::ProtocolError);
+    }
+}
+
+#[test]
+fn an_end_needs_no_credit() {
+    let (mut a, mut b) = pair();
+    let id = ok(a.open());
+    ok(b.accept(id));
+    assert_eq!(
+        send(&mut a, &mut b, id, b"", Boundary::End).1,
+        [data(id, b"", Boundary::End)]
+    );
+    // An empty message that ends nothing is no frame at all.
+    let mut wire = Vec::new();
+    for boundary in [Boundary::Complete, Boundary::More] {
+        assert_eq!(b.send(id, b"", boundary, &mut wire), Ok(0));
+    }
+    assert_eq!(wire, b"");
+}
+
+#[test]
+fn the_end_waits_for_the_last_byte() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 2);
+    let (taken, events) = send(&mut a, &mut b, id, b"abc", Boundary::End);
+    assert_eq!((taken, events), (2, vec![data(id, b"ab", Boundary::More)]));
+    ok(b.consume(id, 2));
+    flush(&mut b, &mut a);
+    let (taken, events) = send(&mut a, &mut b, id, b"c", Boundary::End);
+    assert_eq!((taken, events), (1, vec![data(id, b"c", Boundary::End)]));
+}
+
+#[test]
+fn a_payload_larger_than_a_frame_is_split() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 500);
+    // 110 bytes of frame hold 100 of payload.
+    let (taken, events) = send(&mut a, &mut b, id, &[9; 150], Boundary::Complete);
+    assert_eq!(taken, 100);
+    assert_eq!(events, [data(id, &[9; 100], Boundary::More)]);
+    let (taken, events) = send(&mut a, &mut b, id, &[9; 100], Boundary::Complete);
+    assert_eq!(taken, 100);
+    assert_eq!(events, [data(id, &[9; 100], Boundary::Complete)]);
+    // `More` stays `More` when all of it is taken.
+    let (_, events) = send(&mut a, &mut b, id, b"x", Boundary::More);
+    assert_eq!(events, [data(id, b"x", Boundary::More)]);
+}
+
+#[test]
+fn a_slow_reader_stops_its_own_stream_only() {
+    let (mut a, mut b) = pair();
+    let slow = stream(&mut a, &mut b, 4);
+    let quick = stream(&mut a, &mut b, 4);
+    assert_eq!(send(&mut a, &mut b, slow, b"1234", Boundary::Complete).0, 4);
+    for _ in 0..50 {
+        assert_eq!(
+            send(&mut a, &mut b, quick, b"1234", Boundary::Complete).0,
+            4
+        );
+        ok(b.consume(quick, 4));
+        flush(&mut b, &mut a);
+        assert_eq!(send(&mut a, &mut b, slow, b"5", Boundary::Complete).0, 0);
+    }
+}
+
+#[test]
+fn a_reset_drops_both_ways() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 8);
+    // What is on its way when the reset is made.
+    let mut late = Vec::new();
+    ok(a.send(id, b"late", Boundary::End, &mut late));
+    ok(b.consume(id, 0));
+    ok(b.reset(id));
+    refused(
+        b.send(id, b"x", Boundary::Complete, &mut Vec::new()),
+        &ErrorCode::NotFound,
+    );
+    refused(b.grant(id, 1), &ErrorCode::NotFound);
+    assert_eq!(b.credit(id), 0);
+    assert_eq!(b.streams(), 1, "until the frame is written");
+    // Before and after the frame is written, what arrives is dropped, even more
+    // than was granted.
+    assert_eq!(deliver(&mut b, &frame(id.0, DATA, 0, &[0; 50])), Ok(vec![]));
+    assert_eq!(
+        deliver(&mut b, &frame(id.0, CREDIT, 0, &[0, 0, 0, 9])),
+        Ok(vec![])
+    );
+    assert_eq!(b.consume(id, 99), Ok(()));
+    assert_eq!(flush(&mut b, &mut a), [Event::Reset { stream: id }]);
+    assert_eq!((a.streams(), b.streams()), (0, 0));
+    assert_eq!(deliver(&mut b, &late), Ok(vec![]));
+    for wire in [
+        frame(id.0, DATA, 0, b"x"),
+        frame(id.0, CREDIT, 0, &[0, 0, 0, 1]),
+        frame(id.0, RESET, 0, b""),
+    ] {
+        assert_eq!(deliver(&mut a, &wire), Ok(vec![]));
+        assert_eq!(deliver(&mut b, &wire), Ok(vec![]));
+    }
+    refused(
+        a.send(id, b"x", Boundary::Complete, &mut Vec::new()),
+        &ErrorCode::NotFound,
+    );
+    assert_eq!(a.reset(id), Ok(()));
+    let mut wire = Vec::new();
+    a.flush(&mut wire);
+    assert_eq!(wire, b"", "a stream that is gone is not reset again");
+}
+
+#[test]
+fn two_resets_that_cross() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 8);
+    ok(a.reset(id));
+    ok(b.reset(id));
+    assert_eq!(flush(&mut a, &mut b), []);
+    assert_eq!(flush(&mut b, &mut a), []);
+    assert_eq!((a.streams(), b.streams()), (0, 0));
+}
+
+/// Opening and resetting again and again, with nothing written, cannot pile up.
+#[test]
+fn resets_that_wait_to_be_written_are_bounded() {
+    let (_, mut b) = pair();
+    for n in 0..1000u32 {
+        let id = StreamId(2 * n + 1);
+        if b.accept(id).is_ok() {
+            ok(b.reset(id));
+        }
+    }
+    assert_eq!(b.streams(), 4);
+    let mut wire = Vec::new();
+    b.flush(&mut wire);
+    assert_eq!(wire.len(), 4 * 10);
+}
+
+#[test]
+fn flush_writes_one_frame_a_stream() {
+    let (mut a, mut b) = pair();
+    let id = ok(a.open());
+    ok(b.accept(id));
+    ok(b.grant(id, 3));
+    ok(b.grant(id, 4));
+    let mut wire = Vec::new();
+    b.flush(&mut wire);
+    assert_eq!(wire, frame(id.0, CREDIT, 0, &[0, 0, 0, 7]));
+}
+
+#[test]
+fn a_window_cannot_pass_what_the_wire_holds() {
+    let (mut a, _) = pair();
+    let id = ok(a.open());
+    ok(a.grant(id, u32::MAX - 1));
+    ok(a.grant(id, 1));
+    refused(a.grant(id, 1), &ErrorCode::InvalidParams);
+}
+
+#[test]
+fn control_messages() {
+    let (mut a, mut b) = pair();
+    // As long as allowed, in ten frames of 100 bytes.
+    let long: Vec<u8> = (0..=u8::MAX).cycle().take(1000).collect();
+    let mut wire = Vec::new();
+    ok(a.send_control(&long, &mut wire));
+    assert_eq!(wire.len(), 1000 + 10 * 10);
+    ok(a.send_control(b"{}", &mut wire));
+    // A byte at a time.
+    let mut events = Vec::new();
+    for byte in wire.chunks(1) {
+        events.extend(ok(deliver(&mut b, byte)));
+    }
+    assert_eq!(
+        events,
+        [Event::Control(long), Event::Control(b"{}".to_vec())]
+    );
+}
+
+#[test]
+fn a_control_message_may_be_interrupted_by_data() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 8);
+    let mut wire = frame(0, DATA, MORE, b"ab");
+    wire.extend(frame(id.0, DATA, 0, b"data"));
+    wire.extend(frame(0, DATA, 0, b"cd"));
+    assert_eq!(
+        deliver(&mut b, &wire),
+        Ok(vec![
+            data(id, b"data", Boundary::Complete),
+            Event::Control(b"abcd".to_vec())
+        ])
+    );
+}
+
+#[test]
+fn a_control_message_that_is_too_long_is_refused_and_the_connection_stays() {
+    let (mut a, _) = pair();
+    let mut wire = Vec::new();
+    let error = refused(
+        a.send_control(&[0; 1001], &mut wire),
+        &ErrorCode::LimitExceeded,
+    );
+    assert_eq!(limit_of(&error), (LimitKind::MessageBytes, 1000));
+    refused(a.send_control(b"", &mut wire), &ErrorCode::InvalidParams);
+    assert_eq!(wire, b"");
+
+    // From a peer that sends it all the same: one error, whatever the frames.
+    for (frames, last) in [(10, 1), (10, 100), (30, 100)] {
+        let (_, mut b) = pair();
+        let mut wire = Vec::new();
+        for _ in 0..frames {
+            wire.extend(frame(0, DATA, MORE, &[1; 100]));
+        }
+        wire.extend(frame(0, DATA, 0, &vec![1; last]));
+        wire.extend(frame(0, DATA, 0, b"next"));
+        let events = ok(deliver(&mut b, &wire));
+        let [Event::ControlTooLarge(error), Event::Control(next)] = events.as_slice() else {
+            panic!("{events:?}");
+        };
+        assert_eq!(error.code(), &ErrorCode::LimitExceeded);
+        assert_eq!(limit_of(error), (LimitKind::MessageBytes, 1000));
+        assert_eq!(next, b"next");
+    }
+    // Too long in its last frame: nothing is skipped afterwards.
+    let (_, mut b) = pair();
+    ok(deliver(&mut b, &frame(0, DATA, MORE, &[1; 100])));
+    b.set_limits(&Limits {
+        max_message_bytes: 150,
+        ..limits()
+    });
+    let mut wire = frame(0, DATA, 0, &[1; 51]);
+    wire.extend(frame(0, DATA, MORE, &[2; 100]));
+    wire.extend(frame(0, DATA, 0, &[2; 50]));
+    let events = ok(deliver(&mut b, &wire));
+    let [Event::ControlTooLarge(_), Event::Control(next)] = events.as_slice() else {
+        panic!("{events:?}");
+    };
+    assert_eq!(next, &[2; 150]);
+}
+
+#[test]
+fn a_lowered_limit_below_what_has_arrived() {
+    let (_, mut b) = pair();
+    ok(deliver(&mut b, &frame(0, DATA, MORE, &[1; 100])));
+    b.set_limits(&Limits {
+        max_message_bytes: 50,
+        ..limits()
+    });
+    let events = ok(deliver(&mut b, &frame(0, DATA, 0, b"x")));
+    assert!(
+        matches!(events.as_slice(), [Event::ControlTooLarge(_)]),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn a_frame_longer_than_the_limit_ends_the_connection() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 500);
+    let error = refused(
+        deliver(&mut b, &raw(101, id.0, DATA, 0, b"")),
+        &ErrorCode::ProtocolError,
+    );
+    let mut input = &frame(0, DATA, 0, b"{}")[..];
+    assert_eq!(b.receive(&mut input), Err(error));
+}
+
+#[test]
+fn new_limits_hold_both_ways() {
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 500);
+    let lower = Limits {
+        max_frame_bytes: 20,
+        max_streams: 1,
+        ..limits()
+    };
+    a.set_limits(&lower);
+    assert_eq!(send(&mut a, &mut b, id, &[0; 50], Boundary::Complete).0, 10);
+    refused(a.open(), &ErrorCode::LimitExceeded);
+    let mut wire = Vec::new();
+    ok(a.send_control(&[0; 15], &mut wire));
+    assert_eq!(wire.len(), 15 + 2 * 10);
+    refused(
+        deliver(&mut a, &raw(11, 0, DATA, 0, b"")),
+        &ErrorCode::ProtocolError,
+    );
+}

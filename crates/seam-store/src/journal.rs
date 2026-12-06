@@ -1,0 +1,568 @@
+use std::{
+    io::{self, BufRead, Read, Write},
+    path::{Path, PathBuf},
+};
+
+use crc::{CRC_32_ISCSI, Crc};
+use serde_json::Value;
+
+use crate::{
+    Error, Record,
+    files::{self, SegmentFile},
+};
+
+const VERSION: &str = "1";
+const CHECKSUM: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
+const MAX_JSON_BYTES: usize = 4 * 1024 * 1024;
+const MAX_LINE_BYTES: usize = 20 + MAX_JSON_BYTES + 1;
+const SEGMENT_BYTES: u64 = 64 * 1024 * 1024;
+
+pub(crate) fn encode(record: &Record) -> Result<Vec<u8>, Error> {
+    // Leave room in serde_json's recursion budget for the record and event envelopes.
+    if record
+        .events
+        .iter()
+        .any(|event| !payload_fits(&event.payload, 120))
+    {
+        return Err(Error::InvalidProposal("payload nesting exceeds 120 levels"));
+    }
+
+    let json = serde_json::to_vec(record)?;
+    if json.len() > MAX_JSON_BYTES {
+        return Err(Error::InvalidProposal("record exceeds 4 MiB of JSON"));
+    }
+
+    let mut line = Vec::with_capacity(MAX_LINE_BYTES - MAX_JSON_BYTES + json.len());
+    let checksum = CHECKSUM.checksum(&json);
+    write!(line, "{VERSION} {:08x} {checksum:08x} ", json.len())?;
+    line.extend_from_slice(&json);
+    line.push(b'\n');
+    Ok(line)
+}
+
+fn payload_fits(value: &Value, depth: usize) -> bool {
+    match value {
+        Value::Array(items) => depth > 0 && items.iter().all(|item| payload_fits(item, depth - 1)),
+        Value::Object(fields) => {
+            depth > 0 && fields.values().all(|item| payload_fits(item, depth - 1))
+        }
+        _ => true,
+    }
+}
+
+fn decode(line: &[u8]) -> Result<Record, &'static str> {
+    let line = line.strip_suffix(b"\n").ok_or("incomplete line")?;
+    let mut parts = line.splitn(4, |byte| *byte == b' ');
+    let version = parts.next().ok_or("missing format version")?;
+    let len = parse_hex(parts.next().ok_or("missing length")?).ok_or("invalid length")?;
+    let checksum = parse_hex(parts.next().ok_or("missing checksum")?).ok_or("invalid checksum")?;
+    let json = parts.next().ok_or("missing JSON")?;
+
+    if json.len() != len as usize || json.len() > MAX_JSON_BYTES {
+        return Err("record length mismatch");
+    }
+    if CHECKSUM.checksum(json) != checksum {
+        return Err("record checksum mismatch");
+    }
+    if version != VERSION.as_bytes() {
+        return Err("unsupported format version");
+    }
+    serde_json::from_slice(json).map_err(|_| "invalid record JSON")
+}
+
+fn parse_hex(bytes: &[u8]) -> Option<u32> {
+    if bytes.len() != 8 || !bytes.iter().all(u8::is_ascii_hexdigit) {
+        return None;
+    }
+    u32::from_str_radix(std::str::from_utf8(bytes).ok()?, 16).ok()
+}
+
+/// Visits the journal's verified records in order, starting at sequence one.
+///
+/// Use while holding the node's exclusive home lock or against an offline copy.
+/// This function leaves the files intact and stops at the first failure. Records
+/// already delivered to `visit` form the verified prefix.
+///
+/// # Errors
+///
+/// Returns an I/O or format error if the entire journal could not be verified.
+pub fn scan(directory: &Path, visit: impl FnMut(Record)) -> Result<(), Error> {
+    inspect(directory, visit).map(|_| ())
+}
+
+fn inspect(directory: &Path, mut visit: impl FnMut(Record)) -> Result<Option<Position>, Error> {
+    let mut segments = Vec::new();
+    for entry in files::entries(directory)? {
+        let path = entry?;
+        if path.extension().is_some_and(|ext| ext == "tmcj") {
+            let number = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .and_then(|stem| stem.parse::<u64>().ok())
+                .filter(|number| {
+                    *number != 0
+                        && path
+                            .file_name()
+                            .is_some_and(|name| name == segment_name(*number).as_str())
+                })
+                .ok_or_else(|| Error::SegmentName(path.clone()))?;
+            segments.push((number, path));
+        }
+    }
+    segments.sort_unstable_by_key(|(number, _)| *number);
+
+    let mut seq = 0u64;
+    let mut last = None;
+    let mut line = Vec::new();
+    for (index, (number, path)) in segments.into_iter().enumerate() {
+        let expected = index as u64 + 1;
+        if number != expected {
+            return Err(Error::SegmentGap {
+                expected,
+                found: number,
+            });
+        }
+        let mut file = files::open_reader(&path)?;
+        let mut bytes = 0u64;
+        loop {
+            line.clear();
+            let read = (&mut file)
+                .take((MAX_LINE_BYTES + 1) as u64)
+                .read_until(b'\n', &mut line)?;
+            if read == 0 {
+                break;
+            }
+            let record = decode(&line)
+                .and_then(|record| {
+                    verify(&record, seq)?;
+                    Ok(record)
+                })
+                .map_err(|reason| Error::InvalidRecord {
+                    segment: number,
+                    offset: bytes,
+                    reason,
+                })?;
+            seq = record.seq;
+            bytes += read as u64;
+            visit(record);
+        }
+        last = Some(Position { number, bytes });
+    }
+    Ok(last)
+}
+
+fn verify(record: &Record, previous: u64) -> Result<(), &'static str> {
+    if previous.checked_add(1) != Some(record.seq) {
+        return Err("nonconsecutive journal sequence");
+    }
+    if record.events.is_empty() {
+        return Err("commit contains no events");
+    }
+    if record
+        .events
+        .iter()
+        .any(|event| event.object.is_empty() || event.kind.is_empty())
+    {
+        return Err("event object and kind must be nonempty");
+    }
+    if record
+        .events
+        .iter()
+        .any(|event| event.seq != record.seq || event.time != record.time)
+    {
+        return Err("event position or time differs from its commit");
+    }
+    Ok(())
+}
+
+fn segment_name(number: u64) -> String {
+    format!("{number:08}.tmcj")
+}
+
+struct Position {
+    number: u64,
+    bytes: u64,
+}
+
+struct Segment {
+    position: Position,
+    file: SegmentFile,
+}
+
+pub(crate) struct Journal {
+    directory: PathBuf,
+    active: Option<Segment>,
+    segment_bytes: u64,
+}
+
+impl Journal {
+    pub(crate) fn open(directory: &Path, replay: impl FnMut(Record)) -> Result<Self, Error> {
+        let active = inspect(directory, replay)?
+            .map(|position| {
+                let file = SegmentFile::open(&directory.join(segment_name(position.number)))?;
+                // Replay can see records left in the OS cache by a stopped process.
+                file.sync()?;
+                Ok::<_, io::Error>(Segment { position, file })
+            })
+            .transpose()?;
+        files::sync_directory(directory)?;
+        Ok(Self {
+            directory: directory.to_owned(),
+            active,
+            segment_bytes: SEGMENT_BYTES,
+        })
+    }
+
+    pub(crate) fn append_and_sync<'a>(
+        &mut self,
+        lines: impl Iterator<Item = &'a [u8]>,
+    ) -> io::Result<()> {
+        let mut wrote_segment = false;
+        for line in lines {
+            let bytes = line.len() as u64;
+            let active = match &mut self.active {
+                Some(segment)
+                    if segment.position.bytes == 0
+                        || segment.position.bytes + bytes <= self.segment_bytes =>
+                {
+                    segment
+                }
+                slot => {
+                    let number = if let Some(old) = slot {
+                        old.file.sync()?;
+                        old.position
+                            .number
+                            .checked_add(1)
+                            .ok_or_else(|| io::Error::other("journal segment numbers exhausted"))?
+                    } else {
+                        1
+                    };
+                    let file = SegmentFile::create(&self.directory.join(segment_name(number)))?;
+                    files::sync_directory(&self.directory)?;
+                    slot.insert(Segment {
+                        position: Position { number, bytes: 0 },
+                        file,
+                    })
+                }
+            };
+            active.file.append(line)?;
+            active.position.bytes += bytes;
+            wrote_segment = true;
+        }
+
+        if wrote_segment && let Some(active) = &self.active {
+            active.file.sync()?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+    use serde_json::json;
+    use std::fs::{self, File};
+    use tempfile::tempdir;
+
+    use super::*;
+    use crate::Event;
+
+    fn record(seq: u64, payload: Value) -> Record {
+        Record {
+            seq,
+            incarnation: 5,
+            time: 1000,
+            events: vec![Event {
+                seq,
+                time: 1000,
+                object: "thread-1".to_owned(),
+                kind: "change".to_owned(),
+                payload,
+            }],
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn arbitrary_journal_prefix_plus_garbage_recovers_only_a_valid_prefix(
+            payloads in prop::collection::vec(any::<String>(), 1..12),
+            cut in any::<usize>(),
+            garbage in prop::collection::vec(any::<u8>(), 0..256),
+        ) {
+            let directory = tempdir().unwrap();
+            let records: Vec<_> = payloads
+                .into_iter()
+                .enumerate()
+                .map(|(index, payload)| record(index as u64 + 1, json!(payload)))
+                .collect();
+            let lines: Vec<_> = records.iter().map(|record| encode(record).unwrap()).collect();
+            let valid = lines.concat();
+            let end = cut % (valid.len() + 1);
+            let mut cumul = 0;
+            let complete = lines.iter().take_while(|line| {
+                cumul += line.len();
+                cumul <= end
+            }).count();
+
+            let mut file = File::create(directory.path().join(segment_name(1))).unwrap();
+            file.write_all(&valid[..end]).unwrap();
+            file.write_all(&garbage).unwrap();
+            drop(file);
+            let mut recovered = Vec::new();
+            let result = scan(directory.path(), |record| recovered.push(record));
+
+            prop_assert!(records.starts_with(&recovered));
+            prop_assert!(recovered.starts_with(&records[..complete]));
+            let stopped_at_format_error = matches!(result, Err(Error::InvalidRecord { .. }));
+            prop_assert!(result.is_ok() || stopped_at_format_error);
+        }
+    }
+
+    #[test]
+    fn every_cut_in_last_segment_requires_complete_records() {
+        let directory = tempdir().unwrap();
+        let records = [
+            record(1, json!(1)),
+            record(2, json!(2)),
+            record(3, json!(3)),
+        ];
+        let lines = records.each_ref().map(|record| encode(record).unwrap());
+        let last = lines[1..].concat();
+        fs::write(directory.path().join(segment_name(1)), &lines[0]).unwrap();
+        let path = directory.path().join(segment_name(2));
+        let boundaries = [0, lines[1].len(), last.len()];
+
+        for cut in 0..=last.len() {
+            fs::write(&path, &last[..cut]).unwrap();
+            let mut recovered = Vec::new();
+            let result = scan(directory.path(), |record| recovered.push(record));
+            let complete = boundaries.iter().rposition(|&end| end <= cut).unwrap();
+            let end = boundaries[complete];
+            assert_eq!(recovered, records[..=complete], "cut at byte {cut}");
+            if cut == end {
+                result.unwrap();
+            } else {
+                assert!(
+                    matches!(result, Err(Error::InvalidRecord { segment: 2, offset, reason: "incomplete line" })
+                        if offset == end as u64),
+                    "cut at byte {cut}: {result:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn opening_and_rolling_segments_sync_in_order() {
+        use files::Operation::{Append, Create, SyncDirectory, SyncFile};
+
+        let directory = tempdir().unwrap();
+        let dir = directory.path();
+        let first = dir.join(segment_name(1));
+        let second = dir.join(segment_name(2));
+        let third = dir.join(segment_name(3));
+        let lines = [1, 2, 3].map(|seq| encode(&record(seq, json!(seq))).unwrap());
+        fs::write(&first, &lines[0]).unwrap();
+        let mut journal = None;
+
+        let open = files::capture(|| journal = Some(Journal::open(dir, |_| {}).unwrap()));
+        assert_eq!(
+            open,
+            [(SyncFile, first.clone()), (SyncDirectory, dir.to_owned())]
+        );
+        let mut journal = journal.unwrap();
+        journal.segment_bytes = lines[0].len() as u64;
+        let roll = files::capture(|| {
+            journal
+                .append_and_sync(lines[1..].iter().map(Vec::as_slice))
+                .unwrap();
+        });
+        assert_eq!(
+            roll,
+            [
+                (SyncFile, first),
+                (Create, second.clone()),
+                (SyncDirectory, dir.to_owned()),
+                (Append, second.clone()),
+                (SyncFile, second),
+                (Create, third.clone()),
+                (SyncDirectory, dir.to_owned()),
+                (Append, third.clone()),
+                (SyncFile, third),
+            ]
+        );
+    }
+
+    #[test]
+    fn missing_segment_stops_scan_even_with_contiguous_record_sequences() {
+        let directory = tempdir().unwrap();
+        let dir = directory.path();
+        let first = record(1, json!(1));
+        fs::write(dir.join(segment_name(1)), encode(&first).unwrap()).unwrap();
+        let second = dir.join(segment_name(2));
+        fs::write(&second, encode(&record(2, json!(2))).unwrap()).unwrap();
+        files::rename(second, dir.join(segment_name(3))).unwrap();
+
+        let mut recovered = Vec::new();
+        assert!(matches!(
+            scan(dir, |record| recovered.push(record)),
+            Err(Error::SegmentGap {
+                expected: 2,
+                found: 3
+            })
+        ));
+        assert_eq!(recovered, [first]);
+    }
+
+    #[test]
+    fn segment_zero_is_an_invalid_name() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join(segment_name(0));
+        fs::write(&path, []).unwrap();
+        assert!(matches!(
+            scan(directory.path(), |_| panic!("read segment zero")),
+            Err(Error::SegmentName(name)) if name == path
+        ));
+    }
+
+    #[test]
+    fn framing_rejects_wrong_version_and_length_with_a_valid_checksum() {
+        let mut line = encode(&record(1, json!(null))).unwrap();
+        line[0] = b'2';
+        assert_eq!(decode(&line), Err("unsupported format version"));
+        line[0] = b'1';
+        line[2..10].copy_from_slice(b"00000000");
+        assert_eq!(decode(&line), Err("record length mismatch"));
+    }
+
+    #[test]
+    fn record_size_and_payload_depth_limits_round_trip_at_the_boundary() {
+        let empty = record(1, json!(""));
+        let overhead = serde_json::to_vec(&empty).unwrap().len();
+        let largest = record(1, json!("x".repeat(MAX_JSON_BYTES - overhead)));
+        assert_eq!(decode(&encode(&largest).unwrap()).unwrap(), largest);
+
+        let oversized = record(1, json!("x".repeat(MAX_JSON_BYTES - overhead + 1)));
+        let json = serde_json::to_vec(&oversized).unwrap();
+        let checksum = CHECKSUM.checksum(&json);
+        let mut line = format!("{VERSION} {:08x} {checksum:08x} ", json.len()).into_bytes();
+        line.extend_from_slice(&json);
+        line.push(b'\n');
+        assert_eq!(decode(&line), Err("record length mismatch"));
+
+        let limit = (0..120).fold(Value::Null, |inner, _| json!([inner]));
+        let deepest = record(1, limit);
+        assert_eq!(decode(&encode(&deepest).unwrap()).unwrap(), deepest);
+    }
+
+    #[test]
+    fn checksummed_records_must_preserve_commit_event_invariants() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join(segment_name(1));
+        let valid = record(1, json!(null));
+        let mut empty = valid.clone();
+        empty.events.clear();
+        let mut wrong_seq = valid.clone();
+        wrong_seq.events[0].seq += 1;
+        let mut wrong_time = valid.clone();
+        wrong_time.events[0].time += 1;
+        let mut empty_object = valid.clone();
+        empty_object.events[0].object.clear();
+        let mut empty_kind = valid;
+        empty_kind.events[0].kind.clear();
+
+        for (record, expected) in [
+            (empty, "commit contains no events"),
+            (wrong_seq, "event position or time differs from its commit"),
+            (wrong_time, "event position or time differs from its commit"),
+            (empty_object, "event object and kind must be nonempty"),
+            (empty_kind, "event object and kind must be nonempty"),
+        ] {
+            fs::write(&path, encode(&record).unwrap()).unwrap();
+            assert!(
+                matches!(
+                    scan(directory.path(), |_| panic!("visited an invalid record")),
+                    Err(Error::InvalidRecord { segment: 1, offset: 0, reason }) if reason == expected
+                ),
+                "expected {expected} for {record:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn rollover_keeps_closed_segments_unchanged_and_reopens_the_active_segment() {
+        let directory = tempdir().unwrap();
+        let records = [
+            record(1, json!("first\nrecord")),
+            record(2, json!("second")),
+            record(3, json!("third")),
+        ];
+        let lines = records.each_ref().map(|record| encode(record).unwrap());
+        let mut journal = Journal::open(directory.path(), |_| {}).unwrap();
+        journal.segment_bytes = lines[1..].iter().map(|line| line.len() as u64).sum();
+        journal
+            .append_and_sync(lines[..2].iter().map(Vec::as_slice))
+            .unwrap();
+        drop(journal);
+
+        let mut recovered = Vec::new();
+        let mut journal = Journal::open(directory.path(), |record| recovered.push(record)).unwrap();
+        assert_eq!(recovered, records[..2]);
+        journal
+            .append_and_sync([lines[2].as_slice()].into_iter())
+            .unwrap();
+        assert_eq!(
+            fs::read(directory.path().join(segment_name(1))).unwrap(),
+            lines[0]
+        );
+        assert_eq!(
+            fs::read(directory.path().join(segment_name(2))).unwrap(),
+            lines[1..].concat()
+        );
+        let mut recovered = Vec::new();
+        scan(directory.path(), |record| recovered.push(record)).unwrap();
+        assert_eq!(recovered, records);
+    }
+
+    #[test]
+    fn checksum_failure_stops_at_the_first_invalid_record() {
+        let directory = tempdir().unwrap();
+        let first = record(1, json!("first"));
+        let first_line = encode(&first).unwrap();
+        let mut damaged = encode(&record(2, json!("damaged"))).unwrap();
+        let payload = damaged.iter().rposition(|byte| *byte == b'd').unwrap();
+        damaged[payload] = b'x';
+        let path = directory.path().join(segment_name(1));
+        let bytes = [
+            first_line.as_slice(),
+            &damaged,
+            &encode(&record(3, json!(null))).unwrap(),
+        ]
+        .concat();
+        fs::write(&path, &bytes).unwrap();
+
+        let mut recovered = Vec::new();
+        assert!(matches!(
+            scan(directory.path(), |record| recovered.push(record)),
+            Err(Error::InvalidRecord { segment: 1, offset, reason: "record checksum mismatch" })
+                if offset == first_line.len() as u64
+        ));
+        assert_eq!(recovered, [first]);
+        assert!(crate::Committer::open(directory.path(), 5).is_err());
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+
+    #[test]
+    fn a_correct_checksum_cannot_hide_a_sequence_gap() {
+        let directory = tempdir().unwrap();
+        let line = encode(&record(2, json!("valid JSON"))).unwrap();
+        fs::write(directory.path().join(segment_name(1)), line).unwrap();
+        assert!(matches!(
+            scan(directory.path(), |_| panic!("visited a gapped record")),
+            Err(Error::InvalidRecord {
+                segment: 1,
+                offset: 0,
+                reason: "nonconsecutive journal sequence",
+            })
+        ));
+    }
+}

@@ -1,0 +1,138 @@
+//! "Schema exports": every wire type gives a JSON Schema with its documentation,
+//! whose properties are the ones serde writes. Generating the files is
+//! `10/P6`'s job.
+
+use schemars::{JsonSchema, schema_for};
+use seam_proto::hello::{
+    Capability, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits, NodeInfo,
+    Permission, ProtocolVersion, Token,
+};
+use seam_proto::{
+    ConflictData, Cursor, Error, ErrorCode, LimitData, LimitKind, UnsupportedData,
+    VersionMismatchData,
+};
+use serde_json::Value;
+
+fn schema<T: JsonSchema>() -> Value {
+    let schema = schema_for!(T).to_value();
+    assert!(
+        schema["description"]
+            .as_str()
+            .is_some_and(|d| !d.is_empty())
+            || schema.get("oneOf").is_some()
+            || schema.get("anyOf").is_some(),
+        "no description: {schema}"
+    );
+    schema
+}
+
+/// An object schema with exactly these properties, each documented or a
+/// reference to a documented type, and these of them required.
+fn object<T: JsonSchema>(properties: &[&str], required: &[&str]) {
+    let schema = schema::<T>();
+    assert_eq!(schema["type"], "object", "{schema}");
+    let Some(found) = schema["properties"].as_object() else {
+        panic!("no properties: {schema}");
+    };
+    let mut names: Vec<&str> = found.keys().map(String::as_str).collect();
+    let mut expected = properties.to_vec();
+    names.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(names, expected, "{schema}");
+    for (name, property) in found {
+        assert!(
+            property.get("description").is_some() || property.get("$ref").is_some(),
+            "{name} is not documented: {schema}"
+        );
+    }
+    let mut got: Vec<&str> = schema["required"]
+        .as_array()
+        .map(|list| list.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let mut required = required.to_vec();
+    got.sort_unstable();
+    required.sort_unstable();
+    assert_eq!(got, required, "{schema}");
+}
+
+fn all_required<T: JsonSchema>(properties: &[&str]) {
+    object::<T>(properties, properties);
+}
+
+#[test]
+fn structs() {
+    all_required::<ProtocolVersion>(&["major", "minor"]);
+    all_required::<ClientInfo>(&["name", "version", "kind"]);
+    all_required::<NodeInfo>(&["id", "name", "version", "build"]);
+    all_required::<HelloParams>(&["protocol", "client", "identity", "capabilities", "want"]);
+    all_required::<HelloResult>(&[
+        "protocol",
+        "node",
+        "capabilities",
+        "granted",
+        "session",
+        "limits",
+    ]);
+    all_required::<Limits>(&[
+        "max_frame_bytes",
+        "max_json_depth",
+        "max_message_bytes",
+        "max_streams",
+        "max_subscriptions",
+        "key_retention_seconds",
+    ]);
+    object::<Error>(&["code", "message", "data"], &["code", "message"]);
+    all_required::<ConflictData>(&["rev"]);
+    all_required::<UnsupportedData>(&["requires"]);
+    all_required::<VersionMismatchData>(&["protocol"]);
+    all_required::<LimitData>(&["limit", "max"]);
+}
+
+#[test]
+fn strings() {
+    for schema in [
+        schema::<Cursor>(),
+        schema::<Capability>(),
+        schema::<Token>(),
+    ] {
+        assert_eq!(schema["type"], "string", "{schema}");
+    }
+}
+
+/// Collects every string a schema names as a `const` or in an `enum`.
+fn constants(schema: &Value, found: &mut Vec<String>) {
+    match schema {
+        Value::Object(map) => {
+            if let Some(text) = map.get("const").and_then(Value::as_str) {
+                found.push(text.to_owned());
+            }
+            if let Some(list) = map.get("enum").and_then(Value::as_array) {
+                found.extend(list.iter().filter_map(Value::as_str).map(str::to_owned));
+            }
+            map.values().for_each(|value| constants(value, found));
+        }
+        Value::Array(list) => list.iter().for_each(|value| constants(value, found)),
+        _ => {}
+    }
+}
+
+/// The schema of an open enum names every known value, which also shows that
+/// `KNOWN` leaves none out.
+fn names<T: JsonSchema>(known: &[impl ToString]) {
+    let mut found = Vec::new();
+    constants(&schema::<T>(), &mut found);
+    let known: Vec<String> = known.iter().map(ToString::to_string).collect();
+    assert_eq!(found, known);
+}
+
+#[test]
+fn enums() {
+    names::<ErrorCode>(ErrorCode::KNOWN);
+    names::<Permission>(Permission::KNOWN);
+    names::<ClientKind>(ClientKind::KNOWN);
+    names::<LimitKind>(LimitKind::KNOWN);
+
+    let mut kinds = Vec::new();
+    constants(&schema::<Identity>(), &mut kinds);
+    assert_eq!(kinds, ["local", "mesh", "token"]);
+}

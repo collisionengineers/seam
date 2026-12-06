@@ -6,7 +6,7 @@ Plans for one Rust system that is an agent harness, a terminal multiplexer, a pr
 
 **The name.** The system is called **Seam** since 2026-12-05 (before that, tmc-harness). In these plans `seam` is the new system and `tmc` is today's tmux-controller or the alias kept for it. The research notes, reviews and partner notes were written before the name and still say `tmc` for both; they also name the folder `tmc-harness/`, which became this repository on 2026-12-06.
 
-**The owner's answers.** All sixteen questions were answered on 2026-12-05: and five more on 2026-12-06, when M0 started: see [05](05-decisions.md). They added a build procedure ([06](06-build-process.md)) and two areas ([27](areas/27-agent-collaboration.md), [28](areas/28-android-app.md)); these three, [area 29](areas/29-mcp.md), and the plan changes of 2026-12-06 have not been through the reviewers of the original plan set. The current owner questions are N6 to N12 in [05](05-decisions.md#open-now).
+**The owner's answers.** All sixteen questions were answered on 2026-12-05: and five more on 2026-12-06, when M0 started: see [05](05-decisions.md). They added a build procedure ([06](06-build-process.md)) and two areas ([27](areas/27-agent-collaboration.md), [28](areas/28-android-app.md)); these three, [area 29](areas/29-mcp.md), and the plan changes of 2026-12-06 have not been through the reviewers of the original plan set. The current owner questions are N6 to N13 in [05](05-decisions.md#open-now).
 
 **If you read four files:** [00-vision](00-vision.md) (what it is and what becomes possible), [areas/26](areas/26-interaction-design.md) (what using it is like), [04-roadmap](04-roadmap.md) (the order, and what is usable at each step), [05-decisions](05-decisions.md) (the owner's answers and current questions).
 
@@ -34,7 +34,7 @@ Each file has the same sections: scope (version 1, later, never), design, what i
 | [12](areas/12-multiplexer.md) | Terminal emulator, panes, sessions, layouts, grid sync, command blocks, recording | vt, mux | M0, M1 | partner |
 | [13](areas/13-terminal-client.md) | The terminal client: drawing, keys, copy mode, agent panes, views | client, tui | M1, M2 | partner |
 | [14](areas/14-agent-core.md) | The native agent: threads, the loop, tools, context, `seam exec` | agent, tools | M2 | lead |
-| [15](areas/15-models.md) | Model providers, catalogue, login custody, usage and quota, scheduling | llm, node, store | M0, M2 to M4 | partner |
+| [15](areas/15-models.md) | Model providers, catalogue, login custody, usage and quota, scheduling | llm, node, store | M0, M2 to M4, M8 conditional | partner |
 | [16](areas/16-config-and-extensions.md) | Configuration layers, profiles, skills, hooks, the extension host and SDK, MCP profile settings | config, ext, ext-sdk | M2 (config, hooks), M3 (extensions, MCP settings handoff) | partner |
 | [17](areas/17-safety.md) | Capabilities, the broker, rules, modes, sandbox, approvals, budgets, audit | safety, sys | M0 (types), M2 (broker, baseline sandbox, before the first real tool), M4 (network rules) | lead |
 | [18](areas/18-orchestration.md) | Teams: everything tmux-controller does today, native | team | M3, M4 | astra |
@@ -48,7 +48,7 @@ Each file has the same sections: scope (version 1, later, never), design, what i
 | [26](areas/26-interaction-design.md) | How a person uses it: the composer (`/`, `@`, `!`), mouse, the menu, the overview, layouts, connecting, settings; one spec for terminal and desktop | client, tui, desktop | M1 to M6 | lead |
 | [27](areas/27-agent-collaboration.md) | How agents work together: attachments in mail (files, diffs, branches, pane output), the shared folder, seeing each other's work, edit awareness, across machines and with guests | team, store, safety | M3 to M5 | lead (not yet reviewed) |
 | [28](areas/28-android-app.md) | The Android controller app: pair by QR, overview, approvals, agent panes; the cutover's real project | mobile, client | M4 first version | lead (not yet reviewed) |
-| [29](areas/29-mcp.md) | MCP, all of it, client and server in both eras, plus negotiated Seam extensions | mcp, node | M2 client, M3 Events and Skills client, M4 server, M6 desktop host | plan-update (not yet reviewed) |
+| [29](areas/29-mcp.md) | MCP, all of it, client and server in both eras, plus negotiated Seam extensions | mcp, node | M3 client, M4 server and browser, M5 remote HTTP, M6 desktop handoff | plan-update (not yet reviewed) |
 
 Requirement to plan, for checking nothing was dropped. "Where" means where it is planned; what proves it is the tests and gates named there:
 
@@ -81,13 +81,13 @@ Requirement to plan, for checking nothing was dropped. "Where" means where it is
 | The first real project is an Android controller app | 28, 04 (M4) |
 | Agents work together, files included | 27 |
 | Learn from oh-my-pi | `research/oh-my-pi.md`; what was taken is in 05 ("Ideas taken from oh-my-pi") and 27 |
-| 23. Full MCP, both eras, with tasks, Apps and elicitation | [29](areas/29-mcp.md), `29/MC1` to `29/MC16`; `19/G3` keeps the legacy manifest |
-| 24. Richer native tasks, views, wakes and dynamic workflows | `29/MC17`, `18/T8`, `18/T10`, `17/F5`, `23/V4`, `27/K13` |
+| 23. Full MCP, both eras, with tasks, Apps and elicitation | [29](areas/29-mcp.md#revision-checks), including `29/MC15` and `29/MC15a` for browser Apps. `19/G3` keeps the legacy manifest. [05](05-decisions.md#open-now) N9 to N11 and N13. |
+| 24. Richer native tasks, views, wakes and dynamic workflows | `18/T18` to `18/T21` build the engine and views. `29/MC6a`, `29/MC17`, `29/MC17a` expose the run and richer operations. |
 | 25. Launch cloud agents through vendor CLIs | `18/T17a`, `18/T17b`; [04](04-roadmap.md#m5--mesh) M5 exit check |
-| 26. Codex app-server and the Codex subscription | `19/G6`, `19/G7`, `19/G15`, `15/L19`; [05](05-decisions.md#open-now) N6 |
-| 27. OAuth logins for what we can support | `15/L17` to `15/L19`, `29/MC11`, `29/MC12`; [05](05-decisions.md#open-now) N6 to N8 and N11 to N12 |
-| 28. Many providers | `15/L6` to `15/L9`, `15/L13`, `15/L15`, `15/L16`, `15/L20`, `15/L21` |
-| 29. Study opencode, pi and oh-my-pi for providers and logins | [opencode](research/opencode.md), [provider comparison](research/providers-and-logins.md), [oh-my-pi logins](research/omp-providers-and-logins.md); `19/G16`, `19/G17`, `15/L15` to `15/L21` |
+| 26. Codex app-server and the Codex subscription | `19/G6`, `19/G7`, `19/G15` for the vendor guest. `15/L23` and `15/L24` prepare public SIWC behind N6. |
+| 27. OAuth logins for what we can support | `15/L17` to `15/L19`, `15/L22` proves OpenRouter PKCE, `19/G18` and `19/G19` prepare Copilot. `29/MC11`, `29/MC12`. [05](05-decisions.md#open-now) N6 to N8 and N11 to N12. |
+| 28. Many providers | `15/L6` to `15/L9`, `15/L13`, `15/L15` to `15/L15c`, `15/L16`, `15/L20`; `15/L21` is conditional after version 1 |
+| 29. Study opencode, pi and oh-my-pi for providers and logins | [opencode](research/opencode.md), [provider comparison](research/providers-and-logins.md), [oh-my-pi logins](research/omp-providers-and-logins.md); `19/G16` to `19/G16d`, `19/G17`, `15/L15` to `15/L21` |
 | 30. Build the plans end to end | [06](06-build-process.md) for issue, PR and review procedure; [04](04-roadmap.md) for M0 to M8 with package tests and exit checks |
 
 ## How this was made

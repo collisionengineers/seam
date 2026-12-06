@@ -67,7 +67,7 @@ A tool is a Rust trait: name, schema (generated from a type), properties (`read_
 | `ask` | put a question with choices to a person | answered from any client; the turn waits |
 | `todo` | the agent's own short plan, shown in its pane | |
 
-Team tools (`spawn`, `send`, `wait`, `task_*`…) are registered by `seam-team`, web and MCP tools by extensions. A profile lists which tools a thread sees. How a tool is exposed follows pi's taxonomy (`ToolExposure`, five values): we use `direct`, `deferred` (described in one line, schema loaded when first needed) and `hidden` in version 1; `model-only` and `codemode` come with code mode, later.
+Team tools (`spawn`, `send`, `wait`, `task_*`…) are registered by `seam-team`, web tools by extensions and MCP calls through [29](29-mcp.md). A profile lists which tools a thread sees. How a tool is exposed follows pi's taxonomy (`ToolExposure`, five values): we use `direct`, `deferred` (described in one line, schema loaded when first needed) and `hidden` in version 1; `model-only` and `codemode` come with code mode, later.
 
 ### Context
 

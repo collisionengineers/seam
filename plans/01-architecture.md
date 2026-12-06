@@ -143,7 +143,7 @@ One Cargo workspace. This is the target; a crate is created when its track start
 | `seam-team` | teams, mail, tasks, jobs, workflows, profiles, team tools | agent, safety | M3 |
 | `seam-ext` | extension host | proto, sys | M3 |
 | `seam-ext-sdk` | what an extension author depends on | proto | M3 |
-| `seam-mcp` | both MCP wire directions, versioning, transports and extensions; node ports for broker, secrets and journal | base | M2 (client), M4 (server) |
+| `seam-mcp` | both MCP wire directions, versioning, transports and extensions; node ports for broker, secrets and journal | base | M3 (client), M4 (server) |
 | `seam-guest` | vendor adapters, structured bridges and legacy MCP manifests | mux, team | M4 |
 | `seam-net` | keys, links, path layer, relay client, forwards | base, proto | M5 (spike in M1) |
 | `seam-coord` | coordinator and relay services | net | M5 |

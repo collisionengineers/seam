@@ -12,6 +12,7 @@ use crate::{
 };
 
 const VERSION: &str = "1";
+const KEYED_VERSION: &str = "2";
 const CHECKSUM: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 const MAX_JSON_BYTES: usize = 4 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 20 + MAX_JSON_BYTES + 1;
@@ -23,6 +24,10 @@ pub(crate) fn encode(record: &Record) -> Result<Vec<u8>, Error> {
         .events
         .iter()
         .any(|event| !payload_fits(&event.payload, 120))
+        || record
+            .call
+            .as_ref()
+            .is_some_and(|call| !payload_fits(&call.result, 120))
     {
         return Err(Error::InvalidProposal("payload nesting exceeds 120 levels"));
     }
@@ -33,11 +38,23 @@ pub(crate) fn encode(record: &Record) -> Result<Vec<u8>, Error> {
     }
 
     let mut line = Vec::with_capacity(MAX_LINE_BYTES - MAX_JSON_BYTES + json.len());
-    let checksum = CHECKSUM.checksum(&json);
-    write!(line, "{VERSION} {:08x} {checksum:08x} ", json.len())?;
+    let keyed = record.call.is_some();
+    let checksum = checksum(&json, keyed);
+    let version = if keyed { KEYED_VERSION } else { VERSION };
+    write!(line, "{version} {:08x} {checksum:08x} ", json.len())?;
     line.extend_from_slice(&json);
     line.push(b'\n');
     Ok(line)
+}
+
+fn checksum(json: &[u8], keyed: bool) -> u32 {
+    let mut digest = CHECKSUM.digest();
+    if keyed {
+        // A damaged v2 header cannot make the record pass a v1 checksum.
+        digest.update(KEYED_VERSION.as_bytes());
+    }
+    digest.update(json);
+    digest.finalize()
 }
 
 fn payload_fits(value: &Value, depth: usize) -> bool {
@@ -55,19 +72,32 @@ fn decode(line: &[u8]) -> Result<Record, &'static str> {
     let mut parts = line.splitn(4, |byte| *byte == b' ');
     let version = parts.next().ok_or("missing format version")?;
     let len = parse_hex(parts.next().ok_or("missing length")?).ok_or("invalid length")?;
-    let checksum = parse_hex(parts.next().ok_or("missing checksum")?).ok_or("invalid checksum")?;
+    let expected_checksum =
+        parse_hex(parts.next().ok_or("missing checksum")?).ok_or("invalid checksum")?;
     let json = parts.next().ok_or("missing JSON")?;
 
     if json.len() != len as usize || json.len() > MAX_JSON_BYTES {
         return Err("record length mismatch");
     }
-    if CHECKSUM.checksum(json) != checksum {
-        return Err("record checksum mismatch");
-    }
-    if version != VERSION.as_bytes() {
+    let keyed = version == KEYED_VERSION.as_bytes();
+    if !keyed && version != VERSION.as_bytes() {
         return Err("unsupported format version");
     }
-    serde_json::from_slice(json).map_err(|_| "invalid record JSON")
+    if checksum(json, keyed) != expected_checksum {
+        return Err("record checksum mismatch");
+    }
+    let record: Record = serde_json::from_slice(json).map_err(|_| "invalid record JSON")?;
+    if record.call.is_some() != keyed {
+        return Err("record version does not match call metadata");
+    }
+    if record
+        .call
+        .as_ref()
+        .is_some_and(|call| !call.has_identity())
+    {
+        return Err("keyed call identity must be nonempty");
+    }
+    Ok(record)
 }
 
 fn parse_hex(bytes: &[u8]) -> Option<u32> {
@@ -265,7 +295,7 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
-    use crate::Event;
+    use crate::{CallKey, Event, KeyedCall};
 
     fn record(seq: u64, payload: Value) -> Record {
         Record {
@@ -279,6 +309,7 @@ mod tests {
                 kind: "change".to_owned(),
                 payload,
             }],
+            call: None,
         }
     }
 
@@ -427,11 +458,57 @@ mod tests {
     #[test]
     fn framing_rejects_wrong_version_and_length_with_a_valid_checksum() {
         let mut line = encode(&record(1, json!(null))).unwrap();
-        line[0] = b'2';
+        line[0] = b'3';
         assert_eq!(decode(&line), Err("unsupported format version"));
         line[0] = b'1';
         line[2..10].copy_from_slice(b"00000000");
         assert_eq!(decode(&line), Err("record length mismatch"));
+    }
+
+    #[test]
+    fn keyed_records_use_a_version_one_reader_cannot_accept() {
+        let directory = tempdir().unwrap();
+        let unkeyed = record(1, json!(null));
+        let mut keyed = record(2, json!(null));
+        keyed.call = Some(KeyedCall {
+            scope: CallKey {
+                key: "request-1".to_owned(),
+                principal: "alice".to_owned(),
+                method: "task/claim".to_owned(),
+            },
+            fingerprint: "request digest".to_owned(),
+            result: json!({"receipt": 17}),
+        });
+        let old_line = encode(&unkeyed).unwrap();
+        let new_line = encode(&keyed).unwrap();
+        assert!(old_line.starts_with(b"1 "));
+        assert!(new_line.starts_with(b"2 "));
+        let mut damaged = new_line.clone();
+        damaged[0] = b'1';
+        assert_eq!(decode(&damaged), Err("record checksum mismatch"));
+
+        let version_one_with_call = serde_json::to_vec(&keyed).unwrap();
+        let version_one_checksum = CHECKSUM.checksum(&version_one_with_call);
+        let mut mislabeled = format!(
+            "1 {:08x} {version_one_checksum:08x} ",
+            version_one_with_call.len()
+        )
+        .into_bytes();
+        mislabeled.extend_from_slice(&version_one_with_call);
+        mislabeled.push(b'\n');
+        assert_eq!(
+            decode(&mislabeled),
+            Err("record version does not match call metadata")
+        );
+
+        fs::write(
+            directory.path().join(segment_name(1)),
+            [old_line, new_line].concat(),
+        )
+        .unwrap();
+        let mut recovered = Vec::new();
+        scan(directory.path(), |record| recovered.push(record)).unwrap();
+        assert_eq!(recovered, [unkeyed, keyed]);
     }
 
     #[test]

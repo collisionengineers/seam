@@ -3,21 +3,35 @@
 The node's authoritative journal and single committer. The API follows
 [11 · The node and the store](../../plans/areas/11-node-and-store.md#the-store).
 
-`Committer::open` verifies the journal and rebuilds revisions. Hold the node's
-exclusive home lock and use its existing journal directory for the lifetime of
-the committer. Run it on a blocking thread. Actors use cloneable `Proposer`
-handles, whose futures resolve after publication. The committer checks revisions
-in arrival order, including the changes already staged in the batch. Every
-changed object needs an expectation, and events need a nonempty object and kind.
-Each object advances one revision per commit that changes it, including commits
-with multiple events for that object.
+`Committer::open` verifies the journal and rebuilds revisions and retained keys.
+Hold the node's exclusive home lock and use its existing journal directory for
+the lifetime of the committer. Run it on a blocking thread. Actors use cloneable
+`Proposer` handles, whose futures resolve after publication. The committer checks
+keys before revisions in arrival order, including changes already staged in the
+batch. Every changed object needs an expectation, and events need a nonempty
+object and kind. Each object advances one revision per commit that changes it,
+including commits with multiple events for that object.
+
+An ordinary RPC key is scoped to the authenticated principal and method. The
+node supplies that identity and a digest of the canonical request parameters.
+A retained key with the same fingerprint returns the original sequence and
+stored result, including a JSON null, without appending. A different fingerprint
+returns `key_reused`. Both checks see commits staged in the current batch.
+The retention window is 24 hours from the original commit. A replay does not
+renew it. Once the window expires, an ordinary submission with that key counts
+as a new call and must pass revision checks. Mesh settlement, pinning, and
+`dedupe_window_expired` for age-verifiable retries belong to
+[N10](../../plans/areas/20-mesh-network.md#work-packages).
 
 The journal uses numbered files starting at `00000001.tmcj`. A version 1 line
 consists of the ASCII version, eight hex digits for the JSON byte length, eight
 hex digits for the CRC-32C of those JSON bytes, and the compact UTF-8 JSON object,
 separated by single ASCII spaces and terminated by LF. A record has up to 4 MiB
-of JSON. Each record gets the next sequence, starting at one. Its events share
-that sequence and timestamp and keep their order within the record. Consumers
+of JSON. Version 2 adds a keyed record's `call` metadata and covers the version
+byte as well as the JSON in CRC-32C. A version 1 reader stops on a version 2
+record. The current reader accepts version 1 unkeyed and version 2 keyed records
+in the same segment. Each record gets the next sequence, starting at one. Its
+events share that sequence and timestamp and keep their order within the record. Consumers
 advance a cursor only after the entire record. The committer rolls the segment
 before a record would pass 64 MiB. It syncs the old segment before creating its
 successor and syncs the directory before appending to the new segment. It syncs
@@ -26,7 +40,7 @@ active segment and the directory before accepting proposals.
 
 `scan` visits the verified prefix in order and reports the first failure.
 Opening for writes requires a clean journal. Truncation and repair are S2a,
-keyed-call metadata and lookup are S2b, and incarnation management is S2c.
+and incarnation management is S2c.
 The incarnation is supplied when opening the committer.
 
 Must never depend on node or client crates. The private `files` module is the

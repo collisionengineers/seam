@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::{
     Error, Record,
-    files::{self, SegmentFile},
+    files::{self, AppendFile},
 };
 
 const VERSION: &str = "1";
@@ -16,7 +16,7 @@ const KEYED_VERSION: &str = "2";
 const UNSUPPORTED_VERSION: &str = "unsupported version";
 const CHECKSUM: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 const MAX_JSON_BYTES: usize = 4 * 1024 * 1024;
-const MAX_LINE_BYTES: usize = 20 + MAX_JSON_BYTES + 1;
+pub(crate) const MAX_LINE_BYTES: usize = 20 + MAX_JSON_BYTES + 1;
 const SEGMENT_BYTES: u64 = 64 * 1024 * 1024;
 
 pub(crate) fn encode(record: &Record) -> Result<Vec<u8>, Error> {
@@ -68,7 +68,7 @@ fn payload_fits(value: &Value, depth: usize) -> bool {
     }
 }
 
-fn decode(line: &[u8]) -> Result<Record, &'static str> {
+pub(crate) fn decode(line: &[u8]) -> Result<Record, &'static str> {
     let complete = line.strip_suffix(b"\n");
     let mut parts = complete.unwrap_or(line).splitn(4, |byte| *byte == b' ');
     let version = parts.next().ok_or("missing format version")?;
@@ -117,9 +117,31 @@ fn parse_hex(bytes: &[u8]) -> Option<u32> {
     u32::from_str_radix(std::str::from_utf8(bytes).ok()?, 16).ok()
 }
 
+/// Whether an unterminated last line can be the start of a record whose write
+/// did not finish. Anything else is damage, which is never cut off.
+fn is_torn(line: &[u8]) -> bool {
+    if line.len() > MAX_LINE_BYTES || line.ends_with(b"\n") {
+        return false;
+    }
+    let mut parts = line.splitn(4, |byte| *byte == b' ').skip(1);
+    let len = parts.next().and_then(parse_hex);
+    let checksum = parts.next().and_then(parse_hex);
+    let (Some(len), Some(checksum), Some(json)) = (len, checksum, parts.next()) else {
+        return true;
+    };
+    // With the whole header there: a body cut short is shorter than declared,
+    // and one that lacks only the line end has the right checksum.
+    let len = len as usize;
+    len <= MAX_JSON_BYTES
+        && (json.len() < len || (json.len() == len && CHECKSUM.checksum(json) == checksum))
+}
+
 /// Visits the journal's verified records in order, starting at sequence one.
 ///
 /// Use while holding the node's exclusive home lock or against an offline copy.
+/// Beside a live committer it would also deliver records that are not synced
+/// yet; `11/S5`, which reads beside one, has to stop at the last published
+/// sequence.
 /// This function leaves the files intact and stops at the first failure. Records
 /// already delivered to `visit` form the verified prefix.
 ///
@@ -128,10 +150,14 @@ fn parse_hex(bytes: &[u8]) -> Option<u32> {
 /// Returns an I/O or format error if the entire journal could not be verified.
 /// [`Error::UnsupportedVersion`] leaves the verified prefix available to reads.
 pub fn scan(directory: &Path, visit: impl FnMut(Record)) -> Result<(), Error> {
-    inspect(directory, visit).map(|_| ())
+    match inspect(directory, visit)?.torn {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
-fn inspect(directory: &Path, mut visit: impl FnMut(Record)) -> Result<Option<Position>, Error> {
+/// The journal's segment files in order of their numbers.
+pub(crate) fn segments(directory: &Path) -> Result<Vec<(u64, PathBuf)>, Error> {
     let mut segments = Vec::new();
     for entry in files::entries(directory)? {
         let path = entry?;
@@ -151,10 +177,27 @@ fn inspect(directory: &Path, mut visit: impl FnMut(Record)) -> Result<Option<Pos
         }
     }
     segments.sort_unstable_by_key(|(number, _)| *number);
+    Ok(segments)
+}
+
+pub(crate) struct Inspection {
+    /// Where the last segment's verified records end.
+    last: Option<Position>,
+    /// The failure at that point, if what follows is a torn record.
+    torn: Option<Error>,
+}
+
+pub(crate) fn inspect(
+    directory: &Path,
+    mut visit: impl FnMut(Record),
+) -> Result<Inspection, Error> {
+    let segments = segments(directory)?;
+    let count = segments.len();
 
     let mut seq = 0u64;
     let mut last = None;
     let mut line = Vec::new();
+    let mut torn = None;
     for (index, (number, path)) in segments.into_iter().enumerate() {
         let expected = index as u64 + 1;
         if number != expected {
@@ -173,13 +216,13 @@ fn inspect(directory: &Path, mut visit: impl FnMut(Record)) -> Result<Option<Pos
             if read == 0 {
                 break;
             }
-            let record = decode(&line)
-                .and_then(|record| {
-                    verify(&record, seq)?;
-                    Ok(record)
-                })
-                .map_err(|reason| {
-                    if reason == UNSUPPORTED_VERSION {
+            let record = match decode(&line).and_then(|record| {
+                verify(&record, seq)?;
+                Ok(record)
+            }) {
+                Ok(record) => record,
+                Err(reason) => {
+                    let error = if reason == UNSUPPORTED_VERSION {
                         Error::UnsupportedVersion {
                             segment: number,
                             offset: bytes,
@@ -190,18 +233,24 @@ fn inspect(directory: &Path, mut visit: impl FnMut(Record)) -> Result<Option<Pos
                             offset: bytes,
                             reason,
                         }
+                    };
+                    if index + 1 < count || reason != "incomplete line" || !is_torn(&line) {
+                        return Err(error);
                     }
-                })?;
+                    torn = Some(error);
+                    break;
+                }
+            };
             seq = record.seq;
             bytes += read as u64;
             visit(record);
         }
         last = Some(Position { number, bytes });
     }
-    Ok(last)
+    Ok(Inspection { last, torn })
 }
 
-fn verify(record: &Record, previous: u64) -> Result<(), &'static str> {
+pub(crate) fn verify(record: &Record, previous: u64) -> Result<(), &'static str> {
     if previous.checked_add(1) != Some(record.seq) {
         return Err("nonconsecutive journal sequence");
     }
@@ -225,35 +274,67 @@ fn verify(record: &Record, previous: u64) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn segment_name(number: u64) -> String {
+pub(crate) fn segment_name(number: u64) -> String {
     format!("{number:08}.tmcj")
 }
 
-struct Position {
+pub(crate) struct Position {
     number: u64,
     bytes: u64,
 }
 
 struct Segment {
     position: Position,
-    file: SegmentFile,
+    /// Bytes that a successful sync has covered.
+    synced: u64,
+    file: AppendFile,
+}
+
+impl Segment {
+    /// Takes up the last segment found at open, cutting off a torn record.
+    fn resume(directory: &Path, position: Position, torn: bool) -> Result<Self, Error> {
+        let path = directory.join(segment_name(position.number));
+        let file = if position.bytes == 0 {
+            // It holds nothing, and a process that stopped between creating it
+            // and syncing the directory leaves a name that may not be durable.
+            // Created anew, the directory sync that follows covers it.
+            files::remove(&path)?;
+            AppendFile::create(&path)?
+        } else {
+            let mut file = AppendFile::open(&path)?;
+            if torn {
+                file.truncate(position.bytes)?;
+            }
+            // Replay can see records left in the OS cache by a stopped process.
+            if let Err(error) = file.sync() {
+                // The failed sync may have given up on them. Make them waiting
+                // writes again, so that the next start's sync covers them.
+                let _ = file.rewrite();
+                return Err(error.into());
+            }
+            file
+        };
+        Ok(Self {
+            synced: position.bytes,
+            position,
+            file,
+        })
+    }
 }
 
 pub(crate) struct Journal {
     directory: PathBuf,
     active: Option<Segment>,
-    segment_bytes: u64,
+    pub(crate) segment_bytes: u64,
 }
 
 impl Journal {
     pub(crate) fn open(directory: &Path, replay: impl FnMut(Record)) -> Result<Self, Error> {
-        let active = inspect(directory, replay)?
-            .map(|position| {
-                let file = SegmentFile::open(&directory.join(segment_name(position.number)))?;
-                // Replay can see records left in the OS cache by a stopped process.
-                file.sync()?;
-                Ok::<_, io::Error>(Segment { position, file })
-            })
+        let found = inspect(directory, replay)?;
+        let torn = found.torn.is_some();
+        let active = found
+            .last
+            .map(|position| Segment::resume(directory, position, torn))
             .transpose()?;
         files::sync_directory(directory)?;
         Ok(Self {
@@ -263,10 +344,24 @@ impl Journal {
         })
     }
 
+    /// Writes one batch and syncs it. After an error, drop the journal.
     pub(crate) fn append_and_sync<'a>(
         &mut self,
         lines: impl Iterator<Item = &'a [u8]>,
     ) -> io::Result<()> {
+        let result = self.write_batch(lines);
+        if result.is_err()
+            && let Some(active) = &mut self.active
+        {
+            // Nothing of the batch is acknowledged. After a failed sync its
+            // bytes can stay visible and never reach the disk, and a restart
+            // would build on them. Cut them off.
+            let _ = active.file.truncate(active.synced);
+        }
+        result
+    }
+
+    fn write_batch<'a>(&mut self, lines: impl Iterator<Item = &'a [u8]>) -> io::Result<()> {
         let mut wrote_segment = false;
         for line in lines {
             let bytes = line.len() as u64;
@@ -280,6 +375,9 @@ impl Journal {
                 slot => {
                     let number = if let Some(old) = slot {
                         old.file.sync()?;
+                        // Synced bytes are never cut: only a synced cut would
+                        // stay cut.
+                        old.synced = old.position.bytes;
                         old.position
                             .number
                             .checked_add(1)
@@ -287,10 +385,11 @@ impl Journal {
                     } else {
                         1
                     };
-                    let file = SegmentFile::create(&self.directory.join(segment_name(number)))?;
+                    let file = AppendFile::create(&self.directory.join(segment_name(number)))?;
                     files::sync_directory(&self.directory)?;
                     slot.insert(Segment {
                         position: Position { number, bytes: 0 },
+                        synced: 0,
                         file,
                     })
                 }
@@ -300,8 +399,9 @@ impl Journal {
             wrote_segment = true;
         }
 
-        if wrote_segment && let Some(active) = &self.active {
+        if wrote_segment && let Some(active) = &mut self.active {
             active.file.sync()?;
+            active.synced = active.position.bytes;
         }
         Ok(())
     }
@@ -505,7 +605,7 @@ mod tests {
         fs::write(dir.join(segment_name(1)), encode(&first).unwrap()).unwrap();
         let second = dir.join(segment_name(2));
         fs::write(&second, encode(&record(2, json!(2))).unwrap()).unwrap();
-        files::rename(second, dir.join(segment_name(3))).unwrap();
+        files::rename(&second, &dir.join(segment_name(3))).unwrap();
 
         let mut recovered = Vec::new();
         assert!(matches!(

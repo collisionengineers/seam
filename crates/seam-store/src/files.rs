@@ -1,4 +1,6 @@
-//! Synchronous journal file operations. Move to `seam-sys` when that crate exists.
+//! Synchronous file operations: the one place the store changes the disk, so that
+//! tests can fail, tear or drop any of them. Move to `seam-sys` when that crate
+//! exists.
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -7,23 +9,33 @@ use std::{
 };
 
 #[cfg(test)]
-pub(crate) use fs::rename;
+pub(crate) mod sim;
+#[cfg(test)]
+pub(crate) use sim::{Operation, capture};
 
 pub(crate) fn entries(directory: &Path) -> io::Result<impl Iterator<Item = io::Result<PathBuf>>> {
     Ok(fs::read_dir(directory)?.map(|entry| entry.map(|entry| entry.path())))
+}
+
+pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
+    fs::read(path)
+}
+
+pub(crate) fn exists(path: &Path) -> io::Result<bool> {
+    path.try_exists()
 }
 
 pub(crate) fn open_reader(path: &Path) -> io::Result<impl BufRead> {
     Ok(BufReader::new(File::open(path)?))
 }
 
-pub(crate) struct SegmentFile {
+/// A file the store writes: a journal segment, a blob or a repair copy.
+pub(crate) struct AppendFile {
     file: File,
-    #[cfg(test)]
     path: PathBuf,
 }
 
-impl SegmentFile {
+impl AppendFile {
     pub(crate) fn open(path: &Path) -> io::Result<Self> {
         // The home lock gives us the only writer. Open for full write access so
         // the handle can also be flushed on Windows.
@@ -31,38 +43,83 @@ impl SegmentFile {
         file.seek(SeekFrom::End(0))?;
         Ok(Self {
             file,
-            #[cfg(test)]
             path: path.to_owned(),
         })
     }
 
     pub(crate) fn create(path: &Path) -> io::Result<Self> {
+        let create = || OpenOptions::new().write(true).create_new(true).open(path);
         #[cfg(test)]
-        observe(Operation::Create, path);
+        let file = sim::create(path, create)?;
+        #[cfg(not(test))]
+        let file = create()?;
         Ok(Self {
-            file: OpenOptions::new().write(true).create_new(true).open(path)?,
-            #[cfg(test)]
+            file,
             path: path.to_owned(),
         })
     }
 
     pub(crate) fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
         #[cfg(test)]
-        observe(Operation::Append, &self.path);
+        return sim::write(&self.path, bytes, |bytes| self.file.write_all(bytes));
+        #[cfg(not(test))]
         self.file.write_all(bytes)
     }
 
     pub(crate) fn sync(&self) -> io::Result<()> {
         #[cfg(test)]
-        observe(Operation::SyncFile, &self.path);
+        return sim::sync_file(&self.path, || self.file.sync_all());
+        #[cfg(not(test))]
         self.file.sync_all()
+    }
+
+    /// Cuts the file to `length` bytes and continues writing there.
+    pub(crate) fn truncate(&mut self, length: u64) -> io::Result<()> {
+        let cut = || {
+            self.file.set_len(length)?;
+            (&self.file).seek(SeekFrom::Start(length)).map(|_| ())
+        };
+        #[cfg(test)]
+        return sim::truncate(&self.path, length, cut);
+        #[cfg(not(test))]
+        cut()
+    }
+
+    /// Writes the file's own contents over it, so that the operating system
+    /// holds every byte as not yet written to disk again.
+    pub(crate) fn rewrite(&mut self) -> io::Result<()> {
+        let contents = fs::read(&self.path)?;
+        let write = |bytes: &[u8]| {
+            (&self.file).seek(SeekFrom::Start(0))?;
+            (&self.file).write_all(bytes)
+        };
+        #[cfg(test)]
+        return sim::rewrite(&self.path, &contents, write);
+        #[cfg(not(test))]
+        write(&contents)
     }
 }
 
-pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(test)]
-    observe(Operation::SyncDirectory, path);
-    open_directory(path)?.sync_all()
+    return sim::rename(from, to, || fs::rename(from, to));
+    #[cfg(not(test))]
+    fs::rename(from, to)
+}
+
+pub(crate) fn remove(path: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    return sim::remove(path, || fs::remove_file(path));
+    #[cfg(not(test))]
+    fs::remove_file(path)
+}
+
+pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
+    let sync = || open_directory(path)?.sync_all();
+    #[cfg(test)]
+    return sim::sync_directory(path, sync);
+    #[cfg(not(test))]
+    sync()
 }
 
 #[cfg(not(windows))]
@@ -81,40 +138,4 @@ fn open_directory(path: &Path) -> io::Result<File> {
         .write(true)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)
-}
-
-#[cfg(test)]
-pub(crate) use tracing::{Operation, capture, observe};
-
-#[cfg(test)]
-mod tracing {
-    use std::cell::RefCell;
-
-    use super::*;
-
-    #[derive(Debug, PartialEq, Eq)]
-    pub(crate) enum Operation {
-        Create,
-        Append,
-        SyncFile,
-        SyncDirectory,
-    }
-
-    thread_local! {
-        static TRACE: RefCell<Option<Vec<(Operation, PathBuf)>>> = const { RefCell::new(None) };
-    }
-
-    pub(crate) fn observe(operation: Operation, path: &Path) {
-        TRACE.with_borrow_mut(|trace| {
-            if let Some(trace) = trace {
-                trace.push((operation, path.to_owned()));
-            }
-        });
-    }
-
-    pub(crate) fn capture(run: impl FnOnce()) -> Vec<(Operation, PathBuf)> {
-        TRACE.set(Some(Vec::new()));
-        run();
-        TRACE.take().unwrap()
-    }
 }

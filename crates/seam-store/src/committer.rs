@@ -3,14 +3,18 @@ use std::{
     future::Future,
     io,
     path::Path,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, Sender},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use futures_channel::oneshot;
 
 use crate::{
-    CallKey, CommitResult, Error, Event, KEY_RETENTION, Proposal, Record,
+    Blobs, CallKey, CommitResult, Error, Event, KEY_RETENTION, Proposal, Record,
     calls::{CallTable, RetainedCall},
     journal::{self, Journal},
 };
@@ -55,7 +59,7 @@ impl Proposer {
 
 /// The exclusive owner of a node's journal writer and mutation queue.
 pub struct Committer {
-    journal: Journal,
+    pub(crate) journal: Journal,
     state: State,
     inbox: Receiver<Submission>,
 }
@@ -65,8 +69,10 @@ impl Committer {
     ///
     /// The caller must keep the node's exclusive home lock for this committer's
     /// entire lifetime. The supplied incarnation is written to every new record.
-    /// The active segment and directory are synced before proposals are accepted.
-    /// This method performs blocking I/O.
+    /// A torn record at the end of the journal is cut off, and the active
+    /// segment and directory are synced before proposals are accepted. Damage
+    /// anywhere else is an error that changes nothing; [`crate::open`] turns it
+    /// into a read-only store. This method performs blocking I/O.
     ///
     /// # Errors
     ///
@@ -112,6 +118,7 @@ impl Committer {
             time,
             revisions: HashMap::new(),
             calls: CallTable::new(key_retention_seconds),
+            fault: Arc::default(),
         };
         let journal = Journal::open(directory, |record| state.replay(record))?;
         let (sender, inbox) = mpsc::channel();
@@ -125,6 +132,13 @@ impl Committer {
         ))
     }
 
+    /// A writer of blobs into the existing folder `directory`, sharing this
+    /// committer's `store_fault` stop.
+    #[must_use]
+    pub fn blobs(&self, directory: &Path) -> Blobs {
+        Blobs::new(directory, Arc::clone(&self.state.fault))
+    }
+
     /// Runs the single committer loop. Run this on a dedicated blocking thread.
     ///
     /// For each successful batch, `publish` receives records in order before any
@@ -133,8 +147,10 @@ impl Committer {
     ///
     /// # Errors
     ///
-    /// Returns on the first write or sync error. Pending and future proposals
-    /// receive `store_fault`. Any writes before the error have an uncertain outcome.
+    /// Returns on the first write or sync error, here or in [`Blobs::put`].
+    /// Pending and future proposals receive `store_fault`, and only a new
+    /// [`Committer::open`] writes again. Any writes before the error have an
+    /// uncertain outcome.
     pub fn run(self, publish: impl FnMut(&Record)) -> Result<(), Error> {
         let Self {
             mut journal,
@@ -157,6 +173,8 @@ struct State {
     time: u64,
     revisions: HashMap<String, u64>,
     calls: CallTable,
+    /// Set by the first failed write or sync, and never cleared.
+    fault: Arc<AtomicBool>,
 }
 
 impl State {
@@ -303,6 +321,10 @@ fn run_batches(
     mut publish: impl FnMut(&Record),
 ) -> Result<(), Error> {
     while let Ok(first) = inbox.recv() {
+        if state.fault.load(Ordering::SeqCst) {
+            drop(inbox);
+            return Err(Error::StoreFault);
+        }
         let time = clock();
         if let Some(time) = time {
             state.advance_time(time);
@@ -325,6 +347,7 @@ fn run_batches(
             // Failure drops the batch's replies and the inbox, closing every reply
             // as store_fault without making any tentative state visible.
             if let Err(error) = append_and_sync(&batch.records) {
+                state.fault.store(true, Ordering::SeqCst);
                 drop(inbox);
                 return Err(error.into());
             }
@@ -613,25 +636,8 @@ mod tests {
         file.write_all(&torn[..torn.len() - 10]).unwrap();
         drop(file);
 
-        let (committer, proposer) = match Committer::open(directory.path(), 2) {
-            Ok(opened) => opened,
-            Err(Error::InvalidRecord {
-                segment: 1,
-                offset: end,
-                reason: "incomplete line",
-            }) if end == offset => {
-                // S2a owns truncation. Simulate its tail cut only after open
-                // identifies the torn record, then use the normal append path.
-                OpenOptions::new()
-                    .write(true)
-                    .open(path)
-                    .unwrap()
-                    .set_len(end)
-                    .unwrap();
-                Committer::open(directory.path(), 2).unwrap()
-            }
-            Err(error) => panic!("wrong error from opening a torn journal: {error}"),
-        };
+        let (committer, proposer) = Committer::open(directory.path(), 2).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), offset);
         let next = proposer.submit(proposal("task", 1, 3));
         drop(proposer);
         committer

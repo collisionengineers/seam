@@ -59,14 +59,53 @@ successor and syncs the directory before appending to the new segment. It syncs
 the active segment before publishing the batch. On open it syncs the replayed
 active segment and the directory before accepting proposals.
 
-`scan` visits the verified prefix in order and reports the first failure.
-Opening for writes requires a clean journal. Truncation and repair are S2a,
-and incarnation management is S2c.
-The incarnation is supplied when opening the committer.
+`scan` visits the verified prefix in order and reports the first failure. It
+changes nothing. Beside a live committer it can see records that are not synced
+yet; limiting it to the published sequence is left to `11/S5`.
+
+## Durability
+
+- **Group commit, sync before answer.** Up to 64 waiting proposals are written
+  and covered by one sync. Revisions, publication and replies follow it.
+- **`store_fault`.** The first failed write or sync, of the journal or of a blob,
+  stops every mutation until the store is opened again. Nothing is retried. The
+  committer cuts the unsynced bytes of the failed batch off the segment: after a
+  failed sync Linux keeps them readable but may never write them, and a restart
+  would build new commits on them.
+- **Torn tail.** An unterminated last line of the last segment that can be the
+  start of a record is cut off at open, and the cut is synced. If the sync at
+  open fails, the segment is written over itself, so that the next start's sync
+  covers every byte. An empty last segment is created anew for the same reason.
+- **Damage.** Anything else that fails verification changes nothing:
+  `seam_store::open` returns a read-only store on the verified prefix. This
+  includes a complete record with a wrong checksum at the very end, and what a
+  power cut leaves if it wrote a later part of an unsynced batch and not an
+  earlier one.
+- **Blobs.** `Committer::blobs` stores content under its SHA-256: temporary
+  name, sync, rename, folder sync, and only then returns the name, so a record
+  can only name a durable blob. A temporary file left by a stopped process and a
+  blob no record names are for the sweep, which does not exist yet.
+- **Repair.** `examine` is what a person is shown, `repair` is `seam store
+  repair`: it ends the journal at the verified prefix and keeps all it takes out
+  in `*.damaged` files. There is no `seam` binary yet; these are library calls.
+
+Not covered: a second failure while the committer cleans up after the first (the
+process killed between the failed sync and the cut, or the cut itself failing),
+and a disk that reports a sync as done and loses the data. The caller creates the
+journal and blob folders and makes those folders themselves durable.
+
+## Boundaries
+
+Incarnation management is `11/S2c`; the incarnation is supplied when opening the
+committer.
 
 Must never depend on node or client crates. The private `files` module is the
-temporary home of platform-specific file operations until `seam-sys` exists.
-The temporary object, event, sequence, revision, time and incarnation
+temporary home of file operations until `seam-sys` exists (issue 52). The
+temporary object, event, sequence, revision, time and incarnation
 representations are local while the base and protocol types are built.
 
-Tests live beside the journal and committer code.
+## Tests
+
+Tests live beside the code. `src/durability.rs` runs scenarios on the faulty disk
+of `src/files/sim.rs`, which keeps apart what is visible and what is durable and
+can fail, tear or drop any one of the store's writes and syncs.

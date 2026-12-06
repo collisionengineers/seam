@@ -48,7 +48,7 @@ Each file has the same sections: scope (version 1, later, never), design, what i
 | [26](areas/26-interaction-design.md) | How a person uses it: the composer (`/`, `@`, `!`), mouse, the menu, the overview, layouts, connecting, settings; one spec for terminal and desktop | client, tui, desktop | M1 to M6 | lead |
 | [27](areas/27-agent-collaboration.md) | How agents work together: attachments in mail (files, diffs, branches, pane output), the shared folder, seeing each other's work, edit awareness, across machines and with guests | team, store, safety | M3 to M5 | lead (not yet reviewed) |
 | [28](areas/28-android-app.md) | The Android controller app: pair by QR, overview, approvals, agent panes; the cutover's real project | mobile, client | M4 first version | lead (not yet reviewed) |
-| [29](areas/29-mcp.md) | MCP, all of it, client and server in both eras, plus negotiated Seam extensions | mcp, node | M3 client, M4 server and browser, M5 remote HTTP, M6 desktop handoff | plan-update (not yet reviewed) |
+| [29](areas/29-mcp.md) | MCP, all of it, client and server in both eras, plus negotiated Seam extensions | mcp, node | M3 client, M4 server and App text, M5 remote HTTP, M6 desktop | plan-update (not yet reviewed) |
 
 Requirement to plan, for checking nothing was dropped. "Where" means where it is planned; what proves it is the tests and gates named there:
 
@@ -81,7 +81,7 @@ Requirement to plan, for checking nothing was dropped. "Where" means where it is
 | The first real project is an Android controller app | 28, 04 (M4) |
 | Agents work together, files included | 27 |
 | Learn from oh-my-pi | `research/oh-my-pi.md`; what was taken is in 05 ("Ideas taken from oh-my-pi") and 27 |
-| 23. Full MCP, both eras, with tasks, Apps and elicitation | [29](areas/29-mcp.md#revision-checks), including `29/MC15` and `29/MC15a` for browser Apps. `19/G3` keeps the legacy manifest. [05](05-decisions.md#open-now) N9 to N11 and N13. |
+| 23. Full MCP, both eras, with tasks, Apps and elicitation | [29](areas/29-mcp.md#revision-checks), including `29/MC15` for App availability and text. The optional browser path in `29/MC15a` and `29/MC15e` needs N13. `19/G3` keeps the legacy manifest. [05](05-decisions.md#open-now) N9 to N11 and N13. |
 | 24. Richer native tasks, views, wakes and dynamic workflows | `18/T18` to `18/T21` build the engine and views. `29/MC6a`, `29/MC17`, `29/MC17a` expose the run and richer operations. |
 | 25. Launch cloud agents through vendor CLIs | `18/T17a`, `18/T17b`; [04](04-roadmap.md#m5--mesh) M5 exit check |
 | 26. Codex app-server and the Codex subscription | `19/G6`, `19/G7`, `19/G15` for the vendor guest. `15/L23` and `15/L24` prepare public SIWC behind N6. |

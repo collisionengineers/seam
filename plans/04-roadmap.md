@@ -62,22 +62,23 @@ In this order inside the milestone, because nothing that acts for a model may co
 2. Configuration layers, profiles, trust (`16/C1` to `C5`) and approvals as objects (`17/F5`), which the model layer's credentials and scheduler need; then the model layer with three provider families (`15`; its budget hook is wired when `17/F9` exists in M3); the loop and threads (`14/A1` to `A3`); then the real tools and `seam exec` (`14/A4a`, `A5`, `A10`).
 3. Agent panes and the composer in the terminal client (`13`, `26/U6` to `U9`, `U13`): `/` commands, `@` mentions, modes, the queue; command hooks (`16/C6`, `C7`).
 4. Take-back after a crash through the holder (`11/S12`).
-5. After gate G3, build the native provider routes, catalogue and shared login foundation (`15/L15`, `15/L15a`, `15/L15b`, `15/L15c`, `15/L16`, `15/L17`, `15/L17a`, `15/L17b`, `15/L18`, `15/L18a`, `15/L18b`). Finish the existing `15/L13` Gemini route after the first text family variants. The MCP spike can use fixtures. The production MCP client stays in M3.
+5. Finish the existing `15/L13` Gemini route after the three text families. The MCP wire spike can use fixtures. The catalogue, shared login foundation and production MCP client belong to the M3 agent track.
 
 **Usable as:** a coding agent that outlives its terminal. Start `seam` in a project, give it work, close the terminal, reattach from another, watch it from two clients, answer its approvals. A first desktop preview over a local connection can follow here (`22/D1` to `D5`).
 
-**Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16`; the fault suite covers every commit point of a turn; the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed. Add a catalogue that boots offline and keeps valid data after a bad update, and a refresh intent that recovers without spending a stale token.
+**Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16`; the fault suite covers every commit point of a turn; the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed.
 
 ### M3 · Native teams
 
 Teams and the tree, spawn with or without panes, fork, mail, wait, tasks, reports and roll-up, jobs and swarms, limits down the tree, budgets by reservation (`17/F9`), approval routing through the team (`18/T1` to `T8`), view panes and "needs you" (`23`), the overview and team layouts (`26/U10`, `U11`); how agents work together: attachments, branch hand-over, the shared folder, edit awareness and reading a teammate's pane (`27/K1` to `K8`, `K11`). On the agent track, in parallel: the extension host and SDK, extensions as sandboxed processes, the model-written-extension spike (`16/C8` to `C10`), and the MCP profile handoff and pickers (`16/C11`).
 
+- `15/L15`, `15/L15a`, `15/L15b`, `15/L15c`, `15/L16`, `15/L17`, `15/L17a`, `15/L17b`, `15/L18`, `15/L18a`, `15/L18b` deliver catalogue routes and the login foundation for the MCP and provider clients that first need them here.
 - `15/L20` uses the team budget gate and usage view for account quotas. `15/L22` proves OpenRouter's documented PKCE flow and a real request using the resulting account key.
 - After G3 on the M3 agent track, `29/MC8`, `29/MC8a`, `29/MC8b`, `29/MC8c`, `29/MC8d`, `29/MC8e`, `29/MC8f`, `29/MC8g`, `29/MC8h`, `29/MC9`, `29/MC10`, `29/MC10a`, `29/MC11`, `29/MC11a`, `29/MC11b`, `29/MC11c`, `29/MC11d`, `29/MC16` make native threads MCP consumers. Finish C11 with the existing composer picker contracts. Durable team wake receipts allow Events delivery in this milestone.
 
 **Usable as:** a lead with native workers. One agent plans, spawns three workers that share its context, collects their reports, has a reviewer on another model check the result. Fifty agents on one machine.
 
-**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. Add the live OpenRouter sign-in and stream, shared account quota test, five-revision MCP client conformance, task restart and an event cursor that recovers without duplicate wake.
+**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. Add a catalogue that boots offline and rejects a bad update, and a refresh intent that recovers without spending a stale token. The live OpenRouter sign-in and stream, shared account quota, five-revision client conformance, task restart and event cursor recovery pass.
 
 ### M4 · Guests and cutover
 
@@ -85,7 +86,7 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 
 - `18/T18`, `18/T19`, `18/T20`, `18/T21` extend the durable runner with runtime step selection, pause/resume, mid-run input and job logs/tree reads.
 - `29/MC2`, `29/MC2a`, `29/MC2b`, `29/MC2c`, `29/MC3`, `29/MC4`, `29/MC5`, `29/MC5a`, `29/MC5b`, `29/MC6`, `29/MC6a`, `29/MC6b`, `29/MC7`, `29/MC12`, `29/MC12a` give guests the legacy tools and the full negotiated server, with both OAuth discovery patterns tested on loopback. Standard MCP tasks follow the same dynamic run.
-- `29/MC13`, `29/MC14`, `29/MC14a`, `29/MC14c`, `29/MC15`, `29/MC15a`, `29/MC16a`, `29/MC17`, `29/MC17a` add App serving and local browser handoff, Events and Skills, and the richer Seam operations after the underlying team packages.
+- `29/MC13`, `29/MC14`, `29/MC14a`, `29/MC14c`, `29/MC15`, `29/MC16a`, `29/MC17`, `29/MC17a` add App serving and client text fallback, Events and Skills, and the richer Seam operations after the underlying team packages.
 - `19/G15`, `19/G16`, `19/G16a`, `19/G16b`, `19/G16c`, `19/G16d` qualify Codex subscription, opencode structured and fallback tiers alongside the pinned guest adapters.
 - `15/L19`, `15/L23`, `15/L24`, `19/G18`, `19/G19` implement subscription switches and prepare public SIWC and the official Copilot guest. Fake-issuer or fake-driver tests can run before owner decisions. Live use is individually gated.
 
@@ -95,7 +96,7 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 
 **The cutover is a decision, not a date.** It is local only, for the vendor CLI versions that were tested, after the owner signs off a rehearsal on a real piece of work; tmux-controller 0.2.0 stays installed and usable beside it, and the way back is tested ([areas/25](areas/25-migration.md)). Work on other machines, in the cloud and through the desktop app moves at its own gates (M5, M6, M7). A path that only works by hand does not close its parity row.
 
-**Exit check:** the parity list (`docs/parity.md`) has no open row for local work, each closed by a deterministic test and, where it claims something about a vendor's CLI, a dated live result with the version it was run against (a skipped live test does not close a row); the plugin rows of [areas/19](areas/19-guest-agents.md), "The plugin and MCP, both ways" (Claude Code and agy leading with the plugin as installed today; guests as teammates; a mixed team); evidence for the five vendor paths, the old MCP tool schemas, a nested team, approvals, wake, a durable workflow and a worktree; the rehearsal in `25` (move, work, roll back, move again) passes; the escape suite passes with guests inside the sandbox. Add mixed-era server conformance on loopback, a dynamic run that pauses and restarts with inbox input, the same run through standard tasks and the Seam extension, and a benign App round trip in a system browser with text fallback. Record Codex and opencode results in the migration rehearsal. Verify unapproved subscription switches stay off.
+**Exit check:** the parity list (`docs/parity.md`) has no open row for local work, each closed by a deterministic test and, where it claims something about a vendor's CLI, a dated live result with the version it was run against (a skipped live test does not close a row); the plugin rows of [areas/19](areas/19-guest-agents.md), "The plugin and MCP, both ways" (Claude Code and agy leading with the plugin as installed today; guests as teammates; a mixed team); evidence for the five vendor paths, the old MCP tool schemas, a nested team, approvals, wake, a durable workflow and a worktree; the rehearsal in `25` (move, work, roll back, move again) passes; the escape suite passes with guests inside the sandbox. Add mixed-era server conformance on loopback, a dynamic run that pauses and restarts with inbox input, the same run through standard tasks and the Seam extension, and standard text with App availability on the Seam client, alongside an authorised `ui://` read by a capable host. Record Codex and opencode results in the migration rehearsal. Verify unapproved subscription switches stay off.
 
 ### M5 · Mesh
 
@@ -113,11 +114,11 @@ M5a static peers and direct links, remote panes and agents, reattach; M5b coordi
 
 The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, the inbox and other views, the pane wall, notifications, mesh connection, installer and update.
 
-- `29/MC15b`, `29/MC15c`, `29/MC15d` bring App listing and system-browser handoff and desktop elicitation, then measure the handoff before N13.
+- `29/MC15b`, `29/MC15c`, `29/MC15d` bring App availability, text and elicitation to the desktop and measure the omissions for N13. `29/MC15a` and `29/MC15e` can build the browser host and message channel only if N13 approves the exception.
 
 **Usable as:** see and control any node from Windows, without a terminal.
 
-**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone. Verify a desktop launch reaches the system browser over the paired path, and the same elicitation can be answered from the desktop inbox. Give the measured handoff limits to the owner.
+**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone. Verify the desktop lists Apps, shows their text and answers the same elicitation in its inbox. Report the measured omissions to the owner. A browser qualification applies only if N13 enables that path.
 
 ### M7 · ssh, ours
 

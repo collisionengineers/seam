@@ -15,9 +15,15 @@ One work package is one issue and one pull request.
    is knowingly left out.
 4. The checks are green, locally and on GitHub, before any review is asked for.
 5. Two reviews in parallel, one by a GLM model and one by a GPT model. Neither sees the other first.
+   Each reads the diff, the issue and the plan section, runs the tests, and writes its findings on
+   the pull request as review comments.
 6. The author fixes or answers each finding.
-7. Final review by Opus (Fable only if the owner names it).
-8. The track's lead squash-merges. Never the author, and never in a checkout that running agents use.
+7. Final review by Opus (Fable only if the owner names it): the diff as it now stands, both reviews,
+   how each finding was closed, and the package's own "done" test. It approves or sends it back.
+8. Only after that approval the track's lead squash-merges. Never the author, and never in a
+   checkout that running agents use.
+
+The state of review is a label: `review:glm`, `review:gpt`, `review:final`.
 
 Rules that keep it honest:
 
@@ -31,7 +37,8 @@ Rules that keep it honest:
   is written into the plan in the same pull request.
 - A pull request that closes a gate is reviewed adversarially by both reviewers, and the owner is told.
 - Something found while building becomes a new issue, not a silent fix in an unrelated pull request.
-- A new command, setting or protocol method comes with its documentation in the same pull request.
+- A pull request that adds a command, a setting or a protocol method without its page and its
+  generated reference does not pass the checks.
 
 ## Commands
 
@@ -40,8 +47,10 @@ Rules that keep it honest:
 | `cargo xtask doctor` | checks the machine and names the command that fixes each missing thing |
 | `cargo xtask setup` | installs the pinned cargo tools and turns on mold; never uses sudo |
 | `cargo xtask check` | what CI runs; `--fast` skips the documentation build and cargo-deny |
+| `cargo bootstrap-doctor` | `doctor` on a Linux x86-64 machine that has no C compiler yet |
 
-In a fresh worktree, run `cargo xtask setup` first.
+In a fresh worktree, run `cargo xtask setup` first. Every `cargo xtask` run is `--locked`: after
+changing dependencies, update `Cargo.lock` (`cargo check`) and commit it.
 
 ## The machine is shared
 

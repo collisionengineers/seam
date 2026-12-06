@@ -5,11 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+# No dependencies: `cargo bootstrap-doctor` must build without a host linker,
+# which any build script or proc macro would need. See README.md.
 [dependencies]
-# The command line.
-clap.workspace = true
-# Reads rust-toolchain.toml, so doctor and the toolchain pin cannot disagree.
-toml.workspace = true
 
 [lints]
 workspace = true

@@ -15,3 +15,6 @@ cargo xtask doctor   # checks the machine
 cargo xtask setup    # installs the pinned cargo tools
 cargo xtask check    # what CI runs
 ```
+
+`cargo xtask` has to be linked, so it needs a C compiler (`build-essential`). On a Linux x86-64
+machine that has nothing but rustup yet, run `cargo bootstrap-doctor` first.

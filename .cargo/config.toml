@@ -5,7 +5,17 @@
 include = [{ path = "local.toml", optional = true }]
 
 [alias]
-xtask = "run --package xtask --"
+# `--locked`: a missing or stale Cargo.lock is an error here, not silently rewritten.
+xtask = "run --locked --package xtask --"
+# `doctor` for a Linux x86-64 machine with nothing but rustup (xtask/README.md):
+# a static musl build linked by the toolchain's own rust-lld needs no system
+# compiler, linker or libc headers.
+bootstrap-doctor = [
+    "run", "--locked", "--package", "xtask",
+    "--target", "x86_64-unknown-linux-musl",
+    "--config", "target.x86_64-unknown-linux-musl.linker='rust-lld'",
+    "--", "doctor",
+]
 
 # Split debug info. Not in `[profile.dev]`: rustc rejects `unpacked` on Windows MSVC.
 [target.'cfg(target_os = "linux")']

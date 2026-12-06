@@ -1,6 +1,7 @@
 //! `cargo xtask check`: what CI runs.
 
-use crate::system::{self, TOOLS};
+use crate::system;
+use crate::tools::TOOLS;
 
 /// One cargo command, with an environment variable it needs.
 struct Step {
@@ -23,6 +24,8 @@ fn steps(fast: bool, nextest: bool) -> Vec<Step> {
     };
     let mut steps = vec![
         step(&["fmt", "--all", "--check"]),
+        // Unused dependencies. Quick, so `--fast` keeps it.
+        step(&["machete"]),
         step(&[
             "clippy",
             "--workspace",
@@ -40,7 +43,7 @@ fn steps(fast: bool, nextest: bool) -> Vec<Step> {
             args: &["doc", "--workspace", "--no-deps", "--locked"],
             env: Some(("RUSTDOCFLAGS", "-D warnings")),
         });
-        steps.push(step(&["deny", "check"]));
+        steps.push(step(&["deny", "--locked", "check"]));
     }
     steps
 }
@@ -93,11 +96,12 @@ mod tests {
             names(false, true),
             [
                 "fmt --all",
+                "machete",
                 "clippy --workspace",
                 "nextest run",
                 "test --doc",
                 "doc --workspace",
-                "deny check",
+                "deny --locked",
             ]
         );
     }
@@ -108,6 +112,7 @@ mod tests {
             names(true, false),
             [
                 "fmt --all",
+                "machete",
                 "clippy --workspace",
                 "test --workspace",
                 "test --doc",

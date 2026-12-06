@@ -43,7 +43,7 @@ jobs:
             ~/.cargo/.crates.toml
             ~/.cargo/.crates2.json
             ~/.cargo/registry
-          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'xtask/src/system.rs', 'Cargo.lock') }}
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'xtask/src/tools.rs') }}
           restore-keys: cargo-${{ runner.os }}-
 
       - name: Restore build output

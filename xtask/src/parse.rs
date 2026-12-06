@@ -1,5 +1,9 @@
-//! Reading the text doctor gets from programs, `/proc` and `rust-toolchain.toml`.
+//! Reading the text xtask gets from programs, `/proc` and a few TOML files.
 //! Pure functions, so they are tested with fixed strings.
+//!
+//! The TOML reading is our own and small, because xtask can take no dependencies
+//! (README.md): comments, `[table]` headers, `key = value`, and values that run
+//! over several lines inside brackets.
 
 /// The toolchain the repository pins.
 #[derive(Debug, PartialEq, Eq)]
@@ -9,57 +13,185 @@ pub struct Pin {
     pub targets: Vec<String>,
 }
 
+/// One `key = value` of a TOML file.
+struct Entry {
+    table: String,
+    key: String,
+    value: String,
+}
+
+fn entries(text: &str) -> Vec<Entry> {
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut table = String::new();
+    let mut open = 0;
+    for line in text.lines() {
+        let line = uncommented(line).trim();
+        if open > 0 {
+            if let Some(entry) = entries.last_mut() {
+                entry.value.push_str(line);
+            }
+            open += depth(line);
+        } else if line.starts_with('[') {
+            line.trim_matches(['[', ']']).trim().clone_into(&mut table);
+        } else if let Some((key, value)) = line.split_once('=') {
+            open = depth(value);
+            entries.push(Entry {
+                table: table.clone(),
+                key: key.trim().to_owned(),
+                value: value.trim().to_owned(),
+            });
+        }
+    }
+    entries
+}
+
+/// The characters of a line with whether each is inside a string.
+fn scan(line: &str) -> impl Iterator<Item = (usize, char, bool)> {
+    let mut quote = None;
+    let mut escaped = false;
+    line.char_indices().map(move |(at, c)| {
+        let inside = quote.is_some();
+        match quote {
+            Some(_) if escaped => escaped = false,
+            Some('"') if c == '\\' => escaped = true,
+            Some(open) if c == open => quote = None,
+            None if c == '"' || c == '\'' => quote = Some(c),
+            _ => {}
+        }
+        (at, c, inside)
+    })
+}
+
+fn uncommented(line: &str) -> &str {
+    scan(line)
+        .find(|&(_, c, inside)| c == '#' && !inside)
+        .map_or(line, |(at, ..)| &line[..at])
+}
+
+/// How many more brackets the text opens than it closes.
+fn depth(text: &str) -> i32 {
+    scan(text)
+        .filter(|&(_, _, inside)| !inside)
+        .map(|(_, c, _)| match c {
+            '[' | '{' => 1,
+            ']' | '}' => -1,
+            _ => 0,
+        })
+        .sum()
+}
+
+/// The contents of every string in a value.
+fn strings(value: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut current = String::new();
+    for (_, c, inside) in scan(value) {
+        if !inside {
+            continue;
+        }
+        if c == '"' || c == '\'' {
+            found.push(std::mem::take(&mut current));
+        } else {
+            current.push(c);
+        }
+    }
+    found
+}
+
+fn value<'a>(entries: &'a [Entry], table: &str, key: &str) -> Option<&'a str> {
+    entries
+        .iter()
+        .find(|entry| entry.table == table && entry.key == key)
+        .map(|entry| entry.value.as_str())
+}
+
 /// Reads `rust-toolchain.toml`.
 pub fn pin(text: &str) -> Result<Pin, String> {
-    let table: toml::Table = text.parse().map_err(|error| format!("{error}"))?;
-    let toolchain = table
-        .get("toolchain")
-        .and_then(toml::Value::as_table)
-        .ok_or("no [toolchain] table")?;
-    let channel = toolchain
-        .get("channel")
-        .and_then(toml::Value::as_str)
-        .ok_or("no toolchain.channel")?
-        .to_owned();
-    let list = |key: &str| -> Vec<String> {
-        toolchain
-            .get(key)
-            .and_then(toml::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(toml::Value::as_str)
-            .map(str::to_owned)
-            .collect()
-    };
+    let entries = entries(text);
+    let list = |key| value(&entries, "toolchain", key).map_or_else(Vec::new, strings);
     Ok(Pin {
-        channel,
+        channel: list("channel")
+            .into_iter()
+            .next()
+            .ok_or("no toolchain.channel")?,
         components: list("components"),
         targets: list("targets"),
     })
 }
 
-/// Whether `rustup toolchain list` has the channel.
-pub fn has_toolchain(list: &str, channel: &str) -> bool {
+/// Whether a cargo configuration includes the mold settings, as a string or as
+/// the `path` of a table.
+pub fn includes_mold(config: &str) -> bool {
+    value(&entries(config), "", "include")
+        .is_some_and(|include| strings(include).iter().any(|path| path == "mold.toml"))
+}
+
+/// The `build.jobs` a cargo configuration sets.
+pub fn jobs(config: &str) -> Option<String> {
+    let entries = entries(config);
+    value(&entries, "build", "jobs")
+        .or_else(|| value(&entries, "", "build.jobs"))
+        .map(|jobs| jobs.trim_matches(['"', '\'']).to_owned())
+}
+
+/// The configuration with the mold settings included; `None` if it already has an
+/// `include`, which is not rewritten.
+pub fn with_mold(config: &str) -> Option<String> {
+    value(&entries(config), "", "include")
+        .is_none()
+        .then(|| insert_at_top(config, "include = [\"mold.toml\"]"))
+}
+
+/// The configuration with `build.jobs` set; `None` if it is already set, or if
+/// `build` is an inline table, which is not rewritten.
+pub fn with_jobs_cap(config: &str, cap: u32) -> Option<String> {
+    if jobs(config).is_some() || value(&entries(config), "", "build").is_some() {
+        return None;
+    }
+    let header = |line: &str| uncommented(line).trim() == "[build]";
+    if !config.lines().any(header) {
+        return Some(insert_at_top(config, &format!("build.jobs = {cap}")));
+    }
+    let mut lines: Vec<String> = config.lines().map(str::to_owned).collect();
+    let after = lines.iter().position(|line| header(line))? + 1;
+    lines.insert(after, format!("jobs = {cap}"));
+    Some(lines.join("\n") + "\n")
+}
+
+/// Adds a top-level line under the file's leading comments.
+fn insert_at_top(config: &str, line: &str) -> String {
+    let mut lines: Vec<&str> = config.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| !line.starts_with('#'))
+        .unwrap_or(lines.len());
+    lines.insert(at, line);
+    lines.join("\n") + "\n"
+}
+
+/// The host triple from `rustc -vV`.
+pub fn host(rustc: &str) -> Option<&str> {
+    rustc.lines().find_map(|line| line.strip_prefix("host: "))
+}
+
+/// Whether `rustup toolchain list` has the channel for this host.
+pub fn has_toolchain(list: &str, channel: &str, host: &str) -> bool {
     list.lines()
         .filter_map(|line| line.split_whitespace().next())
-        .any(|name| has_name(name, channel))
+        .any(|name| has_name(name, channel, host))
 }
 
 /// Whether `rustup component list --installed` has the component, which it prints
 /// with or without the host triple after it.
-pub fn has_component(list: &str, component: &str) -> bool {
-    list.lines().any(|line| has_name(line.trim(), component))
+pub fn has_component(list: &str, component: &str, host: &str) -> bool {
+    list.lines()
+        .any(|line| has_name(line.trim(), component, host))
 }
 
-/// `name` itself, or `name-<triple>`.
-fn has_name(entry: &str, name: &str) -> bool {
-    const ARCHES: [&str; 2] = ["x86_64-", "aarch64-"];
-    entry.strip_prefix(name).is_some_and(|rest| {
-        rest.is_empty()
-            || rest
-                .strip_prefix('-')
-                .is_some_and(|triple| ARCHES.iter().any(|arch| triple.starts_with(arch)))
-    })
+/// `name` itself, or `name-<host>`.
+fn has_name(entry: &str, name: &str, host: &str) -> bool {
+    entry
+        .strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.strip_prefix('-') == Some(host))
 }
 
 /// Major and minor number from `git --version`.
@@ -69,21 +201,13 @@ pub fn git_version(text: &str) -> Option<(u32, u32)> {
     Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
 }
 
-/// The version from `cargo <tool> --version`: `cargo-deny 0.22.3`.
+/// The version from `cargo <tool> --version`, which some tools prefix with their
+/// name and some do not.
 pub fn tool_version(text: &str) -> Option<&str> {
-    text.lines().next()?.split_whitespace().nth(1)
-}
-
-/// Whether a `.cargo/local.toml` includes the mold settings.
-pub fn includes_mold(text: &str) -> bool {
-    text.parse::<toml::Table>().is_ok_and(|table| {
-        table
-            .get("include")
-            .and_then(toml::Value::as_array)
-            .into_iter()
-            .flatten()
-            .any(|entry| entry.as_str() == Some("mold.toml"))
-    })
+    text.lines()
+        .next()?
+        .split_whitespace()
+        .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// `MemTotal` from `/proc/meminfo`, in KiB.
@@ -146,39 +270,119 @@ pub fn user_namespaces(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::system::LOCAL_HEADER;
+
+    const HOST: &str = "x86_64-unknown-linux-gnu";
 
     #[test]
     fn the_repository_pin_is_read() {
         let pin = pin(include_str!("../../rust-toolchain.toml")).unwrap();
         assert!(pin.channel.starts_with("1."), "{}", pin.channel);
-        assert!(pin.components.iter().any(|name| name == "clippy"));
+        assert_eq!(
+            pin.components,
+            [
+                "rustfmt",
+                "clippy",
+                "rust-src",
+                "rust-analyzer",
+                "llvm-tools"
+            ]
+        );
         assert_eq!(pin.targets, ["x86_64-unknown-linux-musl"]);
+    }
+
+    #[test]
+    fn a_pin_may_run_over_lines_and_carry_comments() {
+        let text = "[toolchain]\nchannel = '1.2.3' # not \"9\"\ncomponents = [\n  \"a#b\", # c\n  \"d\",\n]\n";
+        let pin = pin(text).unwrap();
+        assert_eq!(pin.channel, "1.2.3");
+        assert_eq!(pin.components, ["a#b", "d"]);
+        assert!(pin.targets.is_empty());
     }
 
     #[test]
     fn a_pin_without_a_channel_is_an_error() {
         assert!(pin("[toolchain]\ncomponents = []\n").is_err());
-        assert!(pin("not toml [").is_err());
+        assert!(pin("channel = \"1.0\"\n").is_err());
+    }
+
+    #[test]
+    fn every_alias_is_locked() {
+        let config = include_str!("../../.cargo/config.toml");
+        let aliases: Vec<_> = entries(config)
+            .into_iter()
+            .filter(|entry| entry.table == "alias")
+            .collect();
+        assert_eq!(aliases.len(), 2);
+        for alias in aliases {
+            assert!(alias.value.contains("--locked"), "{}", alias.key);
+        }
+    }
+
+    #[test]
+    fn mold_include_in_both_forms() {
+        assert!(includes_mold("include = [\"mold.toml\"]\n"));
+        assert!(includes_mold(
+            "include = [{ path = \"mold.toml\", optional = true }]\n"
+        ));
+        assert!(includes_mold(
+            "include = [\n  \"other.toml\",\n  \"mold.toml\",\n]\n"
+        ));
+        assert!(!includes_mold("# include = [\"mold.toml\"]\n"));
+        assert!(!includes_mold("[build]\njobs = 4\n"));
+    }
+
+    #[test]
+    fn build_jobs() {
+        assert_eq!(jobs("[build]\njobs = 4\n").as_deref(), Some("4"));
+        assert_eq!(jobs("build.jobs = 2\n").as_deref(), Some("2"));
+        assert_eq!(jobs("[other]\njobs = 4\n"), None);
+    }
+
+    #[test]
+    fn a_new_local_config_gets_both_settings() {
+        let text = with_mold(LOCAL_HEADER).unwrap();
+        let text = with_jobs_cap(&text, 4).unwrap();
+        assert!(text.starts_with(LOCAL_HEADER), "{text}");
+        assert!(includes_mold(&text));
+        assert_eq!(jobs(&text).as_deref(), Some("4"));
+    }
+
+    #[test]
+    fn what_is_in_a_local_config_is_kept() {
+        let own = "[build]\nrustc-wrapper = \"w\"\n[env]\nA = \"1\"\n";
+        let text = with_jobs_cap(&with_mold(own).unwrap(), 4).unwrap();
+        assert_eq!(
+            text,
+            "include = [\"mold.toml\"]\n[build]\njobs = 4\nrustc-wrapper = \"w\"\n[env]\nA = \"1\"\n"
+        );
+        assert_eq!(with_mold("include = [\"mine.toml\"]\n"), None);
+        assert_eq!(with_jobs_cap("[build]\njobs = 2\n", 4), None);
+        assert_eq!(with_jobs_cap("build = { incremental = false }\n", 4), None);
     }
 
     #[test]
     fn toolchains_are_matched_whole() {
         let list = "stable-x86_64-unknown-linux-gnu (active, default)\n\
                     1.100.1-x86_64-unknown-linux-gnu\n";
-        assert!(has_toolchain(list, "1.100.1"));
-        assert!(!has_toolchain(list, "1.100"));
-        assert!(!has_toolchain(list, "nightly"));
+        assert!(has_toolchain(list, "1.100.1", HOST));
+        assert!(has_toolchain(list, "stable", HOST));
+        assert!(!has_toolchain(list, "1.100", HOST));
+        assert!(!has_toolchain(list, "nightly", HOST));
     }
 
     #[test]
-    fn components_are_matched_with_or_without_the_triple() {
-        let list = "rust-src\nclippy-x86_64-unknown-linux-gnu\n\
-                    llvm-tools-aarch64-unknown-linux-gnu\n";
-        assert!(has_component(list, "rust-src"));
-        assert!(has_component(list, "clippy"));
-        assert!(has_component(list, "llvm-tools"));
-        assert!(!has_component(list, "rust"));
-        assert!(!has_component(list, "rustfmt"));
+    fn components_are_matched_for_any_host() {
+        let host = "riscv64gc-unknown-linux-gnu";
+        assert_eq!(
+            super::host(&format!("rustc 1.100.1\nhost: {host}\n")),
+            Some(host)
+        );
+        let list = "rust-src\nclippy-riscv64gc-unknown-linux-gnu\n";
+        assert!(has_component(list, "rust-src", host));
+        assert!(has_component(list, "clippy", host));
+        assert!(!has_component(list, "clippy", HOST));
+        assert!(!has_component(list, "rust", host));
     }
 
     #[test]
@@ -193,14 +397,8 @@ mod tests {
         let nextest = "cargo-nextest 0.9.152 (abc123 2026-11-30)\nrelease: 0.9.152\n";
         assert_eq!(tool_version(nextest), Some("0.9.152"));
         assert_eq!(tool_version("cargo-deny 0.22.3\n"), Some("0.22.3"));
+        assert_eq!(tool_version("0.10.1\n"), Some("0.10.1"));
         assert_eq!(tool_version(""), None);
-    }
-
-    #[test]
-    fn mold_include() {
-        assert!(includes_mold(crate::system::LOCAL_CONFIG));
-        assert!(!includes_mold("# include = [\"mold.toml\"]\n"));
-        assert!(!includes_mold("[build]\njobs = 4\n"));
     }
 
     #[test]

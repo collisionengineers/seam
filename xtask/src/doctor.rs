@@ -5,13 +5,11 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use crate::parse::{self, UserNamespaces};
-use crate::system::{self, TOOLS};
+use crate::system;
+use crate::tools::TOOLS;
 
 /// The oldest git accepted. The plans name no minimum; this one is from 2023.
 const GIT_MINIMUM: (u32, u32) = (2, 40);
-
-/// Under this much memory, builds have to be capped (plans/02).
-const ROOMY_MEMORY_KIB: u64 = 16 * 1024 * 1024;
 
 /// What was found out about one thing.
 enum Found {
@@ -40,45 +38,76 @@ pub enum Status {
 pub struct Item {
     pub name: String,
     pub status: Status,
+    /// Needed now, not by a later milestone.
+    pub required: bool,
     pub detail: String,
     /// The command that fixes it, when something is not there.
     pub fix: Option<String>,
 }
 
+impl Item {
+    /// Whether this line makes doctor fail: missing, or required and not known.
+    pub fn fails(&self) -> bool {
+        self.status == Status::Missing || (self.status == Status::Unknown && self.required)
+    }
+}
+
 fn item(name: impl Into<String>, need: Need, found: Found, fix: impl Into<String>) -> Item {
+    let required = matches!(need, Need::Now);
+    let fix = Some(fix.into()).filter(|fix| !fix.is_empty());
     let (status, detail, fix) = match (found, need) {
         (Found::Yes(detail), _) => (Status::Ok, detail, None),
-        (Found::No(detail), Need::Now) => (Status::Missing, detail, Some(fix.into())),
-        (Found::No(detail), Need::Later(when)) => (
-            Status::Later,
-            format!("{detail}; needed {when}"),
-            Some(fix.into()),
+        (Found::No(detail), Need::Now) => (Status::Missing, detail, fix),
+        (Found::No(detail), Need::Later(when)) => {
+            (Status::Later, format!("{detail}; needed {when}"), fix)
+        }
+        (Found::Unknown(detail), Need::Now) => (
+            Status::Unknown,
+            format!("{detail}; required, so this fails"),
+            fix,
         ),
-        (Found::Unknown(detail), _) => (Status::Unknown, detail, None),
+        (Found::Unknown(detail), Need::Later(_)) => (Status::Unknown, detail, None),
     };
     Item {
         name: name.into(),
         status,
+        required,
         detail,
         fix,
     }
 }
 
-/// Prints the report; an error when something required is missing.
+/// Prints the report; an error when something required is missing or unknown.
 pub fn run() -> Result<(), String> {
     let items = items()?;
     for item in &items {
         print(item);
     }
-    let missing = items
-        .iter()
-        .filter(|item| item.status == Status::Missing)
-        .count();
-    if missing == 0 {
-        println!("\nNothing required is missing.");
+    verdict(&items)?;
+    println!("\nNothing required is missing.");
+    Ok(())
+}
+
+fn verdict(items: &[Item]) -> Result<(), String> {
+    let count = |status| {
+        items
+            .iter()
+            .filter(|item| item.fails() && item.status == status)
+            .count()
+    };
+    let mut failures = Vec::new();
+    let missing = count(Status::Missing);
+    if missing > 0 {
+        failures.push(format!("{missing} required item(s) missing"));
+    }
+    let unknown = count(Status::Unknown);
+    if unknown > 0 {
+        failures.push(format!("{unknown} required item(s) could not be checked"));
+    }
+    if failures.is_empty() {
         Ok(())
     } else {
-        Err(format!("{missing} required item(s) missing"))
+        Err(failures.join(", "))
     }
 }
 
@@ -105,7 +134,7 @@ pub fn items() -> Result<Vec<Item>, String> {
     } else {
         items.push(item(
             "system programs",
-            Need::Now,
+            Need::Later("on Linux"),
             Found::Unknown("only checked on Linux".into()),
             "",
         ));
@@ -115,6 +144,7 @@ pub fn items() -> Result<Vec<Item>, String> {
     if cfg!(target_os = "linux") {
         kernel(&mut items);
         memory(&mut items);
+        jobs_cap(&mut items);
         later_programs(&mut items);
     }
     Ok(items)
@@ -136,18 +166,25 @@ fn rust(items: &mut Vec<Item>) -> Result<(), String> {
     ));
 
     let rustup = |args: &[&str]| system::output(system::command("rustup").args(args));
+    let rustc = system::output(system::command("rustc").arg("-vV"));
+    let host = rustc.as_deref().and_then(parse::host);
     let listed = |list: Option<&str>, there: &dyn Fn(&str) -> bool| match list {
         Some(list) if there(list) => Found::Yes("installed".into()),
         Some(_) => Found::No("not installed".into()),
         None => Found::Unknown("rustup did not answer".into()),
+    };
+    // Names with the host triple in them need `rustc` to say which it is.
+    let listed_for_host = |list: Option<&str>, there: &dyn Fn(&str, &str) -> bool| match host {
+        Some(host) => listed(list, &|list| there(list, host)),
+        None => Found::Unknown("rustc did not name its host".into()),
     };
 
     let toolchains = rustup(&["toolchain", "list"]);
     items.push(item(
         format!("toolchain {channel}"),
         Need::Now,
-        listed(toolchains.as_deref(), &|list| {
-            parse::has_toolchain(list, channel)
+        listed_for_host(toolchains.as_deref(), &|list, host| {
+            parse::has_toolchain(list, channel, host)
         }),
         "rustup toolchain install",
     ));
@@ -157,8 +194,8 @@ fn rust(items: &mut Vec<Item>) -> Result<(), String> {
         items.push(item(
             component.clone(),
             Need::Now,
-            listed(components.as_deref(), &|list| {
-                parse::has_component(list, component)
+            listed_for_host(components.as_deref(), &|list, host| {
+                parse::has_component(list, component, host)
             }),
             format!("rustup component add --toolchain {channel} {component}"),
         ));
@@ -189,8 +226,8 @@ fn rust(items: &mut Vec<Item>) -> Result<(), String> {
     items.push(item(
         "toolchain nightly",
         Need::Later("for fuzzing"),
-        listed(toolchains.as_deref(), &|list| {
-            parse::has_toolchain(list, "nightly")
+        listed_for_host(toolchains.as_deref(), &|list, host| {
+            parse::has_toolchain(list, "nightly", host)
         }),
         "rustup toolchain install nightly",
     ));
@@ -214,31 +251,40 @@ fn linux_programs(items: &mut Vec<Item>) {
             name,
             need,
             version_of(program, "--version"),
-            apt(package),
+            install(package),
         ));
     }
     if !system::mold_applies() {
         return;
     }
+    let mut here = true;
     for name in ["mold", "clang"] {
-        items.push(item(
-            name,
-            Need::Now,
-            version_of(name, "--version"),
-            apt(name),
-        ));
+        let found = version_of(name, "--version");
+        here &= matches!(found, Found::Yes(_));
+        items.push(item(name, Need::Now, found, install(name)));
     }
-    let enabled = if system::mold_enabled() {
-        Found::Yes(".cargo/local.toml".into())
-    } else {
-        Found::No("this checkout does not link with mold".into())
+    // Either variable, even empty, replaces the `rustflags` of every config file.
+    let overridden = ["CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS"]
+        .into_iter()
+        .find(|name| std::env::var_os(name).is_some());
+    let (found, fix) = match overridden {
+        Some(name) => (
+            Found::No(format!(
+                "{name} is set: it replaces the flags in .cargo/, mold included"
+            )),
+            format!("unset {name}"),
+        ),
+        None if system::mold_enabled() => (Found::Yes(".cargo/local.toml".into()), String::new()),
+        None => (
+            Found::No("this checkout does not link with mold".into()),
+            if here {
+                "cargo xtask setup".into()
+            } else {
+                "install mold and clang (above), then `cargo xtask setup`".into()
+            },
+        ),
     };
-    items.push(item(
-        "mold for dev builds",
-        Need::Now,
-        enabled,
-        "cargo xtask setup",
-    ));
+    items.push(item("mold for dev builds", Need::Now, found, fix));
 }
 
 fn git(items: &mut Vec<Item>) {
@@ -251,7 +297,7 @@ fn git(items: &mut Vec<Item>) {
             Some(_) => Found::No(format!("{}, older than {major}.{minor}", text.trim())),
         },
     };
-    items.push(item("git", Need::Now, found, apt("git")));
+    items.push(item("git", Need::Now, found, install("git")));
 }
 
 fn cargo_tools(items: &mut Vec<Item>) {
@@ -308,22 +354,38 @@ fn kernel(items: &mut Vec<Item>) {
 }
 
 fn memory(items: &mut Vec<Item>) {
-    let total = std::fs::read_to_string("/proc/meminfo")
-        .ok()
-        .and_then(|text| parse::mem_total_kib(&text));
-    let found = match total {
+    let found = match system::memory_kib() {
         None => Found::Unknown("/proc/meminfo is not readable".into()),
         Some(kib) => {
             let tenths = kib * 10 / (1024 * 1024);
-            let note = if kib < ROOMY_MEMORY_KIB {
-                ": under 16 GB, build with CARGO_BUILD_JOBS=4 or fewer"
+            let note = if system::needs_jobs_cap(kib) {
+                ": under 16 GB"
             } else {
                 ""
             };
             Found::Yes(format!("{}.{} GB{note}", tenths / 10, tenths % 10))
         }
     };
-    items.push(item("memory", Need::Now, found, ""));
+    // A fact to report, not a requirement.
+    items.push(item("memory", Need::Later("to size builds"), found, ""));
+}
+
+/// The cap on build jobs in force, which a machine under 16 GB must have.
+fn jobs_cap(items: &mut Vec<Item>) {
+    let small = system::memory_kib().map(system::needs_jobs_cap);
+    let (need, found) = match (system::jobs_cap(), small) {
+        (Some((jobs, source)), _) => (Need::Now, Found::Yes(format!("{jobs}, from {source}"))),
+        (None, Some(true)) => (Need::Now, Found::No("none, and under 16 GB".into())),
+        (None, Some(false)) => (
+            Need::Now,
+            Found::Yes("none; not needed with 16 GB or more".into()),
+        ),
+        (None, None) => (
+            Need::Later("to size builds"),
+            Found::Unknown("memory is not known".into()),
+        ),
+    };
+    items.push(item("build jobs cap", need, found, "cargo xtask setup"));
 }
 
 /// The rest of the table: nothing builds against these yet.
@@ -332,7 +394,7 @@ fn later_programs(items: &mut Vec<Item>) {
         "cmake",
         Need::Later("only if the aws-lc crypto backend is chosen"),
         version_of("cmake", "--version"),
-        apt("cmake"),
+        install("cmake"),
     ));
     items.push(item(
         "/dev/net/tun",
@@ -340,14 +402,28 @@ fn later_programs(items: &mut Vec<Item>) {
         exists("/dev/net/tun"),
         "sudo modprobe tun",
     ));
+    let interop = Need::Later("for the interop tests");
     for (program, argument, package) in [("tmux", "-V", "tmux"), ("ssh", "-V", "openssh-client")] {
         items.push(item(
             program,
-            Need::Later("for the interop tests"),
+            interop,
             version_of(program, argument),
-            apt(package),
+            install(package),
         ));
     }
+    // Not on an ordinary user's PATH.
+    items.push(item(
+        "sshd",
+        interop,
+        exists("/usr/sbin/sshd"),
+        install("openssh-server"),
+    ));
+    items.push(item(
+        "tailscale",
+        interop,
+        version_of("tailscale", "version"),
+        "curl -fsSL https://tailscale.com/install.sh | sh",
+    ));
 }
 
 /// Whether the program runs, with the first line it says about itself.
@@ -377,8 +453,13 @@ fn exists(path: &str) -> Found {
     }
 }
 
-fn apt(package: &str) -> String {
-    format!("sudo apt-get install -y {package}")
+/// How to install a system package here.
+fn install(package: &str) -> String {
+    if Path::new("/usr/bin/apt-get").exists() {
+        format!("sudo apt-get install -y {package}")
+    } else {
+        format!("install `{package}` with this system's package manager")
+    }
 }
 
 #[cfg(test)]
@@ -395,8 +476,38 @@ mod tests {
         assert_eq!(later.status, Status::Later);
         assert_eq!(later.detail, "gone; needed (M2)");
 
+        assert!(now.fails());
+        assert!(!later.fails());
+        assert_eq!(
+            verdict(&[now, later]).unwrap_err(),
+            "1 required item(s) missing"
+        );
+    }
+
+    #[test]
+    fn a_required_thing_that_cannot_be_checked_is_a_failure() {
         let unknown = item("c", Need::Now, Found::Unknown("?".into()), "get c");
         assert_eq!(unknown.status, Status::Unknown);
-        assert_eq!(unknown.fix, None);
+        assert_eq!(unknown.fix.as_deref(), Some("get c"));
+        assert_eq!(
+            verdict(&[unknown]).unwrap_err(),
+            "1 required item(s) could not be checked"
+        );
+
+        let optional = item("d", Need::Later("(M2)"), Found::Unknown("?".into()), "");
+        assert!(verdict(&[optional]).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_fails_cannot_be_told() {
+        assert!(matches!(
+            version_of("false", "--version"),
+            Found::Unknown(_)
+        ));
+        assert!(matches!(
+            version_of("no-such-program", "--version"),
+            Found::No(_)
+        ));
     }
 }

@@ -6,6 +6,8 @@ all-features = true
 [advisories]
 # A crate with a known vulnerability, an unmaintained or a yanked one fails the check.
 yanked = "deny"
+# The default looks only at direct dependencies.
+unmaintained = "all"
 
 [licenses]
 # Permissive only: nothing that would stop the repository from being opened later (O16).

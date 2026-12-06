@@ -171,6 +171,8 @@ Some terminals keep the right button for themselves (Windows Terminal pastes wit
 
 Every machine, session, window, pane and agent, with state, and what needs a person at the top. Type to filter; Enter goes there (switching machine if needed); the selected item shows live in the preview (in a terminal the preview is a live crop of the pane at its real cell size; on the desktop a scaled picture). On the desktop the same list is the sidebar, always there, and the same view with pictures is the pane wall. It replaces tmux's `choose-tree`, tmc's dashboard pane and `tmc status`.
 
+**History and decisions.** The transcript action “Undo turn” opens a checked preview. “Look back” opens a read-only scrubber for a pane, thread or session and always offers “Return to live”. From an earlier native item, “Fork with files” asks for the new model or instruction and shows whether the folder can be restored. The existing conversation fork remains available. The overview links to a speculative job's side-by-side results and to each rule's owner, latest firings, dry run and disable action. [Area 30](30-history-and-automation.md) governs missing recording ranges, unavailable files and effect labels.
+
 **Layout that takes care of itself.**
 
 - A new pane opens where there is most room: the largest pane is split along its longer side. `/split right|down` and dragging give control when wanted.
@@ -244,7 +246,7 @@ Rules that keep it simple:
 
 ### One registry behind all of it
 
-An **action** has a name, a one-line description, arguments, and a place it applies (anywhere, a pane, an agent pane, the composer). The registry lives in `seam-client`. `/` commands that act on the screen, menu entries, key bindings, mouse menus and the desktop's menus are all views of it, so a new action appears in every one of them at once, with its binding, and in the generated reference.
+An **action** has a name, a one-line description, arguments, and a place it applies (anywhere, a pane, an agent pane, the composer). Shared action descriptors and typed arguments are exported through `seam-proto`. `seam-client` provides their menu and binding views, and the node invokes the corresponding brokered methods. A descriptor says if the node can invoke it from a rule. Client-only actions have no rule handler. `/` commands that act on the screen, menu entries, key bindings, mouse menus and the desktop's menus are all views of it, so a new action appears in every one of them at once, with its binding, and in the generated reference.
 
 ## Better because the layers are one
 
@@ -257,7 +259,7 @@ An **action** has a name, a one-line description, arguments, and a place it appl
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
-| U1 | The action registry: names, descriptions, arguments, scopes; bindings resolve to actions; generated reference | client, config | 16/C7 | every built-in action is in the reference with its default binding in both presets; a test fails when an action has no description or no way to reach it by menu |
+| U1 | The action registry: shared names, typed arguments, scopes and node dispatch eligibility; bindings resolve to actions; generated reference | proto, client, config | 16/C7 | every built-in action is in the reference with its default binding in both presets; a test fails when an action has no description or no way to reach it by menu |
 | U2 | The menu: panel with groups and keys, search, mouse; the same component for the pane menu | client, tui | U1, 13/T8 | every action can be reached and run from the menu with keyboard only and with mouse only |
 | U3 | Tab bar, title buttons, hints line: behaviour and scripted tests on the terminal client's compositor | client, tui | 13/T4, 23/V2 | each part is clickable; the hints line changes with focus (snapshot per context) |
 | U4 | Mouse in the terminal client: focus, border drag, wheel history, selection, menus, the fallback for terminals that keep the right button | tui | 13/T5, 12/M8 | the mouse table above (without the drag-to-move rows) as a scripted test in three terminals (Windows Terminal, a GNOME or KDE terminal, one over ssh) |

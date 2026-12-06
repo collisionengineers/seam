@@ -45,6 +45,7 @@ Added on 2026-12-06, when the build started:
 28. **Many providers**: "Look at how all of them can support so many different providers and we need to be too."
 29. **Study opencode in depth** (clone it): "how it works, its design and features". Also pi and oh-my-pi again for providers and logins.
 30. **Build it all**: "As there are no further decisions, proceed to full implementation. Implement full plans end to end." Agents run without permission prompts on the build machine (the owner's answer of 2026-12-06).
+31. "add rewind-and-fork, speculative runs and reactive rules to the plan".
 
 ## Where things are
 

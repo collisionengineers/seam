@@ -20,7 +20,7 @@ The reviews asked for three proofs before the architecture is frozen. Each ends 
 
 "Two clients on one pane and one agent" (sizes, input order, per-person drafts from two devices, a slow client, the input lease, a client that never takes its clipboard events) is not a gate, because its rules are settled; it is a **joined prototype** at the end of M1 and an exit check of M2 on the production packages.
 
-Seven more spikes decide a choice or find a problem early:
+Nine more spikes decide a choice or find a problem early:
 
 | Spike | Decides | Package | When |
 |---|---|---|---|
@@ -30,6 +30,8 @@ Seven more spikes decide a choice or find a problem early:
 | Desktop toolkit | which Rust GUI toolkit | `22/D0` | M1 |
 | MCP wire | compare `rmcp` and our Rust boundary on both eras before production implementation | `29/MC1` | M2, prepare for the M3 client |
 | Extension by a model | can an agent write a working extension in one turn from the SDK and one example | `16/C10` | M3 |
+| Before-images | measure durable capture, dedupe and retained bytes before choosing undo budgets | `30/H1` | M2, after G3 and before reversible writes |
+| Workspace copies | compare bounded copies and qualified copy-on-write on Linux and WSL2 filesystem placements | `30/H14` | M3, before M4 worktree and speculative runs |
 | ssh wire layer | a maintained library or our own, after the owner's answer | `21/S9` | before M7 |
 
 ## Milestones
@@ -59,14 +61,16 @@ Repository, toolchain and rules ([02](02-repo-and-toolchain.md)); the book skele
 In this order inside the milestone, because nothing that acts for a model may come before what confines it:
 
 1. Rules and modes, the real broker with file access by handle, the baseline sandbox, cgroups (`17/F2` to `F4`, `F6`, `F7`): **gate G3**. Network inside the sandbox is `none` or `all` until M4; a profile that asks for an allow-list before then is refused, never widened.
-2. Configuration layers, profiles, trust (`16/C1` to `C5`) and approvals as objects (`17/F5`), which the model layer's credentials and scheduler need; then the model layer with three provider families (`15`; its budget hook is wired when `17/F9` exists in M3); the loop and threads (`14/A1` to `A3`); then the real tools and `seam exec` (`14/A4a`, `A5`, `A10`).
+2. Configuration layers, profiles, trust (`16/C1` to `C5`) and approvals as objects (`17/F5`), which the model layer's credentials and scheduler need; then the model layer with three provider families (`15`; its budget hook is wired when `17/F9` exists in M3); the loop and threads (`14/A1` to `A3`); then the real tools after before-image capture support, and `seam exec` (`14/A4a`, `A5`, `A10`).
 3. Agent panes and the composer in the terminal client (`13`, `26/U6` to `U9`, `U13`): `/` commands, `@` mentions, modes, the queue; command hooks (`16/C6`, `C7`).
 4. Take-back after a crash through the holder (`11/S12`).
 5. Finish the existing `15/L13` Gemini route after the three text families. The MCP wire spike can use fixtures. The catalogue, shared login foundation and production MCP client belong to the M3 agent track.
 
+- `30/H2`, `30/H3`, `30/H4`, `30/H5`, `30/H6` put scoped before-images, undo and the preview beside the native write/edit tools. Build capture before `14/A4a` exercises its normal route.
+
 **Usable as:** a coding agent that outlives its terminal. Start `seam` in a project, give it work, close the terminal, reattach from another, watch it from two clients, answer its approvals. A first desktop preview over a local connection can follow here (`22/D1` to `D5`).
 
-**Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16`; the fault suite covers every commit point of a turn; the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed.
+**Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16`; the fault suite covers every commit point of a turn; the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed. Undo again after a crash between two file replacements and confirm a newer conflicting edit is preserved.
 
 ### M3 · Native teams
 
@@ -75,10 +79,12 @@ Teams and the tree, spawn with or without panes, fork, mail, wait, tasks, report
 - `15/L15`, `15/L15a`, `15/L15b`, `15/L15c`, `15/L16`, `15/L17`, `15/L17a`, `15/L17b`, `15/L18`, `15/L18a`, `15/L18b` deliver catalogue routes and the login foundation for the MCP and provider clients that first need them here.
 - `15/L20` uses the team budget gate and usage view for account quotas. `15/L22` proves OpenRouter's documented PKCE flow and a real request using the resulting account key.
 - After G3 on the M3 agent track, `29/MC8`, `29/MC8a`, `29/MC8b`, `29/MC8c`, `29/MC8d`, `29/MC8e`, `29/MC8f`, `29/MC8g`, `29/MC8h`, `29/MC9`, `29/MC10`, `29/MC10a`, `29/MC11`, `29/MC11a`, `29/MC11b`, `29/MC11c`, `29/MC11d`, `29/MC16` make native threads MCP consumers. Finish C11 with the existing composer picker contracts. Durable team wake receipts allow Events delivery in this milestone.
+- `30/H7`, `30/H8`, `30/H9`, `30/H10`, `30/H11` add historical session, terminal and thread views and retain managed workspace anchors once the event bus, panes and threads exist.
+- `30/H21`, `30/H22`, `30/H23`, `30/H24`, `30/H29` use the shared action registry and team receipts for initial agent, task and job rules, self-wake and overview history.
 
 **Usable as:** a lead with native workers. One agent plans, spawns three workers that share its context, collects their reports, has a reviewer on another model check the result. Fifty agents on one machine.
 
-**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. Add a catalogue that boots offline and rejects a bad update, and a refresh intent that recovers without spending a stale token. The live OpenRouter sign-in and stream, shared account quota, five-revision client conformance, task restart and event cursor recovery pass.
+**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. Add a catalogue that boots offline and rejects a bad update, and a refresh intent that recovers without spending a stale token. The live OpenRouter sign-in and stream, shared account quota, five-revision client conformance, task restart and event cursor recovery pass. Scrub a session across a pane closure and verify its then-state with a visible recording gap. Restart a rule firing and see one authorised receipt with no dry-run effects.
 
 ### M4 · Guests and cutover
 
@@ -89,6 +95,8 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 - `29/MC13`, `29/MC14`, `29/MC14a`, `29/MC14c`, `29/MC15`, `29/MC16a`, `29/MC17`, `29/MC17a` add App serving and client text fallback, Events and Skills, and the richer Seam operations after the underlying team packages.
 - `19/G15`, `19/G16`, `19/G16a`, `19/G16b`, `19/G16c`, `19/G16d` qualify Codex subscription, opencode structured and fallback tiers alongside the pinned guest adapters.
 - `15/L19`, `15/L23`, `15/L24`, `19/G18`, `19/G19` implement subscription switches and prepare public SIWC and the official Copilot guest. Fake-issuer or fake-driver tests can run before owner decisions. Live use is individually gated.
+- `30/H12`, `30/H12a`, `30/H13`, `30/H15`, `30/H16`, `30/H16a`, `30/H17`, `30/H18`, `30/H19`, `30/H20` use the existing worktree, team and confinement packages to restore a historical folder, isolate speculative variants, judge them and hand over a winner.
+- `30/H25`, `30/H25a`, `30/H26`, `30/H27`, `30/H28` add pane, deadline and file event rules and connect the same registry to spawn and command actions.
 
 **Usable as:** a replacement for tmux-controller for local work. A Claude Code lead runs a team of Claude, Codex, pi, opencode and agy teammates on the Rust node, with the same tool calls it makes today.
 
@@ -96,7 +104,7 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 
 **The cutover is a decision, not a date.** It is local only, for the vendor CLI versions that were tested, after the owner signs off a rehearsal on a real piece of work; tmux-controller 0.2.0 stays installed and usable beside it, and the way back is tested ([areas/25](areas/25-migration.md)). Work on other machines, in the cloud and through the desktop app moves at its own gates (M5, M6, M7). A path that only works by hand does not close its parity row.
 
-**Exit check:** the parity list (`docs/parity.md`) has no open row for local work, each closed by a deterministic test and, where it claims something about a vendor's CLI, a dated live result with the version it was run against (a skipped live test does not close a row); the plugin rows of [areas/19](areas/19-guest-agents.md), "The plugin and MCP, both ways" (Claude Code and agy leading with the plugin as installed today; guests as teammates; a mixed team); evidence for the five vendor paths, the old MCP tool schemas, a nested team, approvals, wake, a durable workflow and a worktree; the rehearsal in `25` (move, work, roll back, move again) passes; the escape suite passes with guests inside the sandbox. Add mixed-era server conformance on loopback, a dynamic run that pauses and restarts with inbox input, the same run through standard tasks and the Seam extension, and standard text with App availability on the Seam client, alongside an authorised `ui://` read by a capable host. Record Codex and opencode results in the migration rehearsal. Verify unapproved subscription switches stay off.
+**Exit check:** the parity list (`docs/parity.md`) has no open row for local work, each closed by a deterministic test and, where it claims something about a vendor's CLI, a dated live result with the version it was run against (a skipped live test does not close a row); the plugin rows of [areas/19](areas/19-guest-agents.md), "The plugin and MCP, both ways" (Claude Code and agy leading with the plugin as installed today; guests as teammates; a mixed team); evidence for the five vendor paths, the old MCP tool schemas, a nested team, approvals, wake, a durable workflow and a worktree; the rehearsal in `25` (move, work, roll back, move again) passes; the escape suite passes with guests inside the sandbox. Add mixed-era server conformance on loopback, a dynamic run that pauses and restarts with inbox input, the same run through standard tasks and the Seam extension, and standard text with App availability on the Seam client, alongside an authorised `ui://` read by a capable host. Record Codex and opencode results in the migration rehearsal. Verify unapproved subscription switches stay off. Restore an earlier native item into a new folder while the source keeps running, and compare speculative results under one cap. A real failed command admits one scoped rule job and a forged mark admits none.
 
 ### M5 · Mesh
 
@@ -115,10 +123,11 @@ M5a static peers and direct links, remote panes and agents, reattach; M5b coordi
 The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, the inbox and other views, the pane wall, notifications, mesh connection, installer and update.
 
 - `29/MC15b`, `29/MC15c`, `29/MC15d` bring App availability, text and elicitation to the desktop and measure the omissions for N13. `29/MC15a` and `29/MC15e` can build the browser host and message channel only if N13 approves the exception.
+- `30/H30` uses the native desktop controls for the same historical, speculative and rule views.
 
 **Usable as:** see and control any node from Windows, without a terminal.
 
-**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone. Verify the desktop lists Apps, shows their text and answers the same elicitation in its inbox. Report the measured omissions to the owner. A browser qualification applies only if N13 enables that path.
+**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone. Verify the desktop lists Apps, shows their text and answers the same elicitation in its inbox. Report the measured omissions to the owner. A browser qualification applies only if N13 enables that path. History, candidate comparison and rule receipts pass the same permission and evidence scenarios on desktop.
 
 ### M7 · ssh, ours
 
@@ -134,6 +143,8 @@ Timeline, search and digest (`23`); per-agent rules for the mesh itself (which n
 
 - `15/L21` adds Bedrock Converse only when a missing model, feature or entitled quota needs it. The binary stream and tool round trip are its exit checks.
 - `19/G17` is an optional read-only opencode SDK probe when there is a real consumer. Its exit evidence, if started, is the pinned-client loss map and cost estimate.
+
+- `30/H31` and `30/H32` can add multi-node history with explicit clock gaps and a second copy-on-write backend when measured use calls for them.
 
 ## Tracks
 

@@ -68,6 +68,9 @@ What this guarantees, and what the tests check: **an acknowledged change is dura
 | streaming text deltas | memory until the item completes; the completed item is committed | a crash loses the unfinished item's tail; the client is told |
 | pane recordings (raw output with times, sizes, marks) | `state/panes/<id>/rec-N` in compressed blocks, with a size limit per pane | buffered; the last second can be lost in a power cut |
 | large tool outputs, attachments | `state/blobs/<hash>` | written to a temporary name, synced, renamed, and the folder synced, all before the record that names them is proposed; a blob no record names is removed by a sweep |
+| workspace before-images and retained file manifests | the same content blobs and authorised journal references | [30](30-history-and-automation.md) pins referenced versions before effects, and adds an independent budget and expiry. An expired ref stays visible as a coverage gap. |
+
+For expiring workspace content, the blob sweep uses live pins and retention state. The historical reference can stay in the journal after its payload expires. [Area 30](30-history-and-automation.md) adds the rebuildable time index over these committed sequences and recording anchors. A rule's durable cursor advances in the same commit as the firing job or its recorded admission outcome. Use S2b for firing keys. Keep unresolved attempts and their evidence while a rule cursor could replay them.
 
 **Projections** (`state/index.redb`, an embedded pure-Rust database): object lists, lookup by path, thread item offsets, unread counts, task states, usage sums, idempotency keys. Updated after each commit; can be deleted and rebuilt from the journal (`seam doctor --rebuild`). **Snapshots** (`state/snapshots/`) hold the folded state of live objects so start-up does not replay history.
 

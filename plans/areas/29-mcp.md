@@ -86,6 +86,8 @@ This is the dated study evidence. A blank in the host matrix means support was u
 
 Give MCP peers these richer forms through a negotiated Seam extension with a Seam-owned reverse-domain identifier. It calls the same node operations as the native clients. Standard task, elicitation, App and event fields keep their specified meanings. [Seam objects in the study](../research/mcp.md#b-seam-objects-on-mcp-and-where-seam-can-be-better)
 
+A workflow using a [speculative group](30-history-and-automation.md#speculative-runs) keeps its existing standard task handle and result. The winner's branch or diff follows its ordinary authorised hand-over.
+
 ## Better because the layers are one
 
 - A wait can close when a host disconnects while its job and the mail it owes survive a restart.

@@ -132,6 +132,9 @@ Four earlier decisions still come back with a result. Each becomes an issue with
 | 36 | One node custodian per login, bound to user, account and host | a rotating refresh grant has one durable successor and stays with its authorised user | [Provider study](research/providers-and-logins.md#5-secrets) drew on coordination in pi, Codex, opencode and oh-my-pi |
 | 37 | Drive opencode 2.x through its private server, with separate qualification per guest tier | typed replies and recovered history make more of a guest turn attributable | [opencode study](research/opencode.md#how-seam-can-integrate) proposed the private adapter and limited SDK probe |
 | 38 | Qualify the vendor Codex app-server first for the Codex subscription | the vendor owns sign-in, storage and inference; Seam qualifies the thread and approval bridge | owner, BRIEF 26; [Provider study](research/providers-and-logins.md#3-the-codex-subscription) recommended app-server first and asked about native routes per N6 |
+| 39 | Rewind is a read-only historical projection. Undo uses recorded file effects and a historical fork gets an independent workspace. | Recover useful work without rewriting a live thread or claiming to reverse outside effects. | The owner asked for rewind-and-fork in BRIEF 31. The lead proposed scrub, undo and fork as separate actions. [Area 30](areas/30-history-and-automation.md#rewind-and-fork) |
+| 40 | Speculative variants are jobs in one group with a shared checkpoint, separate confinement and one budget. | Reuse best-of-N and debate workflows, show the costs and use the existing branch or diff hand-over. | The owner asked for speculative runs in BRIEF 31. The lead proposed independent workspaces and a test, reviewer or person as judge. [Area 30](areas/30-history-and-automation.md#speculative-runs) |
+| 41 | Reactive rules consume committed events and dispatch typed actions as journaled jobs. | Preserve the owner's authority and make recovery and feedback loops visible without polling. | The owner asked for reactive rules in BRIEF 31. The lead proposed the action registry, scoped owner and firing history. [Area 30](areas/30-history-and-automation.md#reactive-rules) |
 
 ## Ideas taken from oh-my-pi
 
@@ -189,6 +192,8 @@ The owner asked for a look at oh-my-pi (BRIEF item 22). The note is `research/oh
 | How wrong is guessing command boundaries in the owner's own shells without marks? (for O4) | measurement in `12/M11` | M1 |
 | Which toolkit carries the Android app, and what on Android cannot be reached from Rust? (for N4) | `28/R0` | M4 |
 | Which Rust MCP wire implementation meets both eras within O3's control and performance requirements? | `29/MC1` | M2 |
+| What does before-image capture add to edit latency and disk use, and what retention fits our workloads? | `30/H1` | M2 |
+| Which independent workspace copies are cheap and enforceable on Linux and each WSL2 filesystem we use? | `30/H14` | M3 |
 
 ## Hardening noted for later
 

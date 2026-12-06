@@ -49,7 +49,7 @@ Each file has the same sections: scope (version 1, later, never), design, what i
 | [27](areas/27-agent-collaboration.md) | How agents work together: attachments in mail (files, diffs, branches, pane output), the shared folder, seeing each other's work, edit awareness, across machines and with guests | team, store, safety | M3 to M5 | lead (not yet reviewed) |
 | [28](areas/28-android-app.md) | The Android controller app: pair by QR, overview, approvals, agent panes; the cutover's real project | mobile, client | M4 first version | lead (not yet reviewed) |
 | [29](areas/29-mcp.md) | MCP, all of it, client and server in both eras, plus negotiated Seam extensions | mcp, node | M3 client, M4 server and App text, M5 remote HTTP, M6 desktop | plan-update (not yet reviewed) |
-| [30](areas/30-history-and-automation.md) | Rewind and fork, speculative runs, reactive rules | store, node, team, safety, client | M2 undo, M3 history and rules, M4 fork and speculation, M6 desktop, M8 depth | plan-update (not yet reviewed) |
+| [30](areas/30-history-and-automation.md) | Rewind and fork, speculative runs, reactive rules | store, node, team, safety, client | M3 exact undo and thread history, M6 rules, M7 coarse checkpoints, fork and speculation, M8 depth | plan-update (not yet reviewed) |
 
 Requirement to plan, for checking nothing was dropped. "Where" means where it is planned; what proves it is the tests and gates named there:
 
@@ -90,7 +90,7 @@ Requirement to plan, for checking nothing was dropped. "Where" means where it is
 | 28. Many providers | `15/L6` to `15/L9`, `15/L13`, `15/L15` to `15/L15c`, `15/L16`, `15/L20`; `15/L21` is conditional after version 1 |
 | 29. Study opencode, pi and oh-my-pi for providers and logins | [opencode](research/opencode.md), [provider comparison](research/providers-and-logins.md), [oh-my-pi logins](research/omp-providers-and-logins.md); `19/G16` to `19/G16d`, `19/G17`, `15/L15` to `15/L21` |
 | 30. Build the plans end to end | [06](06-build-process.md) for issue, PR and review procedure; [04](04-roadmap.md) for M0 to M8 with package tests and exit checks |
-| 31. Rewind and fork, speculative runs and reactive rules | [30](areas/30-history-and-automation.md), `30/H1` to `30/H13` for history and undo, `30/H14` to `30/H20` for speculation, `30/H21` to `30/H29` for rules. `30/H30` brings the native views to desktop. |
+| 31. Rewind and fork, speculative runs and reactive rules | [30](areas/30-history-and-automation.md): `30/H1` to `30/H6`, `30/H8`, `30/H11` to `30/H13`, `30/H33`, `30/H34` for undo and restore. `23/V7` and `23/V10` own replay and timeline. `30/H14` to `30/H20`, `30/H30a`, `30/H30b`, `30/H32` for workspaces and views. `30/H21` to `30/H29` and `30/H35` for rules. |
 
 ## How this was made
 

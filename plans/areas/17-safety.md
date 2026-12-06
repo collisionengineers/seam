@@ -61,7 +61,7 @@ Agents are tasks in the node and share its address space, so isolation cannot co
 
 **Order of checks at a tool call:** hooks, then the broker on the final arguments, then (if `ask`) an approval bound to exactly that operation, then the effect with a re-check ([areas/14](14-agent-core.md), the loop).
 
-**History, candidate folders and rule effects.** Use the same broker for image capture, guarded undo and worktree materialisation in [30](30-history-and-automation.md). A rule dispatch carries its owner and captured ceiling, with current rights checked again at effect time. The rule cannot grant anything or answer an approval. Speculative children have independent workspaces and cgroups inside one reservation ledger. Their tool network stays closed and published ports disabled unless a fresh grant for that exact action is enforceable. Refuse a speculative run if its isolation cannot be enforced. It cannot fall back to bypass.
+**History, candidate folders and rule effects.** Use the same broker for image capture, guarded undo and worktree materialisation in [30](30-history-and-automation.md). A reactive rule dispatch carries its owner and captured ceiling, with current rights checked again at effect time. The reactive rule cannot grant anything or answer an approval. Speculative children have independent workspaces and cgroups inside one reservation ledger. Their tool network stays closed and published ports disabled unless a fresh grant for that exact action is enforceable. Refuse a speculative run if its isolation cannot be enforced. It cannot fall back to bypass.
 
 ### Rules and modes
 
@@ -149,6 +149,9 @@ Per agent and per subtree: tokens, cost, wall time, child processes, memory. Cou
 
 - **Project trust**: project-level config, skills, hooks and extensions load only after a person trusts the folder (pi and Codex both do this). Untrusted folders get built-in defaults.
 - **Secrets** ([areas/11](11-node-and-store.md)) are used by the node on an agent's behalf (a model key, a git credential through a helper). They never appear in a thread, an environment or a log.
+
+- **File history exclusions.** Before retaining a file image, reject paths outside the original roots and paths matching the shared secret deny patterns, including `.env`, private key files, credential directories and node state. Apply the node's configured path and content redaction rules (including recognized private-key blocks and token patterns) before retention. Exclude the whole matching image rather than save a restorable partial file. Pattern coverage cannot identify every secret, so keep the audited path purge available in [30](30-history-and-automation.md).
+- **Historical workspace rights.** `workspace.history.read` is a grant on a named thread's folder. It narrows the read scope of both the stored manifest and its contents. A person restoring files also needs a current source read and destination write grant. The broker uses directory handles and refuses escaping links and changed identities at effect time.
 
 ### Audit
 

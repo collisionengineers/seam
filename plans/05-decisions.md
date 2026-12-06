@@ -113,7 +113,7 @@ Four earlier decisions still come back with a result. Each becomes an issue with
 | 17 | Everything OS-specific behind `seam-sys`; Windows CI for client crates from M0; a full Windows node planned after version 1 | owner: Linux first, Windows planned, not designed out | owner |
 | 18 | Crates are created when their track starts; the list in [01](01-architecture.md) is the target | twenty crates before a working flow is rigidity without proof | reviewer |
 | 19 | Performance figures are targets with a workload until measured in the named milestone | no Rust has been built | reviewer |
-| 20 | Version 1 = M0 to M7; automatic placement, moving an agent between nodes (`18/T16`), mesh-wide budgets, timeline, global search, IP mode, Windows node are after | scope | reviewer's "over-built" list |
+| 20 | Version 1 = M0 to M7; automatic placement, moving an agent between nodes (`18/T16`), mesh-wide budgets, session and team timeline (`23/V10`), global search, IP mode, Windows node are after | scope | reviewer's "over-built" list |
 | 22 | Hooks run before the safety check, never after; an approval is bound to the exact final operation and re-checked at the effect | a hook must not be able to turn an approved action into another one | reviewer's blocker |
 | 24 | The agent's `shell` tool runs one process per command; the node carries the folder and environment from one call to the next; exit status comes from the process and output from byte offsets. Shell marks serve people's interactive shells | a program can print marks, so marks cannot prove which command ran or what it returned | reviewer's blocker |
 | 25 | One behaviour spec for both clients ([areas/26](areas/26-interaction-design.md)): one action registry behind `/` commands, the menu, keys and mouse; `simple` keys by default, `tmux` as a preset | the owner: like the known agent CLIs, easy, mouse, overview | owner |
@@ -132,7 +132,7 @@ Four earlier decisions still come back with a result. Each becomes an issue with
 | 36 | One node custodian per login, bound to user, account and host | a rotating refresh grant has one durable successor and stays with its authorised user | [Provider study](research/providers-and-logins.md#5-secrets) drew on coordination in pi, Codex, opencode and oh-my-pi |
 | 37 | Drive opencode 2.x through its private server, with separate qualification per guest tier | typed replies and recovered history make more of a guest turn attributable | [opencode study](research/opencode.md#how-seam-can-integrate) proposed the private adapter and limited SDK probe |
 | 38 | Qualify the vendor Codex app-server first for the Codex subscription | the vendor owns sign-in, storage and inference; Seam qualifies the thread and approval bridge | owner, BRIEF 26; [Provider study](research/providers-and-logins.md#3-the-codex-subscription) recommended app-server first and asked about native routes per N6 |
-| 39 | Rewind is a read-only historical projection. Undo uses recorded file effects and a historical fork gets an independent workspace. | Recover useful work without rewriting a live thread or claiming to reverse outside effects. | The owner asked for rewind-and-fork in BRIEF 31. The lead proposed scrub, undo and fork as separate actions. [Area 30](areas/30-history-and-automation.md#rewind-and-fork) |
+| 39 | Rewind is a read-only historical projection. Undo uses exact file-tool effects or a coarse Git turn checkpoint, and a historical fork gets an independent workspace. | Recover useful work without rewriting a live thread or claiming to reverse outside effects. | The owner asked for rewind-and-fork in BRIEF 31. The lead proposed scrub, undo and fork as separate actions. [Area 30](areas/30-history-and-automation.md#rewind-and-fork) |
 | 40 | Speculative variants are jobs in one group with a shared checkpoint, separate confinement and one budget. | Reuse best-of-N and debate workflows, show the costs and use the existing branch or diff hand-over. | The owner asked for speculative runs in BRIEF 31. The lead proposed independent workspaces and a test, reviewer or person as judge. [Area 30](areas/30-history-and-automation.md#speculative-runs) |
 | 41 | Reactive rules consume committed events and dispatch typed actions as journaled jobs. | Preserve the owner's authority and make recovery and feedback loops visible without polling. | The owner asked for reactive rules in BRIEF 31. The lead proposed the action registry, scoped owner and firing history. [Area 30](areas/30-history-and-automation.md#reactive-rules) |
 
@@ -163,7 +163,7 @@ The owner asked for a look at oh-my-pi (BRIEF item 22). The note is `research/oh
 | Pinned provider catalogue, overlays and coordinated refresh | Use config data with provenance and node secret custody. | `15/L15`, `15/L15a`, `15/L18`, `15/L18a` |
 | A narrow SDK-compatible read-only surface | Probe the cost for one real consumer. A full API clone is not planned. Seam needs its own durable barrier, cursors and authenticated routing. | `19/G17` |
 | Composer references, queues and pending questions | Use the existing native queue view and references, with exact guest reply IDs where qualified. | `26/U6`, `26/U8`, `17/F5`, `19/G16a` |
-| Undo/context fixtures and deferred MCP tooling | Not planned yet. The existing edit-format experiment remains the comparison for edits. Deferred MCP code execution needs its own workload and broker proof. | `14/A11` |
+| Undo/context fixtures and deferred MCP tooling | Exact native undo is planned. Separate context fixtures remain unplanned. Deferred MCP code execution needs its own workload and broker proof. | `30/H3` to `30/H6`, `14/A11` |
 | Provider token rows, host-imported extensions and copied Plan/Explore rules | Not taken. Seam needs scoped secret handles, confined extension processes and broker-enforced effects. | `15/L18`, `16/C8`, `17/F3` |
 
 [opencode study proposals](research/opencode.md#for-seam) · [What the study leaves out](research/opencode.md#not-taken-and-why)
@@ -192,8 +192,10 @@ The owner asked for a look at oh-my-pi (BRIEF item 22). The note is `research/oh
 | How wrong is guessing command boundaries in the owner's own shells without marks? (for O4) | measurement in `12/M11` | M1 |
 | Which toolkit carries the Android app, and what on Android cannot be reached from Rust? (for N4) | `28/R0` | M4 |
 | Which Rust MCP wire implementation meets both eras within O3's control and performance requirements? | `29/MC1` | M2 |
-| What does before-image capture add to edit latency and disk use, and what retention fits our workloads? | `30/H1` | M2 |
-| Which independent workspace copies are cheap and enforceable on Linux and each WSL2 filesystem we use? | `30/H14` | M3 |
+| What does before-image capture add to edit latency and disk use, and what retention fits our workloads? | `30/H1` | M3 |
+| Which independent workspace copies are cheap and enforceable on Linux and each WSL2 filesystem we use? | `30/H14` | M8 |
+| What does a Git baseline and a real build's post-turn diff and pin cost under a bounded capture policy? | `30/H34` | M7 |
+| What would staged shell execution expose to other tools and the person, and how do background work and publication behave? | `30/H12` | M8 |
 
 ## Hardening noted for later
 

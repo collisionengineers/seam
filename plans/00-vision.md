@@ -71,7 +71,7 @@ These are the reasons to build this instead of improving the five tools. Each is
 
 18. **One approval inbox.** Every pending approval from every agent on every machine in one list, each with the full command, the diff, the agent's reason and its place in the team. Answer from the terminal, the desktop or a phone.
 19. **The team as a live tree**: who leads whom, each agent's state, model, current tool, tokens and cost, updated as events arrive.
-20. **A timeline.** Turns, tool calls, messages and approvals of the whole team on one time axis. Click a point to see every pane and transcript as it was then, as far as their recordings reach; gaps are shown.
+20. **A timeline.** Turns, tool calls, messages and approvals of the whole team on one time axis. Click a point to see every pane and transcript as it was then, as far as their recordings reach; gaps are shown. The session and cross-node timeline is M8 in [23](areas/23-interface-and-observability.md#recording-and-replay).
 21. **Replay.** Threads are kept whole; panes are recorded within a size limit that can be raised. "What happened while I was away" is a question the node can answer, and a failed run can be watched again as far back as its recording reaches.
 22. **Search across everything kept.** One search over the transcripts, the recorded terminal output and the mail that each node still holds and that the person asking may see, on all nodes that can be reached.
 23. **A wall of panes.** The desktop app shows every pane of a team as a live thumbnail. The node sends each at the rate its size deserves.

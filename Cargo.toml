@@ -2,7 +2,7 @@
 resolver = "3"
 # Only the crates that exist: a crate is created when its track starts
 # (plans/05-decisions.md, decision 18).
-members = ["crates/seam-base", "crates/seam-proto", "crates/seam-store", "xtask"]
+members = ["crates/seam-base", "crates/seam-proto", "crates/seam-store", "crates/seam-vt", "xtask"]
 
 [workspace.package]
 version = "0.0.0"
@@ -25,6 +25,7 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["float_roundtrip", "raw_value"] }
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
+unicode-width = "=0.2.3"
 
 [workspace.lints.rust]
 # `seam-sys` will be the one exception, with a `// SAFETY:` comment per block.

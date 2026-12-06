@@ -1,0 +1,19 @@
+[package]
+name = "seam-safety"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The capability set travels on the protocol and into the journal: serde for both forms.
+serde = { workspace = true }
+# Every public protocol type derives its schema (plans/02, "Rules for code").
+schemars = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

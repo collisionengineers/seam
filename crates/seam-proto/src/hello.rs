@@ -4,11 +4,11 @@
 use std::fmt;
 
 use schemars::JsonSchema;
-use seam_base::{ClientId, NodeId};
+use seam_base::{ClientId, Name, NodeId};
 use serde::{Deserialize, Serialize};
 
 use crate::open_enum::open_enum;
-use crate::{Error, VersionMismatchData};
+use crate::{Error, RawJson, VersionMismatchData};
 
 /// The method name.
 pub const METHOD: &str = "hello";
@@ -47,10 +47,10 @@ impl ProtocolVersion {
             "this side speaks protocol {self}, the peer speaks {peer}: \
              the major versions differ, so update the older one"
         );
-        Err(Error::with_data(
-            message,
-            &VersionMismatchData { protocol: self },
-        ))
+        let data = VersionMismatchData { protocol: self };
+        // Either way an error comes out: `internal` if the data cannot be
+        // encoded.
+        Err(Error::with_data(message, &data).unwrap_or_else(|failure| failure))
     }
 }
 
@@ -69,7 +69,13 @@ pub struct Capability(pub String);
 
 open_enum! {
     /// Something a connection may do.
-    pub enum Permission {
+    ///
+    /// ```compile_fail
+    /// use seam_proto::hello::Permission;
+    /// // This would be sent as `admin` and read back as `Permission::Admin`.
+    /// let permission = Permission::Unknown("admin".into());
+    /// ```
+    pub enum Permission, unknown UnknownPermission {
         /// See objects and their events.
         Observe = "observe",
         /// Type into panes and threads.
@@ -89,7 +95,7 @@ open_enum! {
 
 open_enum! {
     /// What kind of program the client is.
-    pub enum ClientKind {
+    pub enum ClientKind, unknown UnknownClientKind {
         /// The terminal client.
         Tui = "tui",
         /// The desktop app.
@@ -167,7 +173,7 @@ pub struct NodeInfo {
     /// The node's stable ID.
     pub id: NodeId,
     /// The node's name, as in `@node/…`.
-    pub name: String,
+    pub name: Name,
     /// The version of the program.
     pub version: String,
     /// Which build of that version.
@@ -192,6 +198,55 @@ pub struct Limits {
     pub key_retention_seconds: u64,
 }
 
+/// The effective capability set of the agent a connection acts for
+/// (`plans/areas/17-safety.md`, "Principals and capabilities").
+///
+/// **Provisional:** its Rust type is being written in pull request #51 and takes
+/// the place of this one there. Until then it is any JSON object, carried as the
+/// text it arrived as.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct CapabilitySet(RawJson);
+
+impl CapabilitySet {
+    /// The set in `json`, if that is a JSON object.
+    #[must_use]
+    pub fn new(json: RawJson) -> Option<Self> {
+        json.get().starts_with('{').then_some(Self(json))
+    }
+
+    /// The object as JSON.
+    #[must_use]
+    pub fn json(&self) -> &RawJson {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for CapabilitySet {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::new(RawJson::deserialize(deserializer)?)
+            .ok_or_else(|| serde::de::Error::custom("a capability set is a JSON object"))
+    }
+}
+
+impl JsonSchema for CapabilitySet {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "CapabilitySet".into()
+    }
+
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        concat!(module_path!(), "::CapabilitySet").into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "object",
+            "description": "The effective capability set of an agent (area 17). \
+                            Provisional until pull request #51.",
+        })
+    }
+}
+
 /// The result of `hello`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HelloResult {
@@ -203,8 +258,12 @@ pub struct HelloResult {
     pub capabilities: Vec<Capability>,
     /// What this connection may do.
     pub granted: Vec<Permission>,
+    /// For agents and extensions, the effective capability set of the agent they
+    /// act for; absent for people's clients. Provisional (pull request #51).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability_set: Option<CapabilitySet>,
     /// The ID of this connection.
-    pub session: ClientId,
+    pub client: ClientId,
     /// The limits of this connection.
     pub limits: Limits,
 }

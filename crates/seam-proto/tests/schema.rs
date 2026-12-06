@@ -4,8 +4,8 @@
 
 use schemars::{JsonSchema, schema_for};
 use seam_proto::hello::{
-    Capability, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits, NodeInfo,
-    Permission, ProtocolVersion, Token,
+    Capability, CapabilitySet, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits,
+    NodeInfo, Permission, ProtocolVersion, Token,
 };
 use seam_proto::{
     ConflictData, Cursor, Error, ErrorCode, LimitData, LimitKind, UnsupportedData,
@@ -18,9 +18,7 @@ fn schema<T: JsonSchema>() -> Value {
     assert!(
         schema["description"]
             .as_str()
-            .is_some_and(|d| !d.is_empty())
-            || schema.get("oneOf").is_some()
-            || schema.get("anyOf").is_some(),
+            .is_some_and(|d| !d.is_empty()),
         "no description: {schema}"
     );
     schema
@@ -65,14 +63,23 @@ fn structs() {
     all_required::<ClientInfo>(&["name", "version", "kind"]);
     all_required::<NodeInfo>(&["id", "name", "version", "build"]);
     all_required::<HelloParams>(&["protocol", "client", "identity", "capabilities", "want"]);
-    all_required::<HelloResult>(&[
+    let result = [
         "protocol",
         "node",
         "capabilities",
         "granted",
-        "session",
+        "client",
         "limits",
-    ]);
+    ];
+    let mut properties = result.to_vec();
+    properties.push("capability_set");
+    object::<HelloResult>(&properties, &result);
+    assert_eq!(schema::<CapabilitySet>()["type"], "object");
+    // The node's name is an address name, with its pattern.
+    assert_eq!(
+        schema::<NodeInfo>()["$defs"]["Name"]["pattern"],
+        schema::<seam_base::Name>()["pattern"]
+    );
     all_required::<Limits>(&[
         "max_frame_bytes",
         "max_json_depth",

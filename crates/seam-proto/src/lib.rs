@@ -9,9 +9,11 @@ mod open_enum;
 mod cursor;
 mod error;
 pub mod hello;
+mod raw;
 
-pub use cursor::{Cursor, CursorParts};
+pub use cursor::{Cursor, CursorParts, UnreadableCursor};
 pub use error::{
-    ConflictData, Error, ErrorCode, ErrorData, LimitData, LimitKind, UnsupportedData,
-    VersionMismatchData,
+    ConflictData, Error, ErrorCode, ErrorData, LimitData, LimitKind, UnknownErrorCode,
+    UnknownLimitKind, UnsupportedData, VersionMismatchData,
 };
+pub use raw::RawJson;

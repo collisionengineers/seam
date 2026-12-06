@@ -3,7 +3,7 @@
 
 /// Serde and schema implementations that go through `Display` and `FromStr`.
 macro_rules! string_wire {
-    ($name:ident, $description:expr) => {
+    ($name:ident, $pattern:expr, $description:expr) => {
         impl serde::Serialize for $name {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 serializer.collect_str(self)
@@ -29,6 +29,7 @@ macro_rules! string_wire {
             fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
                 schemars::json_schema!({
                     "type": "string",
+                    "pattern": $pattern,
                     "description": $description,
                 })
             }

@@ -19,4 +19,6 @@ All of these are JSON strings. Only one spelling of each is accepted.
 | `SessionId`, `WindowId`, `PaneId`, `ThreadId`, `ClientId` | prefix (`ses`, `win`, `pane`, `thr`, `cli`), the node's 16 hex digits, incarnation, counter | `pane_00000000000000ab_3_17` |
 | `Address` | `session:window.pane`, `team/agent` or `#task`, each optionally after `@node/` | `@rowan/main:1.0` |
 
-A name inside an address is not empty and has no white space, control character or `@ / : . #`.
+A name inside an address, a node's name included, is not empty and has no white space, control
+character, format character (bidirectional overrides, zero-width characters, the byte order mark)
+or `@ / : . #`. The schemas publish these forms as patterns.

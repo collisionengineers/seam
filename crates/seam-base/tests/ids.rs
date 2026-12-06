@@ -4,6 +4,7 @@ use std::fmt::{Debug, Display};
 use std::str::FromStr;
 
 use proptest::prelude::*;
+use regex::Regex;
 use schemars::{JsonSchema, schema_for};
 use seam_base::{ClientId, Error, Incarnation, NodeId, PaneId, SessionId, ThreadId, WindowId};
 use serde::Serialize;
@@ -28,6 +29,24 @@ fn only_canonical<T: Display + FromStr>(text: &str) -> Result<(), TestCaseError>
         prop_assert_eq!(id.to_string(), text);
     }
     Ok(())
+}
+
+/// The `pattern` a type publishes in its schema.
+fn pattern<T: JsonSchema>() -> Regex {
+    let schema = schema_for!(T).to_value();
+    let Some(pattern) = schema["pattern"].as_str() else {
+        panic!("no pattern: {schema}");
+    };
+    match Regex::new(pattern) {
+        Ok(regex) => regex,
+        Err(error) => panic!("{error}"),
+    }
+}
+
+/// The schema and the parser take the same side on `text`.
+fn agree<T: JsonSchema + FromStr>(text: &str, accepted: bool) {
+    assert_eq!(pattern::<T>().is_match(text), accepted, "schema, {text:?}");
+    assert_eq!(text.parse::<T>().is_ok(), accepted, "parser, {text:?}");
 }
 
 fn number() -> impl Strategy<Value = u64> {
@@ -65,8 +84,13 @@ proptest! {
     /// extra parts far more often than with arbitrary text.
     #[test]
     fn near_ids_are_canonical_or_refused(
-        text in "(node|pane|thr)?_?[0-9a-fA-F+]{0,18}(_[0-9+-]{0,21}){0,3}"
+        // At most 19 digits, so that every number fits and the schema's pattern
+        // and the parser must agree.
+        text in "(node|pane|thr)?_?([0-9a-f]{16}|[0-9a-fA-F+]{0,18})(_[0-9+-]{0,19}){0,3}"
     ) {
+        prop_assert_eq!(pattern::<NodeId>().is_match(&text), text.parse::<NodeId>().is_ok());
+        prop_assert_eq!(pattern::<PaneId>().is_match(&text), text.parse::<PaneId>().is_ok());
+        prop_assert_eq!(pattern::<ThreadId>().is_match(&text), text.parse::<ThreadId>().is_ok());
         only_canonical::<NodeId>(&text)?;
         only_canonical::<PaneId>(&text)?;
         only_canonical::<ThreadId>(&text)?;
@@ -121,6 +145,33 @@ fn assert_string_schema<T: JsonSchema>(name: &str) {
             .is_some_and(|d| !d.is_empty()),
         "{name}"
     );
+}
+
+#[test]
+fn schema_and_parser_on_examples() {
+    let tail = "_00000000000000ab_3_17";
+    agree::<NodeId>("node_00000000000000ab", true);
+    agree::<SessionId>(&format!("ses{tail}"), true);
+    agree::<WindowId>(&format!("win{tail}"), true);
+    agree::<PaneId>(&format!("pane{tail}"), true);
+    agree::<ThreadId>(&format!("thr{tail}"), true);
+    agree::<ClientId>(&format!("cli{tail}"), true);
+    for text in [
+        "not-an-id",
+        "thr_00000000000000ab_3_17",
+        "pane_00000000000000AB_3_17",
+        "pane_00000000000000ab_03_17",
+        "pane_00000000000000ab_3",
+        "pane_00000000000000ab_3_17\n",
+        " pane_00000000000000ab_3_17",
+    ] {
+        agree::<PaneId>(text, false);
+    }
+    agree::<NodeId>("node_ab", false);
+    // The one thing the pattern leaves to the parser: a number beyond 64 bits.
+    let large = "pane_00000000000000ab_3_18446744073709551616";
+    assert!(pattern::<PaneId>().is_match(large));
+    assert!(large.parse::<PaneId>().is_err());
 }
 
 #[test]

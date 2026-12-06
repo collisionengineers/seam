@@ -48,6 +48,7 @@ impl FromStr for NodeId {
 
 string_wire!(
     NodeId,
+    "^node_[0-9a-f]{16}$",
     "The stable ID of a node: `node_` and 16 lower-case hex digits."
 );
 
@@ -151,9 +152,12 @@ macro_rules! object_id {
 
         string_wire!(
             $name,
+            // The pattern cannot say that the two numbers fit in 64 bits.
+            concat!("^", $prefix, "_[0-9a-f]{16}_(0|[1-9][0-9]*)_(0|[1-9][0-9]*)$"),
             concat!(
                 "The ID of ", $what, ": `", $prefix,
-                "_`, the node's 16 hex digits, `_`, its incarnation, `_`, a counter."
+                "_`, the node's 16 hex digits, `_`, its incarnation, `_`, a counter. ",
+                "Both numbers are below 2^64."
             )
         );
     };

@@ -8,8 +8,16 @@ use std::str::FromStr;
 use crate::Error;
 use crate::wire::string_wire;
 
-/// One name inside an [`Address`]: not empty, and without white space, control
-/// characters or any of `@ / : . #`.
+/// The regular expression of one [`Name`], for the schemas.
+macro_rules! name_pattern {
+    () => {
+        r"[^@/:.#\p{White_Space}\p{Cc}\p{Cf}]+"
+    };
+}
+
+/// One name inside an [`Address`], a node's name included: not empty, and
+/// without white space, control characters, format characters (bidirectional
+/// overrides, zero-width characters, the byte order mark) or any of `@ / : . #`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Name(String);
 
@@ -31,7 +39,8 @@ impl FromStr for Name {
     type Err = Error;
 
     fn from_str(text: &str) -> Result<Self, Error> {
-        let forbidden = |c: char| c.is_whitespace() || c.is_control() || "@/:.#".contains(c);
+        let forbidden =
+            |c: char| c.is_whitespace() || c.is_control() || is_format(c) || "@/:.#".contains(c);
         if text.is_empty() || text.contains(forbidden) {
             return Err(Error::Name {
                 text: text.to_owned(),
@@ -41,9 +50,40 @@ impl FromStr for Name {
     }
 }
 
+/// Unicode's general category `Cf`, which the standard library does not expose.
+/// `tests/addresses.rs` compares every character with the tables of `regex`.
+const fn is_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{600}'..='\u{605}'
+            | '\u{61c}'
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}'
+            | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0001}'
+            | '\u{e0020}'..='\u{e007f}'
+    )
+}
+
 string_wire!(
     Name,
-    "A name inside an address: not empty, without white space, control characters or any of `@ / : . #`."
+    concat!("^", name_pattern!(), "$"),
+    "A name inside an address, a node's name included: not empty, without white space, \
+     control or format characters or any of `@ / : . #`."
 );
 
 /// What an [`Address`] points at.
@@ -138,5 +178,22 @@ impl FromStr for Address {
 
 string_wire!(
     Address,
+    concat!(
+        "^(@",
+        name_pattern!(),
+        "/)?(",
+        name_pattern!(),
+        ":",
+        name_pattern!(),
+        r"\.",
+        name_pattern!(),
+        "|",
+        name_pattern!(),
+        "/",
+        name_pattern!(),
+        "|#",
+        name_pattern!(),
+        ")$"
+    ),
     "A path a person types: `session:window.pane`, `team/agent` or `#task`, each optionally after `@node/`."
 );

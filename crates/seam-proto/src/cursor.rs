@@ -4,8 +4,6 @@ use schemars::JsonSchema;
 use seam_base::Incarnation;
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, ErrorCode};
-
 /// The format of the text inside a cursor.
 const FORMAT: &str = "1";
 
@@ -17,6 +15,12 @@ const FORMAT: &str = "1";
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Cursor(String);
+
+/// The text of a [`Cursor`] is not in a format this build writes. This is not a
+/// protocol error: the node answers such a cursor with `resync`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("unreadable cursor")]
+pub struct UnreadableCursor;
 
 /// What is inside a [`Cursor`]. For the node that issues and serves cursors;
 /// clients have no use for it.
@@ -52,11 +56,10 @@ impl Cursor {
     ///
     /// # Errors
     ///
-    /// [`ErrorCode::InvalidParams`] if this is not a cursor in a format this
-    /// build writes.
-    pub fn parts(&self) -> Result<CursorParts, Error> {
-        self.read()
-            .ok_or_else(|| Error::new(ErrorCode::InvalidParams, "unreadable cursor"))
+    /// [`UnreadableCursor`] if this is not a cursor in a format this build
+    /// writes.
+    pub fn parts(&self) -> Result<CursorParts, UnreadableCursor> {
+        self.read().ok_or(UnreadableCursor)
     }
 
     fn read(&self) -> Option<CursorParts> {

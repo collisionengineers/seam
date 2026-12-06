@@ -3,3 +3,5 @@
 /plan-overview.html
 *.swp
 .DS_Store
+# Per machine: written by `cargo xtask setup`.
+/.cargo/local.toml

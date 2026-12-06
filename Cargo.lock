@@ -341,6 +341,7 @@ dependencies = [
  "crc",
  "futures-channel",
  "proptest",
+ "seam-proto",
  "serde",
  "serde_json",
  "tempfile",

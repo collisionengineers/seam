@@ -1,15 +1,18 @@
 //! The node's append-only journal and single committer.
 
+mod calls;
 mod committer;
 mod files;
 mod journal;
 
 use std::{io, path::PathBuf};
 
+use seam_proto::ErrorCode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+pub use calls::KEY_RETENTION;
 pub use committer::{Committer, Proposer};
 pub use journal::scan;
 
@@ -39,6 +42,47 @@ pub struct Event {
     pub payload: Value,
 }
 
+/// The caller's idempotency key within one authenticated principal and method.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct CallKey {
+    /// Caller-chosen key.
+    pub key: String,
+    /// Authenticated caller, supplied by the node.
+    pub principal: String,
+    /// Canonical protocol method name.
+    pub method: String,
+}
+
+/// Metadata and result that commit atomically with the effects of a keyed call.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KeyedCall {
+    /// Scoped key for this call.
+    #[serde(flatten)]
+    pub scope: CallKey,
+    /// Stable digest of the canonical request parameters, supplied by the node.
+    pub fingerprint: String,
+    /// Proposed result on submission and authoritative result after commit.
+    pub result: Value,
+}
+
+impl KeyedCall {
+    fn has_identity(&self) -> bool {
+        !self.scope.key.is_empty()
+            && !self.scope.principal.is_empty()
+            && !self.scope.method.is_empty()
+            && !self.fingerprint.is_empty()
+    }
+}
+
+/// The result returned after a new commit or on replay of a retained key.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CommitResult {
+    /// Sequence of the original commit.
+    pub seq: u64,
+    /// The stored result of a keyed call. An unkeyed commit has no stored result.
+    pub result: Option<Value>,
+}
+
 /// One atomic commit recovered from disk or published after sync.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Record {
@@ -50,6 +94,9 @@ pub struct Record {
     pub time: u64,
     /// Changes delivered in this order at this journal sequence.
     pub events: Vec<Event>,
+    /// Original call metadata and exact result for a keyed commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<KeyedCall>,
 }
 
 /// The durable changes to make if the expected revisions still match.
@@ -62,6 +109,8 @@ pub struct Proposal {
     pub expects: std::collections::BTreeMap<String, u64>,
     /// One or more changes to commit atomically, in order.
     pub events: Vec<Change>,
+    /// Optional keyed call. A matching retry returns the original result.
+    pub call: Option<KeyedCall>,
 }
 
 /// A proposal rejection, journal format error, or I/O failure.
@@ -75,6 +124,9 @@ pub enum Error {
         /// Revision at the point the proposal was checked.
         current: u64,
     },
+    /// A retained key was submitted with a different request fingerprint.
+    #[error("key_reused: idempotency key was used with other parameters")]
+    KeyReused,
     /// The proposal cannot form a valid commit.
     #[error("invalid proposal: {0}")]
     InvalidProposal(&'static str),
@@ -114,4 +166,17 @@ pub enum Error {
     /// Failure opening, reading, writing or syncing the journal.
     #[error("journal I/O: {0}")]
     Io(#[from] io::Error),
+}
+
+impl Error {
+    /// Returns the stable protocol code for a revision conflict, key reuse or
+    /// stopped committer. Other errors describe local validation or journal failures.
+    pub fn protocol_code(&self) -> Option<ErrorCode> {
+        match self {
+            Self::Conflict { .. } => Some(ErrorCode::Conflict),
+            Self::KeyReused => Some(ErrorCode::KeyReused),
+            Self::StoreFault => Some(ErrorCode::StoreFault),
+            _ => None,
+        }
+    }
 }

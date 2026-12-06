@@ -10,10 +10,11 @@ publish.workspace = true
 serde = { workspace = true }
 # Every public protocol type derives its schema (plans/02, "Rules for code").
 schemars = { workspace = true }
+# The one schema that is written by hand (`Limit`) and the tests.
+serde_json = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
-serde_json = { workspace = true }
 
 [lints]
 workspace = true

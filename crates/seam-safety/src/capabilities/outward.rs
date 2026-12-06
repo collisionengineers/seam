@@ -41,20 +41,7 @@ impl Outward {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::*;
-    use crate::cut::Cut;
-
-    #[test]
-    fn only_what_both_list_and_not_listed_means_no() {
-        let asked: BTreeSet<Outward> = [Outward::Push, Outward::Merge].into();
-        let parent: BTreeSet<Outward> = [Outward::Merge, Outward::Cloud].into();
-        assert_eq!(asked.cut_from(&parent), [Outward::Merge].into());
-        assert_eq!(asked.cut_from(&BTreeSet::new()), BTreeSet::new());
-        assert!(asked.cut_from(&parent).is_within(&parent));
-        assert!(!asked.is_within(&parent));
-    }
 
     #[test]
     fn the_names_on_the_wire() {
@@ -78,5 +65,7 @@ mod tests {
             let json = serde_json::to_string(&outward).unwrap();
             assert_eq!(serde_json::from_str::<Outward>(&json).unwrap(), outward);
         }
+        assert!(serde_json::from_str::<Outward>("\"PullRequest\"").is_err());
+        assert!(serde_json::from_str::<Outward>("\"force_push\"").is_err());
     }
 }

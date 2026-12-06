@@ -1,24 +1,43 @@
 //! Property tests of the capability set: the "done when" of 17/F1, that a set cut from a parent is
 //! within the parent for random sets, and that no field escapes the cut.
+//!
+//! The oracle here never calls the crate's cut or containment check: it computes every leaf of the
+//! expected cut on its own, from the spelling of paths and the ruling on rules, and asks of each
+//! leaf whether it permits what the parent permits. So weakening or dropping any one per-field
+//! check in the crate fails here, not just the check that uses it.
 
 use std::collections::BTreeSet;
 use std::ops::Range;
-use std::path::{Path, PathBuf};
 
 use proptest::prelude::*;
 use schemars::schema_for;
 use seam_safety::{
-    Budget, Capabilities, CapabilityCut, Effect, Field, Fs, Hosts, Matcher, Mode, Net, Outward,
-    Roots, Rule, Spawn,
+    Budget, Capabilities, CapabilityCut, Cuttable, Depth, Effect, EffectiveCapabilities, Field, Fs,
+    Hosts, Limit, Matcher, McpTarget, Mode, Net, Outward, Root, Roots, Rule, Spawn,
 };
 
-/// Sample paths: absolute, the last one spelled with `..`. They are checked against roots and
-/// never used as roots.
-const ABSOLUTE: [&str; 12] = [
+/// Roots of a `/` tree, so that pairs with one under the other come up.
+const UNIX_ROOTS: [&str; 10] = [
+    "/", "/a", "/a/b", "/a/b/c", "/a/c", "/ab", "/b", "/b/c", "/x", "/x/y",
+];
+/// The same tree in drive and share spellings.
+const WINDOWS_ROOTS: [&str; 8] = [
+    "C:\\",
+    "C:\\a",
+    "C:\\a\\b",
+    "c:/a/b/c",
+    "C:\\a\\c",
+    "D:\\b",
+    "\\\\server\\share\\",
+    "\\\\server\\share\\a\\b",
+];
+/// Sample paths: every root above, and a few more below them.
+const SAMPLES: [&str; 22] = [
     "/",
     "/a",
     "/a/b",
     "/a/b/c",
+    "/a/b/c/d",
     "/a/c",
     "/ab",
     "/b",
@@ -26,19 +45,21 @@ const ABSOLUTE: [&str; 12] = [
     "/x",
     "/x/y",
     "/x/y/z",
-    "/a/b/../d",
+    "/x/z",
+    "C:\\",
+    "C:\\a",
+    "C:\\a\\b",
+    "C:\\a\\b\\c",
+    "C:\\a\\b\\c\\d",
+    "C:\\a\\c",
+    "D:\\b",
+    "\\\\server\\share\\",
+    "\\\\server\\share\\a\\b\\c",
 ];
-/// Absolute paths, comparable.
-const COMPARABLE: [&str; 11] = [
-    "/", "/a", "/a/b", "/a/b/c", "/a/c", "/ab", "/b", "/b/c", "/x", "/x/y", "/x/y/z",
-];
-/// Spellings a cut cannot compare: relative, or with `..` in them.
-const UNCOMPARABLE: [&str; 7] = ["", ".", "a", "a/b", "./a", "/a/../b", "/a/./b"];
-/// Relative spellings only: a set of these is cut to nothing, whatever the parent has.
-const RELATIVE: [&str; 4] = ["", ".", "a", "a/b"];
 
 const NAMES: [&str; 6] = ["read", "write", "shell", "search", "ask", "todo"];
-const MCP: [&str; 4] = ["docs", "docs/search", "git", "git/commit"];
+const MCP: [&str; 4] = ["docs", "git", "nope", "org"];
+const TOOLS: [&str; 4] = ["search", "commit", "fetch", "x"];
 const HOST_NAMES: [&str; 5] = [
     "example.com",
     "api.example.com",
@@ -60,36 +81,23 @@ fn names(pool: &'static [&str], size: Range<usize>) -> impl Strategy<Value = BTr
     prop::collection::btree_set(from(pool), size)
 }
 
+fn root(pool: &'static [&str]) -> impl Strategy<Value = Root> {
+    // Spelled any way: the type normalises.
+    from(pool)
+        .prop_map(|spelling| Root::new(&spelling))
+        .prop_filter_map("a root", Result::ok)
+}
+
 fn roots(pool: &'static [&str]) -> impl Strategy<Value = Roots> {
-    prop::collection::vec(from(pool), 0..4).prop_map(|paths| {
-        paths
-            .into_iter()
-            .map(PathBuf::from)
-            .collect::<BTreeSet<_>>()
-            .into()
-    })
+    prop::collection::vec(root(pool), 0..4).prop_map(|roots| roots.into_iter().collect())
 }
 
-/// Roots a cut can compare.
-fn comparable_roots() -> impl Strategy<Value = Roots> {
-    roots(COMPARABLE.as_slice())
-}
-
-/// Roots of any spelling, including ones a cut cannot compare.
 fn any_roots() -> impl Strategy<Value = Roots> {
-    (comparable_roots(), roots(UNCOMPARABLE.as_slice())).prop_map(|(a, b)| {
-        a.iter()
-            .map(Path::to_path_buf)
-            .chain(b.iter().map(Path::to_path_buf))
-            .collect()
-    })
-}
-
-fn fs(
-    read: impl Strategy<Value = Roots> + 'static,
-    write: impl Strategy<Value = Roots> + 'static,
-) -> impl Strategy<Value = Fs> {
-    (read, write).prop_map(|(read, write)| Fs { read, write })
+    (
+        roots(UNIX_ROOTS.as_slice()),
+        roots(WINDOWS_ROOTS.as_slice()),
+    )
+        .prop_map(|(a, b)| a.iter().cloned().chain(b.iter().cloned()).collect())
 }
 
 fn hosts() -> impl Strategy<Value = Hosts> {
@@ -102,22 +110,41 @@ fn hosts() -> impl Strategy<Value = Hosts> {
     ]
 }
 
+fn limit() -> impl Strategy<Value = Limit> {
+    prop_oneof![
+        Just(Limit::Unlimited).boxed(),
+        (0..4u64).prop_map(Limit::Finite).boxed(),
+        any::<u64>().prop_map(Limit::Finite).boxed(),
+    ]
+}
+
+fn depth() -> impl Strategy<Value = Depth> {
+    limit().prop_map(Depth::new)
+}
+
+fn target() -> impl Strategy<Value = McpTarget> {
+    prop_oneof![
+        from(MCP.as_slice()).prop_map(McpTarget::Server).boxed(),
+        (from(MCP.as_slice()), from(TOOLS.as_slice()))
+            .prop_map(|(server, tool)| McpTarget::Tool { server, tool })
+            .boxed(),
+    ]
+}
+
 fn rule() -> impl Strategy<Value = Rule> {
     (
         prop_oneof![Just(Effect::Allow), Just(Effect::Ask), Just(Effect::Deny)],
         prop_oneof![
             from(NAMES.as_slice()).prop_map(Matcher::Tool).boxed(),
-            prop::collection::vec(from(WORDS.as_slice()), 0..3)
-                .prop_map(Matcher::CommandPrefix)
+            (
+                from(WORDS.as_slice()),
+                prop::collection::vec(from(WORDS.as_slice()), 0..2),
+            )
+                .prop_map(|(program, args)| Matcher::CommandPrefix { program, args })
                 .boxed(),
             from(GLOBS.as_slice()).prop_map(Matcher::PathGlob).boxed(),
             from(HOST_NAMES.as_slice()).prop_map(Matcher::Host).boxed(),
-            (
-                from(MCP.as_slice()),
-                prop::option::of(from(WORDS.as_slice()))
-            )
-                .prop_map(|(server, tool)| Matcher::Mcp { server, tool })
-                .boxed(),
+            target().prop_map(Matcher::Mcp).boxed(),
         ],
         from(REASONS.as_slice()),
     )
@@ -131,8 +158,8 @@ fn rule() -> impl Strategy<Value = Rule> {
 fn spawn() -> impl Strategy<Value = Spawn> {
     (
         any::<bool>(),
-        prop::option::of(any::<u64>()),
-        prop::option::of(any::<u64>()),
+        limit(),
+        depth(),
         names(PROFILES.as_slice(), 0..3),
         names(NODES.as_slice(), 0..2),
     )
@@ -146,81 +173,551 @@ fn spawn() -> impl Strategy<Value = Spawn> {
 }
 
 fn budget() -> impl Strategy<Value = Budget> {
-    (
-        prop::option::of(any::<u64>()),
-        prop::option::of(any::<u64>()),
-        prop::option::of(any::<u64>()),
-        prop::option::of(any::<u64>()),
-        prop::option::of(any::<u64>()),
-    )
-        .prop_map(|(tokens, cost, wall_time, processes, memory)| Budget {
+    (limit(), limit(), limit(), limit(), limit()).prop_map(
+        |(tokens, cost, wall_time, processes, memory)| Budget {
             tokens,
             cost,
             wall_time,
             processes,
             memory,
-        })
+        },
+    )
 }
 
-fn capabilities_with(files: impl Strategy<Value = Fs>) -> impl Strategy<Value = Capabilities> {
+fn capabilities() -> impl Strategy<Value = Capabilities> {
     (
         (0..5u8).prop_map(|i| Mode::ALL[usize::from(i)]),
         prop::collection::vec(rule(), 0..4),
-        files,
+        (any_roots(), any_roots()),
         hosts().prop_map(|hosts| Net { hosts }),
         names(NAMES.as_slice(), 0..5),
-        names(MCP.as_slice(), 0..3),
+        prop::collection::btree_set(target(), 0..3),
         spawn(),
         prop::collection::btree_set((0..7u8).prop_map(|i| Outward::ALL[usize::from(i)]), 0..5),
         budget(),
         names(HOST_NAMES.as_slice(), 0..3),
     )
         .prop_map(
-            |(mode, rules, fs, net, tools, mcp, spawn, outward, budget, answer_approvals_for)| {
-                Capabilities {
-                    mode,
-                    rules,
-                    fs,
-                    net,
-                    tools,
-                    mcp,
-                    spawn,
-                    outward,
-                    budget,
-                    answer_approvals_for,
-                }
+            |(
+                mode,
+                rules,
+                (read, write),
+                net,
+                tools,
+                mcp,
+                spawn,
+                outward,
+                budget,
+                answer_approvals_for,
+            )| Capabilities {
+                mode,
+                rules,
+                fs: Fs { read, write },
+                net,
+                tools,
+                mcp,
+                spawn,
+                outward,
+                budget,
+                answer_approvals_for,
             },
         )
 }
 
-/// Any set, including roots a cut cannot compare.
-fn capabilities() -> impl Strategy<Value = Capabilities> {
-    capabilities_with(fs(any_roots(), any_roots()))
+// ---- The oracle: every leaf computed from scratch, with no call into the crate's cut.
+
+/// The anchor and segments of a spelling, as the test reads them.
+fn parts(spelling: &str) -> (String, Vec<&str>) {
+    if let Some(after) = spelling.strip_prefix("\\\\") {
+        let mut it = after.split('\\');
+        let server = it.next().unwrap_or_default();
+        let share = it.next().unwrap_or_default();
+        return (
+            format!("share:{server}/{share}"),
+            it.filter(|s| !s.is_empty()).collect(),
+        );
+    }
+    if let Some(after) = spelling.strip_prefix('/') {
+        return (
+            "/".to_owned(),
+            after.split('/').filter(|s| !s.is_empty()).collect(),
+        );
+    }
+    (
+        format!("{}:", &spelling[..2]),
+        spelling[3..]
+            .split('\\')
+            .filter(|s| !s.is_empty())
+            .collect(),
+    )
 }
 
-/// A set whose roots a cut can compare.
-fn clean_capabilities() -> impl Strategy<Value = Capabilities> {
-    capabilities_with(fs(comparable_roots(), comparable_roots()))
+/// Whether `path` is under `root`, by spelling.
+fn under(root: &str, path: &str) -> bool {
+    let (root_anchor, root_parts) = parts(root);
+    let (path_anchor, path_parts) = parts(path);
+    root_anchor == path_anchor && path_parts.starts_with(&root_parts[..])
+}
+
+fn oracle_allows(roots: &Roots, path: &str) -> bool {
+    roots.iter().any(|root| under(root.as_str(), path))
+}
+
+fn oracle_roots(asked: &Roots, ceiling: &Roots) -> Roots {
+    let mut common = BTreeSet::new();
+    for a in asked.iter() {
+        for b in ceiling.iter() {
+            if under(b.as_str(), a.as_str()) {
+                common.insert(a.clone());
+            } else if under(a.as_str(), b.as_str()) {
+                common.insert(b.clone());
+            }
+        }
+    }
+    common.into()
+}
+
+fn oracle_hosts(asked: &Hosts, ceiling: &Hosts) -> Hosts {
+    match (asked, ceiling) {
+        (Hosts::All, _) => ceiling.clone(),
+        (_, Hosts::All) => asked.clone(),
+        (Hosts::None, _) | (_, Hosts::None) => Hosts::None,
+        (Hosts::List(a), Hosts::List(b)) => Hosts::List(a.intersection(b).cloned().collect()),
+    }
+}
+
+fn oracle_host_allows(hosts: &Hosts, host: &str) -> bool {
+    match hosts {
+        Hosts::All => true,
+        Hosts::None => false,
+        Hosts::List(list) => list.contains(host),
+    }
+}
+
+/// Whether a target is within a grant: a tool is within its server; anything within itself.
+fn target_within(target: &McpTarget, grant: &McpTarget) -> bool {
+    match (target, grant) {
+        (McpTarget::Tool { server, tool }, McpTarget::Server(s)) => server == s && !tool.is_empty(),
+        _ => target == grant,
+    }
+}
+
+fn oracle_mcp(asked: &BTreeSet<McpTarget>, ceiling: &BTreeSet<McpTarget>) -> BTreeSet<McpTarget> {
+    let mut common = BTreeSet::new();
+    for a in asked {
+        for b in ceiling {
+            // The deeper of the two when one covers the other.
+            if target_within(a, b) {
+                common.insert(a.clone());
+            } else if target_within(b, a) {
+                common.insert(b.clone());
+            }
+        }
+    }
+    common
+}
+
+/// The ruling on rules: the parent's asks and denies, then the child's asks and denies, then the
+/// allows both have; nothing twice.
+fn oracle_rules(asked: &[Rule], ceiling: &[Rule]) -> Vec<Rule> {
+    let mut out: Vec<Rule> = Vec::new();
+    for rule in ceiling {
+        if rule.effect != Effect::Allow && !out.contains(rule) {
+            out.push(rule.clone());
+        }
+    }
+    for rule in asked {
+        let both = rule.effect != Effect::Allow || ceiling.contains(rule);
+        if both && !out.contains(rule) {
+            out.push(rule.clone());
+        }
+    }
+    out
+}
+
+fn min(a: Limit, b: Limit) -> Limit {
+    if a <= b { a } else { b }
+}
+
+fn oracle_depth(asked: Depth, ceiling: Depth) -> Depth {
+    let one_less = match ceiling.limit() {
+        Limit::Unlimited => Limit::Unlimited,
+        Limit::Finite(0) => Limit::Finite(0),
+        Limit::Finite(n) => Limit::Finite(n - 1),
+    };
+    Depth::new(min(asked.limit(), one_less))
+}
+
+/// The whole cut, leaf by leaf.
+fn oracle_cut(requested: &Capabilities, parent: &Capabilities) -> Capabilities {
+    let max_depth = oracle_depth(requested.spawn.max_depth, parent.spawn.max_depth);
+    Capabilities {
+        mode: if requested.mode <= parent.mode {
+            requested.mode
+        } else {
+            parent.mode
+        },
+        rules: oracle_rules(&requested.rules, &parent.rules),
+        fs: Fs {
+            read: oracle_roots(&requested.fs.read, &parent.fs.read),
+            write: oracle_roots(&requested.fs.write, &parent.fs.write),
+        },
+        net: Net {
+            hosts: oracle_hosts(&requested.net.hosts, &parent.net.hosts),
+        },
+        tools: requested
+            .tools
+            .intersection(&parent.tools)
+            .cloned()
+            .collect(),
+        mcp: oracle_mcp(&requested.mcp, &parent.mcp),
+        spawn: Spawn {
+            max_depth,
+            may: requested.spawn.may && parent.spawn.may && max_depth.limit().is_positive(),
+            max_children: min(requested.spawn.max_children, parent.spawn.max_children),
+            profiles: requested
+                .spawn
+                .profiles
+                .intersection(&parent.spawn.profiles)
+                .cloned()
+                .collect(),
+            nodes: requested
+                .spawn
+                .nodes
+                .intersection(&parent.spawn.nodes)
+                .cloned()
+                .collect(),
+        },
+        outward: requested
+            .outward
+            .intersection(&parent.outward)
+            .copied()
+            .collect(),
+        budget: Budget {
+            tokens: min(requested.budget.tokens, parent.budget.tokens),
+            cost: min(requested.budget.cost, parent.budget.cost),
+            wall_time: min(requested.budget.wall_time, parent.budget.wall_time),
+            processes: min(requested.budget.processes, parent.budget.processes),
+            memory: min(requested.budget.memory, parent.budget.memory),
+        },
+        answer_approvals_for: requested
+            .answer_approvals_for
+            .intersection(&parent.answer_approvals_for)
+            .cloned()
+            .collect(),
+    }
+}
+
+/// Whether `child` is within `parent` as a capability set, leaf by leaf, each asked directly:
+/// does it permit anything the parent does not?
+fn oracle_within(child: &Capabilities, parent: &Capabilities) -> Vec<Field> {
+    let mut escapes = Vec::new();
+    if child.mode > parent.mode {
+        escapes.push(Field::Mode);
+    }
+    let allows_are_parents = child
+        .rules
+        .iter()
+        .all(|r| r.effect != Effect::Allow || parent.rules.contains(r));
+    let restrictions_kept = parent
+        .rules
+        .iter()
+        .all(|r| r.effect == Effect::Allow || child.rules.contains(r));
+    if !(allows_are_parents && restrictions_kept) {
+        escapes.push(Field::Rules);
+    }
+    for (field, below, above) in [
+        (Field::FsRead, &child.fs.read, &parent.fs.read),
+        (Field::FsWrite, &child.fs.write, &parent.fs.write),
+    ] {
+        if below
+            .iter()
+            .any(|r| !above.iter().any(|a| under(a.as_str(), r.as_str())))
+        {
+            escapes.push(field);
+        }
+    }
+    if !hosts_cover(&parent.net.hosts, &child.net.hosts) {
+        escapes.push(Field::NetHosts);
+    }
+    if child.tools.iter().any(|t| !parent.tools.contains(t)) {
+        escapes.push(Field::Tools);
+    }
+    for target in &child.mcp {
+        if !parent.mcp.iter().any(|grant| target_within(target, grant)) {
+            escapes.push(Field::Mcp);
+        }
+    }
+    if child.spawn.may && !(parent.spawn.may && parent.spawn.max_depth.limit().is_positive()) {
+        escapes.push(Field::SpawnMay);
+    }
+    if child.spawn.max_depth.limit() > parent.spawn.max_depth.limit().minus_one() {
+        escapes.push(Field::SpawnMaxDepth);
+    }
+    if child.spawn.max_children > parent.spawn.max_children {
+        escapes.push(Field::SpawnMaxChildren);
+    }
+    if !child.spawn.profiles.is_subset(&parent.spawn.profiles) {
+        escapes.push(Field::SpawnProfiles);
+    }
+    if !child.spawn.nodes.is_subset(&parent.spawn.nodes) {
+        escapes.push(Field::SpawnNodes);
+    }
+    if !child.outward.is_subset(&parent.outward) {
+        escapes.push(Field::Outward);
+    }
+    if child.budget.tokens > parent.budget.tokens {
+        escapes.push(Field::BudgetTokens);
+    }
+    if child.budget.cost > parent.budget.cost {
+        escapes.push(Field::BudgetCost);
+    }
+    if child.budget.wall_time > parent.budget.wall_time {
+        escapes.push(Field::BudgetWallTime);
+    }
+    if child.budget.processes > parent.budget.processes {
+        escapes.push(Field::BudgetProcesses);
+    }
+    if child.budget.memory > parent.budget.memory {
+        escapes.push(Field::BudgetMemory);
+    }
+    if !child
+        .answer_approvals_for
+        .is_subset(&parent.answer_approvals_for)
+    {
+        escapes.push(Field::AnswerApprovalsFor);
+    }
+    escapes.sort_unstable();
+    escapes.dedup();
+    escapes
+}
+
+/// Whether `part` permits only what `grant` permits, leaf by leaf, as plain inclusion: the
+/// relation a request stands in to what it was given. Only depth and the spawn switch differ from
+/// `oracle_within`, where a child is one level below its parent.
+fn oracle_included(part: &Capabilities, grant: &Capabilities) -> Vec<Field> {
+    let mut escapes = Vec::new();
+    if part.mode > grant.mode {
+        escapes.push(Field::Mode);
+    }
+    if part
+        .rules
+        .iter()
+        .any(|r| r.effect == Effect::Allow && !grant.rules.contains(r))
+    {
+        escapes.push(Field::Rules);
+    }
+    for (field, below, above) in [
+        (Field::FsRead, &part.fs.read, &grant.fs.read),
+        (Field::FsWrite, &part.fs.write, &grant.fs.write),
+    ] {
+        if below
+            .iter()
+            .any(|r| !above.iter().any(|a| under(a.as_str(), r.as_str())))
+        {
+            escapes.push(field);
+        }
+    }
+    if !hosts_cover(&grant.net.hosts, &part.net.hosts) {
+        escapes.push(Field::NetHosts);
+    }
+    if !grant.tools.is_superset(&part.tools) {
+        escapes.push(Field::Tools);
+    }
+    if part
+        .mcp
+        .iter()
+        .any(|t| !grant.mcp.iter().any(|g| target_within(t, g)))
+    {
+        escapes.push(Field::Mcp);
+    }
+    if part.spawn.may && !grant.spawn.may {
+        escapes.push(Field::SpawnMay);
+    }
+    if part.spawn.max_depth.limit() > grant.spawn.max_depth.limit() {
+        escapes.push(Field::SpawnMaxDepth);
+    }
+    if part.spawn.max_children > grant.spawn.max_children {
+        escapes.push(Field::SpawnMaxChildren);
+    }
+    if !grant.spawn.profiles.is_superset(&part.spawn.profiles) {
+        escapes.push(Field::SpawnProfiles);
+    }
+    if !grant.spawn.nodes.is_superset(&part.spawn.nodes) {
+        escapes.push(Field::SpawnNodes);
+    }
+    if !grant.outward.is_superset(&part.outward) {
+        escapes.push(Field::Outward);
+    }
+    if part.budget.tokens > grant.budget.tokens {
+        escapes.push(Field::BudgetTokens);
+    }
+    if part.budget.cost > grant.budget.cost {
+        escapes.push(Field::BudgetCost);
+    }
+    if part.budget.wall_time > grant.budget.wall_time {
+        escapes.push(Field::BudgetWallTime);
+    }
+    if part.budget.processes > grant.budget.processes {
+        escapes.push(Field::BudgetProcesses);
+    }
+    if part.budget.memory > grant.budget.memory {
+        escapes.push(Field::BudgetMemory);
+    }
+    if !grant
+        .answer_approvals_for
+        .is_superset(&part.answer_approvals_for)
+    {
+        escapes.push(Field::AnswerApprovalsFor);
+    }
+    escapes
+}
+
+/// The leaves in which the request lost something: `narrowed_fields`, computed on its own.
+fn oracle_narrowed(requested: &Capabilities, effective: &Capabilities) -> BTreeSet<Field> {
+    let mut narrowed = BTreeSet::new();
+    if requested.mode > effective.mode {
+        narrowed.insert(Field::Mode);
+    }
+    if requested
+        .rules
+        .iter()
+        .any(|r| r.effect == Effect::Allow && !effective.rules.contains(r))
+    {
+        narrowed.insert(Field::Rules);
+    }
+    for (field, below, above) in [
+        (Field::FsRead, &requested.fs.read, &effective.fs.read),
+        (Field::FsWrite, &requested.fs.write, &effective.fs.write),
+    ] {
+        if below
+            .iter()
+            .any(|r| !above.iter().any(|a| under(a.as_str(), r.as_str())))
+        {
+            narrowed.insert(field);
+        }
+    }
+    if !hosts_cover(&effective.net.hosts, &requested.net.hosts) {
+        narrowed.insert(Field::NetHosts);
+    }
+    if !effective.tools.is_superset(&requested.tools) {
+        narrowed.insert(Field::Tools);
+    }
+    if requested
+        .mcp
+        .iter()
+        .any(|t| !effective.mcp.iter().any(|g| target_within(t, g)))
+    {
+        narrowed.insert(Field::Mcp);
+    }
+    if requested.spawn.may && !effective.spawn.may {
+        narrowed.insert(Field::SpawnMay);
+    }
+    if requested.spawn.max_depth.limit() > effective.spawn.max_depth.limit() {
+        narrowed.insert(Field::SpawnMaxDepth);
+    }
+    if requested.spawn.max_children > effective.spawn.max_children {
+        narrowed.insert(Field::SpawnMaxChildren);
+    }
+    if !effective
+        .spawn
+        .profiles
+        .is_superset(&requested.spawn.profiles)
+    {
+        narrowed.insert(Field::SpawnProfiles);
+    }
+    if !effective.spawn.nodes.is_superset(&requested.spawn.nodes) {
+        narrowed.insert(Field::SpawnNodes);
+    }
+    if !effective.outward.is_superset(&requested.outward) {
+        narrowed.insert(Field::Outward);
+    }
+    if requested.budget.tokens > effective.budget.tokens {
+        narrowed.insert(Field::BudgetTokens);
+    }
+    if requested.budget.cost > effective.budget.cost {
+        narrowed.insert(Field::BudgetCost);
+    }
+    if requested.budget.wall_time > effective.budget.wall_time {
+        narrowed.insert(Field::BudgetWallTime);
+    }
+    if requested.budget.processes > effective.budget.processes {
+        narrowed.insert(Field::BudgetProcesses);
+    }
+    if requested.budget.memory > effective.budget.memory {
+        narrowed.insert(Field::BudgetMemory);
+    }
+    if !effective
+        .answer_approvals_for
+        .is_superset(&requested.answer_approvals_for)
+    {
+        narrowed.insert(Field::AnswerApprovalsFor);
+    }
+    narrowed
+}
+
+/// Whether every host `asked` reaches, `granted` reaches.
+fn hosts_cover(granted: &Hosts, asked: &Hosts) -> bool {
+    match asked {
+        Hosts::All => *granted == Hosts::All,
+        Hosts::None => true,
+        Hosts::List(list) => list.iter().all(|host| oracle_host_allows(granted, host)),
+    }
 }
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(1024))]
 
-    /// The "done when" of the issue: effective ⊆ parent, for random sets.
+    /// The "done when" of the issue, with an oracle: the effective set permits nothing, leaf by
+    /// leaf, that the parent does not.
     #[test]
     fn the_effective_set_is_within_the_parent(requested in capabilities(), parent in capabilities()) {
-        let cut = CapabilityCut::cut(requested, &parent);
-        prop_assert!(cut.effective.is_within(&parent));
+        let cut = CapabilityCut::cut(requested, &EffectiveCapabilities::ceiling(parent.clone()));
+        prop_assert!(oracle_within(cut.effective.set(), &parent).is_empty());
+        prop_assert!(cut.effective.set().is_within(&parent));
     }
 
-    /// The cut is of both: effective ⊆ requested too.
+    /// The cut is of both: the effective set permits only what the requested set permits, as a
+    /// plain inclusion (a request's depth is not a parent's).
     #[test]
     fn the_effective_set_is_within_the_request(requested in capabilities(), parent in capabilities()) {
-        let cut = CapabilityCut::cut(requested, &parent);
-        prop_assert!(cut.effective.is_within(&cut.requested));
+        let cut = CapabilityCut::cut(requested.clone(), &EffectiveCapabilities::ceiling(parent.clone()));
+        prop_assert!(oracle_included(cut.effective.set(), &requested).is_empty());
+        prop_assert!(cut.effective.set().is_part_of(&requested));
+        // And nothing of what it permits is lost by asking again for it.
+        prop_assert!(cut.effective.set().cut_from(&parent).is_part_of(cut.effective.set()));
     }
 
-    /// A child's child is within its grandparent: capabilities only shrink down the tree.
+    /// Every leaf of the cut is the oracle's leaf.
+    #[test]
+    fn every_leaf_of_the_cut_is_the_oracle_s(requested in capabilities(), parent in capabilities()) {
+        let cut = CapabilityCut::cut(requested.clone(), &EffectiveCapabilities::ceiling(parent.clone()));
+        prop_assert_eq!(cut.effective.set(), &oracle_cut(&requested, &parent));
+    }
+
+    /// What is reported as narrowed is what the request lost, leaf by leaf, and nothing else.
+    #[test]
+    fn narrowed_fields_are_the_leaves_the_request_lost(requested in capabilities(), parent in capabilities()) {
+        let cut = CapabilityCut::cut(requested.clone(), &EffectiveCapabilities::ceiling(parent.clone()));
+        prop_assert_eq!(cut.narrowed_fields(), oracle_narrowed(&requested, cut.effective.set()));
+    }
+
+    /// What `is_within` and `is_part_of` say, the oracle says: for the two sets, and for the cut
+    /// of either by the other, in both relations.
+    #[test]
+    fn containment_agrees_with_the_oracle(requested in capabilities(), parent in capabilities()) {
+        prop_assert_eq!(requested.is_within(&parent), oracle_within(&requested, &parent).is_empty());
+        prop_assert_eq!(parent.is_within(&requested), oracle_within(&parent, &requested).is_empty());
+        prop_assert_eq!(requested.is_part_of(&parent), oracle_included(&requested, &parent).is_empty());
+        prop_assert_eq!(parent.is_part_of(&requested), oracle_included(&parent, &requested).is_empty());
+        let both = requested.cut_from(&parent);
+        prop_assert_eq!(both.is_within(&parent), oracle_within(&both, &parent).is_empty());
+        prop_assert_eq!(both.is_part_of(&requested), oracle_included(&both, &requested).is_empty());
+        let back = both.cut_from(&requested);
+        prop_assert!(back.is_part_of(&both) && back.is_within(&requested));
+    }
+
+    /// A child's child is within every ancestor, and depth wears down by one a level.
     #[test]
     fn a_grandchild_is_within_its_grandparent(
         grandparent in capabilities(),
@@ -229,27 +726,110 @@ proptest! {
     ) {
         let child = parent.cut_from(&grandparent);
         let grandchild = requested.cut_from(&child);
-        prop_assert!(grandchild.is_within(&grandparent));
-        prop_assert!(grandchild.is_within(&parent));
-        prop_assert!(grandchild.is_within(&requested));
+        for ancestor in [&grandparent, &parent] {
+            prop_assert!(oracle_within(&grandchild, ancestor).is_empty(), "{ancestor:?}");
+        }
+        prop_assert!(oracle_included(&grandchild, &requested).is_empty());
+        // The grandchild's depth is one less than its parent's, which is one less than the
+        // grandparent's or the request's, whichever is smaller.
+        let one_less = |d: Depth| match d.limit() {
+            Limit::Unlimited => Limit::Unlimited,
+            Limit::Finite(n) => Limit::Finite(n.saturating_sub(1)),
+        };
+        let child_depth = Depth::new(min(parent.spawn.max_depth.limit(), one_less(grandparent.spawn.max_depth)));
+        prop_assert_eq!(child.spawn.max_depth, child_depth);
+        prop_assert_eq!(grandchild.spawn.max_depth, Depth::new(min(requested.spawn.max_depth.limit(), one_less(child_depth))));
     }
 
-    /// Cutting a set from itself, or cutting a cut again, changes nothing.
+    /// Each leaf's containment check on its own: a set that is the parent's except for one leaf,
+    /// widened, is not within the parent, in both relations, whatever the other leaves say. This
+    /// is what catches a `within` that always says yes: random pairs escape in some other leaf too
+    /// often to show it.
     #[test]
-    fn cutting_twice_changes_nothing(requested in clean_capabilities(), parent in clean_capabilities()) {
-        prop_assert_eq!(parent.cut_from(&parent), parent.clone());
+    fn a_single_widened_leaf_is_caught(parent in capabilities(), leaf in 0..19u8, bump in 0..3u8) {
+        let mut child = parent.clone();
+        let widened = match Field::ALL[usize::from(leaf)] {
+            Field::Mode => {
+                child.mode = Mode::ALL[(parent.mode as usize + 1).min(4)];
+                child.mode != parent.mode
+            }
+            Field::Rules => {
+                child.rules.push(Rule { effect: Effect::Allow, matcher: Matcher::Tool("zzz".to_owned()), reason: String::new() });
+                true
+            }
+            Field::FsRead => {
+                child.fs.read = [Root::new("/zzz-widened").unwrap_or_else(|e| panic!("{e}"))].into_iter().chain(parent.fs.read.iter().cloned()).collect();
+                true
+            }
+            Field::FsWrite => {
+                child.fs.write = [Root::new("C:\\zzz").unwrap_or_else(|e| panic!("{e}"))].into_iter().chain(parent.fs.write.iter().cloned()).collect();
+                true
+            }
+            Field::NetHosts => match &parent.net.hosts {
+                Hosts::All => false,
+                Hosts::None => {
+                    child.net.hosts = Hosts::List(["zzz.example".to_owned()].into());
+                    true
+                }
+                Hosts::List(list) => {
+                    let mut list = list.clone();
+                    list.insert("zzz.example".to_owned());
+                    child.net.hosts = Hosts::List(list);
+                    true
+                }
+            },
+            Field::Tools => child.tools.insert("zzz".to_owned()),
+            Field::Mcp => child.mcp.insert(McpTarget::Server("zzz".to_owned())),
+            Field::SpawnMaxDepth => {
+                child.spawn.max_depth = Depth::new(match parent.spawn.max_depth.limit() {
+                    Limit::Unlimited => return Ok(()),
+                    Limit::Finite(n) => Limit::Finite(n + u64::from(bump) + 1),
+                });
+                true
+            }
+            Field::SpawnMay => {
+                child.spawn.may = true;
+                true
+            }
+            Field::SpawnMaxChildren => {
+                child.spawn.max_children = match parent.spawn.max_children {
+                    Limit::Unlimited => return Ok(()),
+                    Limit::Finite(n) => Limit::Finite(n + u64::from(bump) + 1),
+                };
+                true
+            }
+            Field::SpawnProfiles => child.spawn.profiles.insert("zzz".to_owned()),
+            Field::SpawnNodes => child.spawn.nodes.insert("zzz".to_owned()),
+            Field::Outward => child.outward.insert(Outward::ALL[usize::from(bump % 7)]),
+            Field::BudgetTokens | Field::BudgetCost | Field::BudgetWallTime | Field::BudgetProcesses | Field::BudgetMemory => {
+                let bigger = || if bump == 0 { Limit::Unlimited } else { Limit::Finite(u64::MAX - u64::from(bump)) };
+                match Field::ALL[usize::from(leaf)] {
+                    Field::BudgetTokens => child.budget.tokens = bigger(),
+                    Field::BudgetCost => child.budget.cost = bigger(),
+                    Field::BudgetWallTime => child.budget.wall_time = bigger(),
+                    Field::BudgetProcesses => child.budget.processes = bigger(),
+                    Field::BudgetMemory => child.budget.memory = bigger(),
+                    _ => unreachable!(),
+                }
+                [child.budget.tokens > parent.budget.tokens, child.budget.cost > parent.budget.cost, child.budget.wall_time > parent.budget.wall_time, child.budget.processes > parent.budget.processes, child.budget.memory > parent.budget.memory].into_iter().any(|b| b)
+            }
+            Field::AnswerApprovalsFor => child.answer_approvals_for.insert("zzz".to_owned()),
+        };
+        prop_assume!(widened);
+        prop_assert_eq!(child.is_within(&parent), oracle_within(&child, &parent).is_empty(), "{:?}", Field::ALL[usize::from(leaf)]);
+        prop_assert_eq!(child.is_part_of(&parent), oracle_included(&child, &parent).is_empty(), "{:?}", Field::ALL[usize::from(leaf)]);
+    }
+
+    /// Cutting a cut again by the same parent changes nothing.
+    #[test]
+    fn cutting_twice_changes_nothing(requested in capabilities(), parent in capabilities()) {
         let once = requested.cut_from(&parent);
-        prop_assert_eq!(once.cut_from(&parent), once.clone());
-        prop_assert_eq!(requested.cut_from(&once), once);
+        prop_assert_eq!(once.cut_from(&parent), once);
     }
 
-    /// Every field meets the same either way, except the order of the rules, which is the
-    /// parent's first: the cut of `a` from `b` and of `b` from `a` hold the same rules as a set.
+    /// Every field but the order of the rules and the wearing of depth meets the same either way.
     #[test]
-    fn the_cut_is_the_same_either_way_except_the_order_of_rules(
-        a in capabilities(),
-        b in capabilities(),
-    ) {
+    fn the_cut_is_the_same_either_way_except_the_order_of_rules(a in capabilities(), b in capabilities()) {
         let ab = a.cut_from(&b);
         let ba = b.cut_from(&a);
         prop_assert_eq!(ab.mode, ba.mode);
@@ -257,7 +837,9 @@ proptest! {
         prop_assert_eq!(ab.net, ba.net);
         prop_assert_eq!(ab.tools, ba.tools);
         prop_assert_eq!(ab.mcp, ba.mcp);
-        prop_assert_eq!(ab.spawn, ba.spawn);
+        prop_assert_eq!(ab.spawn.max_children, ba.spawn.max_children);
+        prop_assert_eq!(ab.spawn.profiles, ba.spawn.profiles);
+        prop_assert_eq!(ab.spawn.nodes, ba.spawn.nodes);
         prop_assert_eq!(ab.outward, ba.outward);
         prop_assert_eq!(ab.budget, ba.budget);
         prop_assert_eq!(ab.answer_approvals_for, ba.answer_approvals_for);
@@ -265,51 +847,25 @@ proptest! {
         prop_assert!(ba.rules.iter().all(|r| ab.rules.contains(r)));
     }
 
-    /// A path is allowed only if both allow it: the cut is exact for comparable roots.
+    /// A path is allowed only if both allow it, by spelling, on either kind of root.
     #[test]
     fn a_path_is_allowed_only_if_both_allow_it(
-        requested in clean_capabilities(),
-        parent in clean_capabilities(),
-        sample in from(ABSOLUTE.as_slice()),
+        requested in capabilities(),
+        parent in capabilities(),
+        sample in from(SAMPLES.as_slice()),
     ) {
         let cut = requested.cut_from(&parent);
-        let sample = Path::new(&sample);
+        let path = Root::new(&sample).unwrap();
         for (asked, ceiling, effective) in [
             (&requested.fs.read, &parent.fs.read, &cut.fs.read),
             (&requested.fs.write, &parent.fs.write, &cut.fs.write),
         ] {
             prop_assert_eq!(
-                effective.allows(sample),
-                asked.allows(sample) && ceiling.allows(sample)
+                effective.lexical_allows(&path),
+                asked.lexical_allows(&path) && ceiling.lexical_allows(&path)
             );
+            prop_assert_eq!(oracle_allows(effective, &sample), effective.lexical_allows(&path));
         }
-    }
-
-    /// Whatever the spelling of the roots, a cut never allows a path that one of the two does not.
-    #[test]
-    fn a_cut_never_allows_more_than_either(
-        requested in capabilities(),
-        parent in capabilities(),
-        sample in from(ABSOLUTE.as_slice()),
-    ) {
-        let cut = requested.cut_from(&parent);
-        let sample = Path::new(&sample);
-        if cut.fs.read.allows(sample) {
-            prop_assert!(requested.fs.read.allows(sample) && parent.fs.read.allows(sample));
-        }
-        if cut.fs.write.allows(sample) {
-            prop_assert!(requested.fs.write.allows(sample) && parent.fs.write.allows(sample));
-        }
-    }
-
-    /// Relative roots never reach a cut.
-    #[test]
-    fn a_relative_root_is_never_cut(
-        requested in capabilities_with(fs(roots(RELATIVE.as_slice()), roots(RELATIVE.as_slice()))),
-        parent in capabilities(),
-    ) {
-        let cut = requested.cut_from(&parent);
-        prop_assert!(cut.fs.read.is_empty() && cut.fs.write.is_empty());
     }
 
     /// A host is reachable only if both allow it.
@@ -326,22 +882,29 @@ proptest! {
         );
     }
 
-    /// What a cut narrows: `narrowed_fields` names exactly the fields that differ.
+    /// A tool, an outward action, a profile, a node or a principal is granted only if both grant it.
     #[test]
-    fn narrowed_fields_are_the_fields_that_differ(requested in capabilities(), parent in capabilities()) {
-        let cut = CapabilityCut::cut(requested, &parent);
-        let requested = serde_json::to_value(&cut.requested).unwrap();
-        let effective = serde_json::to_value(&cut.effective).unwrap();
-        for field in Field::ALL {
-            prop_assert_eq!(
-                cut.narrowed_fields().contains(&field),
-                requested[field.name()] != effective[field.name()]
-            );
+    fn a_list_entry_is_granted_only_if_both_grant_it(
+        requested in capabilities(),
+        parent in capabilities(),
+        name in from(NAMES.as_slice()),
+        outward in (0..7u8),
+        profile in from(PROFILES.as_slice()),
+        node in from(NODES.as_slice()),
+    ) {
+        let cut = requested.cut_from(&parent);
+        let outward = Outward::ALL[usize::from(outward)];
+        prop_assert_eq!(cut.tools.contains(&name), requested.tools.contains(&name) && parent.tools.contains(&name));
+        prop_assert_eq!(cut.outward.contains(&outward), requested.outward.contains(&outward) && parent.outward.contains(&outward));
+        prop_assert_eq!(cut.spawn.profiles.contains(&profile), requested.spawn.profiles.contains(&profile) && parent.spawn.profiles.contains(&profile));
+        prop_assert_eq!(cut.spawn.nodes.contains(&node), requested.spawn.nodes.contains(&node) && parent.spawn.nodes.contains(&node));
+        for target in requested.mcp.union(&parent.mcp) {
+            let covered = |set: &BTreeSet<McpTarget>| set.iter().any(|g| target_within(target, g));
+            prop_assert_eq!(covered(&cut.mcp), covered(&requested.mcp) && covered(&parent.mcp));
         }
-        prop_assert_eq!(cut.narrowed_fields().is_empty(), cut.requested == cut.effective);
     }
 
-    /// The set survives the wire: text and JSON value round trips, and the keys are the fields.
+    /// The set survives the wire, and the wire carries every field.
     #[test]
     fn the_set_survives_the_wire(set in capabilities()) {
         let text = serde_json::to_string(&set).unwrap();
@@ -349,38 +912,23 @@ proptest! {
         let value = serde_json::to_value(&set).unwrap();
         let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        let mut names: Vec<&str> = Field::ALL.into_iter().map(Field::name).collect();
-        names.sort_unstable();
-        prop_assert_eq!(keys, names);
-        prop_assert_eq!(serde_json::from_value::<Capabilities>(value.clone()).unwrap(), set.clone());
-        let cut = CapabilityCut::cut(set.clone(), &set);
-        let cut_text = serde_json::to_string(&cut).unwrap();
-        prop_assert_eq!(serde_json::from_str::<CapabilityCut>(&cut_text).unwrap(), cut);
+        let top: BTreeSet<&str> = Field::ALL.iter().map(|f| f.name().split('.').next().unwrap()).collect();
+        prop_assert_eq!(keys, top.into_iter().collect::<Vec<_>>());
+        prop_assert_eq!(serde_json::from_value::<Capabilities>(value.clone()).unwrap(), set);
+        for field in Field::ALL {
+            let mut at = &value;
+            for part in field.name().split('.') {
+                at = &at[part];
+                prop_assert!(!at.is_null(), "{} is a leaf", field.name());
+            }
+        }
     }
 }
 
-/// The variants of a schema that are plain strings, in order: what an enum looks like on the wire.
-/// Empty if the schema has no such variants, which the callers' comparisons then fail on.
-fn string_variants(schema: &serde_json::Value) -> Vec<String> {
-    schema["oneOf"]
-        .as_array()
-        .map(|variants| {
-            variants
-                .iter()
-                .filter(|variant| variant["type"] == "string")
-                .filter_map(|variant| variant["const"].as_str())
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// The structural half of "no field escapes the cut": the schema of `Capabilities`, which is
-/// derived from the struct, and `Field::ALL`, which the cut is checked against, must agree. A
-/// field added to the struct without a `Field` variant fails here, and so does a variant without
-/// a field.
+/// The structural half of "no field escapes the cut": every top-level field of the struct has a
+/// leaf, every leaf's path leads into the wire form, and nothing is optional or ignorable.
 #[test]
-fn every_field_of_the_struct_is_a_field_variant_and_no_other() {
+fn every_field_of_the_struct_is_a_leaf_and_nothing_is_assumed() {
     let schema = serde_json::to_value(schema_for!(Capabilities)).unwrap();
     let properties: BTreeSet<&str> = schema["properties"]
         .as_object()
@@ -388,24 +936,70 @@ fn every_field_of_the_struct_is_a_field_variant_and_no_other() {
         .keys()
         .map(String::as_str)
         .collect();
-    let variants: BTreeSet<&str> = Field::ALL.into_iter().map(Field::name).collect();
-    assert_eq!(properties, variants);
-    assert_eq!(properties.len(), Field::ALL.len());
-
-    // And `Field` has every variant on the wire, by the same name.
-    let field_schema = serde_json::to_value(schema_for!(Field)).unwrap();
+    let required: BTreeSet<&str> = schema["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(properties, required, "every field is required");
+    assert_eq!(schema["additionalProperties"], serde_json::json!(false));
+    let top: BTreeSet<&str> = Field::ALL
+        .iter()
+        .map(|f| f.name().split('.').next().unwrap())
+        .collect();
     assert_eq!(
-        string_variants(&field_schema)
-            .into_iter()
-            .collect::<BTreeSet<_>>(),
-        variants
-            .into_iter()
-            .map(str::to_owned)
-            .collect::<BTreeSet<_>>()
+        top, properties,
+        "every field has a leaf, and every leaf is under a field"
     );
+
+    // The parts too: every field required, unknown fields refused.
+    for ty in ["Budget", "Spawn", "Fs", "Net", "Rule"] {
+        let part = &schema["$defs"][ty];
+        let properties: BTreeSet<&str> = part["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let required: BTreeSet<&str> = part["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(properties, required, "{ty}: every field is required");
+        assert_eq!(
+            part["additionalProperties"],
+            serde_json::json!(false),
+            "{ty}: no unknown fields"
+        );
+    }
+    // The leaves of the parts are exactly the leaves the declaration reports.
+    let part_leaves: BTreeSet<String> = Field::ALL
+        .iter()
+        .filter(|f| f.name().contains('.'))
+        .map(|f| f.name().to_owned())
+        .collect();
+    let mut from_schema = BTreeSet::new();
+    for (ty, field) in [
+        ("Budget", "budget"),
+        ("Spawn", "spawn"),
+        ("Fs", "fs"),
+        ("Net", "net"),
+    ] {
+        for key in schema["$defs"][ty]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+        {
+            from_schema.insert(format!("{field}.{key}"));
+        }
+    }
+    assert_eq!(part_leaves, from_schema);
 }
 
-/// The names on the wire, pinned by the schema.
+/// The names on the wire, pinned by the schema and by the one hand-written schema.
 #[test]
 fn the_schema_pins_the_names() {
     let modes = serde_json::to_value(schema_for!(Mode)).unwrap();
@@ -437,20 +1031,134 @@ fn the_schema_pins_the_names() {
             .iter()
             .any(|v| v["properties"]["list"].is_object())
     );
+    // Two explicit forms: a server, or a tool of one; neither reads as the other.
+    let targets = serde_json::to_value(schema_for!(McpTarget)).unwrap();
+    let forms = targets["oneOf"].as_array().unwrap();
+    assert!(
+        forms.iter().any(|f| f["properties"]["server"].is_object()
+            && f["required"] == serde_json::json!(["server"]))
+    );
+    assert!(forms.iter().any(
+        |f| f["properties"]["tool"]["properties"]["server"].is_object()
+            && f["properties"]["tool"]["required"] == serde_json::json!(["server", "tool"])
+    ));
     // Roots is the list of roots itself, not an object with a field.
     let roots = serde_json::to_value(schema_for!(Roots)).unwrap();
     assert_eq!(roots["type"], "array");
-    // Every limit is a number or null, never defaulted: unlimited is said, not assumed.
-    let budget = serde_json::to_value(schema_for!(Budget)).unwrap();
-    for limit in ["tokens", "cost", "wall_time", "processes", "memory"] {
-        assert_eq!(
-            budget["properties"][limit]["type"],
-            serde_json::json!(["integer", "null"])
-        );
-        assert!(budget["properties"][limit].get("default").is_none());
-    }
-    let cost = budget["properties"]["cost"]["description"]
-        .as_str()
+    // A limit is a whole number or the string "unlimited": never null, never missing.
+    let limit = serde_json::to_value(schema_for!(Limit)).unwrap();
+    assert_eq!(
+        limit["oneOf"],
+        serde_json::json!([
+            { "type": "integer", "format": "uint64", "minimum": 0 },
+            { "type": "string", "const": "unlimited" },
+        ])
+    );
+    let depth = serde_json::to_value(schema_for!(Depth)).unwrap();
+    assert!(
+        depth["oneOf"] == limit["oneOf"] || depth["$ref"] == serde_json::json!("#/$defs/Limit"),
+        "a depth is a limit: {depth}"
+    );
+    // The rule's match is "match", and a command prefix needs a program.
+    let rule = serde_json::to_value(schema_for!(Rule)).unwrap();
+    assert!(rule["properties"]["match"].is_object() && rule["properties"].get("matcher").is_none());
+    let matcher = serde_json::to_value(schema_for!(Matcher)).unwrap();
+    let prefix = matcher["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["properties"]["command_prefix"].is_object())
         .unwrap();
-    assert!(cost.contains("millionths"), "{cost}");
+    assert_eq!(
+        prefix["properties"]["command_prefix"]["properties"]["program"]["minLength"],
+        1
+    );
+    // A leaf is its path on the wire, and an effective set is not a wire type at all.
+    assert_eq!(
+        serde_json::to_value(schema_for!(Field)).unwrap()["type"],
+        "string"
+    );
+    let effective = serde_json::to_value(schema_for!(EffectiveCapabilities)).unwrap();
+    assert!(effective["$ref"].is_string() || effective["properties"].is_object());
+}
+
+/// The variants of a schema that are plain strings, in order: what an enum looks like on the wire.
+/// Empty if the schema has no such variants, which the callers' comparisons then fail on.
+fn string_variants(schema: &serde_json::Value) -> Vec<String> {
+    schema["oneOf"]
+        .as_array()
+        .map(|variants| {
+            variants
+                .iter()
+                .filter(|variant| variant["type"] == "string")
+                .filter_map(|variant| variant["const"].as_str())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Nothing on the wire is assumed: omission, misspelling and explicit unlimited are three
+/// different things, and only the last decodes.
+#[test]
+fn the_wire_assumes_nothing() {
+    let set = serde_json::to_value(crate_fixture()).unwrap();
+    let mut missing = set.clone();
+    missing["budget"].as_object_mut().unwrap().remove("tokens");
+    assert!(serde_json::from_value::<Budget>(missing["budget"].clone()).is_err());
+    let mut misspelt = set.clone();
+    misspelt["budget"]["token"] = misspelt["budget"]["tokens"].clone();
+    misspelt["budget"].as_object_mut().unwrap().remove("tokens");
+    assert!(serde_json::from_value::<Budget>(misspelt["budget"].clone()).is_err());
+    let mut null = set.clone();
+    null["budget"]["tokens"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<Budget>(null["budget"].clone()).is_err());
+    let mut unlimited = set.clone();
+    unlimited["budget"]["tokens"] = serde_json::json!("unlimited");
+    assert_eq!(
+        serde_json::from_value::<Budget>(unlimited["budget"].clone())
+            .unwrap()
+            .tokens,
+        Limit::Unlimited
+    );
+    // The whole set with an unknown restriction is refused, never read wider.
+    let mut extra = set.clone();
+    extra["on_ask"] = serde_json::json!("deny");
+    assert!(serde_json::from_value::<Capabilities>(extra).is_err());
+    // A root that is not anchored, or a match with a missing tool, is refused.
+    assert!(serde_json::from_str::<Root>("\"work\"").is_err());
+    assert!(serde_json::from_str::<Matcher>("{\"mcp\":{\"tool\":{\"server\":\"docs\"}}}").is_err());
+    assert!(
+        serde_json::from_str::<Matcher>("{\"mcp\":{\"server\":\"docs\",\"tool\":\"x\"}}").is_err()
+    );
+}
+
+fn crate_fixture() -> Capabilities {
+    Capabilities {
+        mode: Mode::Ask,
+        rules: Vec::new(),
+        fs: Fs {
+            read: [Root::new("/work").unwrap_or_else(|err| panic!("{err}"))].into(),
+            write: Roots::new(),
+        },
+        net: Net { hosts: Hosts::None },
+        tools: BTreeSet::new(),
+        mcp: BTreeSet::new(),
+        spawn: Spawn {
+            may: false,
+            max_children: Limit::Finite(0),
+            max_depth: Depth::new(Limit::Finite(0)),
+            profiles: BTreeSet::new(),
+            nodes: BTreeSet::new(),
+        },
+        outward: BTreeSet::new(),
+        budget: Budget {
+            tokens: Limit::Finite(1),
+            cost: Limit::Finite(1),
+            wall_time: Limit::Finite(1),
+            processes: Limit::Finite(1),
+            memory: Limit::Finite(1),
+        },
+        answer_approvals_for: BTreeSet::new(),
+    }
 }

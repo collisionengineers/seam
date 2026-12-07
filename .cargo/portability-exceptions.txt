@@ -1,0 +1,9 @@
+# Date        Issue  Rule         API prefix  Workspace-relative path                  Reason
+2026-12-07    #52    os-api       std::       crates/seam-store/src/files.rs          Journal file operations move into seam-sys.
+2026-12-07    #52    native-path  std::path   crates/seam-store/src/files.rs          The platform adapter takes native paths until it moves into seam-sys.
+2026-12-07    #77    native-path  std::path   crates/seam-store/src/committer.rs      The committer takes a native journal directory.
+2026-12-07    #77    native-path  std::path   crates/seam-store/src/journal.rs        The journal takes and stores a native directory.
+2026-12-07    #77    native-path  std::path   crates/seam-store/src/lib.rs            The journal error carries a native path.
+2026-12-07    #79    native-path  std::path   crates/seam-vt/src/grid/line.rs          Shell marks carry a native working directory.
+2026-12-07    #78    os-api       std::       xtask/                                   Developer tasks inspect the host and run tools, including on a bare machine.
+2026-12-07    #78    native-path  std::path   xtask/                                   Developer tasks use the build host's filesystem and Cargo paths.

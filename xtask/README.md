@@ -23,3 +23,12 @@ is broken.
 
 Tests: beside the code in `src/`; `tests/bare_machine.rs` runs the bootstrap with no compiler on
 `PATH`.
+
+`cargo xtask check` scans first-party Rust for the [area 24 portability rules](../plans/areas/24-windows.md#what-version-1-must-do-so-this-stays-cheap),
+including source behind platform `cfg`s. It follows modules from Cargo's build targets and skips
+test-only items and test and benchmark targets. The scanner's parser dependencies are for tests;
+`doctor` and `setup` still build without them.
+
+The check prints each entry in [the exception file](../.cargo/portability-exceptions.txt). Keep each
+exception scoped to a rule, API prefix and workspace path, with a date, issue and reason. A trailing
+slash scopes an exception to a directory. Remove an exception when its last matching use is gone.

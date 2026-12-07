@@ -5,6 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# `test-support`: the journal's conformance suite and the test journals, for
+# the tests of other crates (the store's adapter, 14/A3). Never in the default
+# build, and nothing outside the `testing` module is behind it.
+default = []
+test-support = []
+
 [dependencies]
 seam-base.workspace = true
 seam-proto.workspace = true
@@ -13,6 +20,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+# The crate's own tests run the conformance suite, which the feature lets them see.
+seam-agent = { path = ".", features = ["test-support"] }
 proptest.workspace = true
 
 [lints]

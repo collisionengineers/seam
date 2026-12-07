@@ -1,14 +1,14 @@
 //! The thread model: each thread's own items, its place among forks, and the
 //! operations that change it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use seam_base::ThreadId;
 use seam_proto::item::{Item, ItemId, ItemKind};
 use serde_json::Value;
 
 use crate::error::Error;
-use crate::journal::{Journal, Reply};
+use crate::journal::{Call, Journal, Prepared, Record, Reply};
 use crate::operation::Operation;
 
 /// How deep the values of a known kind may nest. The journal's decoder reads
@@ -51,7 +51,8 @@ pub struct Thread {
     items: Vec<Item>,
     /// The last item of the active branch, where the next item goes.
     leaf: Option<ItemId>,
-    /// How many journal records have changed this thread.
+    /// The thread's revision as the journal last gave it: one per record that
+    /// changed it. Counted by the journal, never here.
     revision: u64,
     /// The tree of the own items, indexed.
     ancestry: Ancestry,
@@ -96,8 +97,9 @@ impl Thread {
         self.leaf
     }
 
-    /// How many journal records have changed this thread. The thread's next
-    /// operation is built against this revision.
+    /// The thread's revision: how many journal records have changed it, as
+    /// the journal counts them and gives them back with each record. The
+    /// thread's next record is built against it.
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.revision
@@ -212,64 +214,48 @@ impl Ancestry {
 }
 
 /// Every thread of one host, so that a fork can walk into its origin's items.
-/// A tree changes only through [`Threads::commit`], after the journal has the
-/// record; [`Threads::replay`] builds the same trees from the journal again.
+/// A tree changes only through [`Threads::finish`] and
+/// [`Threads::catch_up`], after the journal has the record; [`Threads::replay`]
+/// builds the same trees from the journal again.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Threads {
     threads: BTreeMap<ThreadId, Thread>,
+    /// The sequence of the last record applied.
+    applied: u64,
+    /// The threads with a record whose outcome is unknown, and the sequence
+    /// after which that record would be.
+    unsettled: BTreeMap<ThreadId, u64>,
+    /// The records applied while a thread was unsettled: past a record that
+    /// may be in the journal, so they are skipped when it is read back.
+    past: BTreeSet<u64>,
 }
 
-/// What a committed operation did.
+/// What a record did to the trees.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Applied {
     /// The journal sequence of the record.
     pub sequence: u64,
-    /// The thread that changed.
-    pub thread: ThreadId,
-    /// The thread's revision now: what its next operation is built against.
-    pub revision: u64,
-    /// The item an append committed, with the ID the thread gave it.
-    pub item: Option<ItemId>,
+    /// When the journal committed it.
+    pub time: u64,
+    /// The items its operations appended, in their order.
+    pub items: Vec<ItemId>,
+    /// The revision of each thread the record changed, as it is after the
+    /// record: what its next record is built against.
+    pub revisions: BTreeMap<ThreadId, u64>,
 }
 
-/// What became of an operation [`Threads::commit`] accepted.
+/// What became of a record the trees checked and the journal answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Committed {
     /// The journal wrote its record and the trees changed.
     Written(Applied),
-    /// The journal already held the operation, under a key it keeps, and
+    /// The journal already held the record, under a key it keeps, and
     /// answered with the sequence of that record. Nothing was written and the
-    /// trees did not change: they hold that record if they were built from the
-    /// journal since it was written, or wrote it themselves.
+    /// trees did not change: they hold that record if they were built from
+    /// the journal since it was written, or wrote it themselves.
     Retained {
-        /// The sequence of the record that already holds the operation.
+        /// The sequence of the record that already holds the call.
         sequence: u64,
-    },
-}
-
-/// What an operation does once it holds. [`Threads::plan`] makes it against
-/// the trees as they are; [`Threads::apply`] carries it out after the journal
-/// has the record.
-#[derive(Debug)]
-enum Plan<'a> {
-    Start {
-        thread: ThreadId,
-        profile: &'a str,
-        folder: &'a str,
-    },
-    Fork {
-        thread: ThreadId,
-        origin: ThreadId,
-        at: ItemId,
-        profile: &'a str,
-        folder: &'a str,
-    },
-    Append {
-        item: Item,
-    },
-    Branch {
-        thread: ThreadId,
-        to: ItemId,
     },
 }
 
@@ -310,6 +296,21 @@ impl Threads {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.threads.is_empty()
+    }
+
+    /// The sequence of the last record these trees hold. Zero for none.
+    #[must_use]
+    pub fn applied(&self) -> u64 {
+        self.applied
+    }
+
+    /// Whether `thread` has a record whose outcome is unknown
+    /// ([`Error::Unknown`]): it refuses every further operation until the
+    /// journal has been read back from the sequence answered, which
+    /// [`Threads::catch_up`] does.
+    #[must_use]
+    pub fn unsettled(&self, thread: ThreadId) -> Option<u64> {
+        self.unsettled.get(&thread).copied()
     }
 
     /// An item of any loaded thread, by its ID.
@@ -446,98 +447,289 @@ impl Threads {
         }
     }
 
-    /// Checks `op` against the trees as they are, commits it to `journal`, and
-    /// only then changes the tree: nothing is in a tree that is not in the
-    /// journal. An operation the journal already holds changes nothing.
+    /// Checks `operations` against the trees as they are, and says what the
+    /// journal is to write: the revisions they were built against (each
+    /// thread's, and for a fork the origin's too), the threads they change,
+    /// the operations themselves and the call they answer. Nothing changes
+    /// here; the journal is asked with the result ([`Journal::append`]) and
+    /// the trees change only in [`Threads::finish`], once the journal has the
+    /// record.
+    ///
+    /// The operations of one record are applied all or none, so each is
+    /// checked as the ones before it in the record would have left the trees:
+    /// a record of one operation, the common case, against the trees as they
+    /// are; a record of several, against a copy of them that takes the
+    /// operations one by one.
     ///
     /// # Errors
     ///
+    /// [`Error::Unsettled`] if a thread the record changes, or a fork's
+    /// origin, has a record whose outcome is unknown;
     /// [`Error::UnknownThread`], [`Error::AlreadyStarted`],
     /// [`Error::NeedsParent`], [`Error::NoSuchItem`], [`Error::NotVisible`] or
-    /// [`Error::PayloadTooDeep`] if the operation does not hold against the
-    /// trees: nothing is written. [`Error::Conflict`] or [`Error::Store`] from
-    /// the journal: nothing changes.
-    pub fn commit<J: Journal>(
+    /// [`Error::PayloadTooDeep`] if an operation does not hold: nothing is
+    /// written.
+    pub fn prepare(
+        &self,
+        operations: &[Operation],
+        call: Option<&Call>,
+    ) -> Result<Prepared, Error> {
+        for op in operations {
+            self.settled(op)?;
+        }
+        // Checked before anything is copied: an item that nests too deep to
+        // be read back nests too deep to be cloned one level at a time.
+        match operations {
+            [] => {}
+            [op] => self.check(op)?,
+            _ => {
+                let mut scratch = self.clone();
+                for op in operations {
+                    scratch.check(op)?;
+                    scratch.apply(op).map_err(|why| Error::Store {
+                        why: why.to_string(),
+                    })?;
+                }
+            }
+        }
+        Ok(Prepared {
+            expects: self.expectations(operations),
+            changes: operations.iter().map(Operation::thread).collect(),
+            operations: operations.to_vec(),
+            call: call.cloned(),
+        })
+    }
+
+    /// Whether every thread the record depends on is settled.
+    fn settled(&self, op: &Operation) -> Result<(), Error> {
+        let origin = match op {
+            Operation::Fork { origin, .. } => Some(*origin),
+            _ => None,
+        };
+        for thread in [Some(op.thread()), origin].into_iter().flatten() {
+            if let Some(since) = self.unsettled.get(&thread) {
+                return Err(Error::Unsettled {
+                    thread,
+                    since: *since,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// The revisions `operations` were built against: each one's thread's,
+    /// and for a fork the origin's too, since the fork was decided from the
+    /// origin's tree.
+    fn expectations(&self, operations: &[Operation]) -> BTreeMap<ThreadId, u64> {
+        let mut expects = BTreeMap::new();
+        for op in operations {
+            expects.insert(op.thread(), self.revision_of(op.thread()));
+            if let Operation::Fork { origin, .. } = op {
+                expects.insert(*origin, self.revision_of(*origin));
+            }
+        }
+        expects
+    }
+
+    fn revision_of(&self, thread: ThreadId) -> u64 {
+        self.get(thread).map_or(0, Thread::revision)
+    }
+
+    /// Prepares `operations`, writes them to `journal` as one record and
+    /// applies what the journal says: nothing is in a tree that is not in the
+    /// journal, and a record the journal already holds changes nothing.
+    ///
+    /// The trees and the journal are held across the await: this is for a
+    /// host that owns both and no other task commits in between. A host that
+    /// shares them uses the two phases, [`Threads::prepare`] and
+    /// [`Threads::finish`], and releases the trees before the journal is
+    /// awaited. Others may still have committed in between; then the record
+    /// is read back with what came before it.
+    ///
+    /// # Errors
+    ///
+    /// What [`Threads::prepare`] answers: nothing is written. What
+    /// [`Threads::finish`] answers.
+    pub async fn commit<J: Journal>(
         &mut self,
         journal: &mut J,
-        op: &Operation,
+        operations: &[Operation],
+        call: Option<&Call>,
     ) -> Result<Committed, Error> {
-        let plan = self.plan(op)?;
-        let expects = self.expectations(op);
-        match journal.append(&expects, op)? {
-            Reply::Written(sequence) => Ok(Committed::Written(self.apply(plan, sequence)?)),
-            Reply::Retained(sequence) => Ok(Committed::Retained { sequence }),
+        let prepared = self.prepare(operations, call)?;
+        let reply = journal.append(&prepared).await;
+        // Records were committed by others in between: the journal is read
+        // back from what these trees hold, and the record applied with them.
+        if let Ok(Reply::Written(record)) = &reply
+            && record.sequence > self.applied + 1
+        {
+            let sequence = record.sequence;
+            let applied = self.catch_up(journal).await?;
+            return match applied.iter().find(|applied| applied.sequence == sequence) {
+                Some(applied) => Ok(Committed::Written(applied.clone())),
+                None => Err(Error::Store {
+                    why: format!("record {sequence} is not in the journal after it was written"),
+                }),
+            };
+        }
+        self.finish(prepared, reply)
+    }
+
+    /// Applies the journal's answer to a record the trees prepared. A record
+    /// the journal wrote is applied whole; one it already held changes
+    /// nothing; a record whose outcome is unknown is not applied and leaves
+    /// its threads refusing further operations until
+    /// [`Threads::catch_up`].
+    ///
+    /// # Errors
+    ///
+    /// The journal's error, as it was; [`Error::Behind`] for a record that
+    /// does not follow the ones these trees hold; [`Error::Corrupt`] for a
+    /// written record that does not hold against the trees as they are.
+    pub fn finish(
+        &mut self,
+        prepared: Prepared,
+        reply: Result<Reply, Error>,
+    ) -> Result<Committed, Error> {
+        let Prepared { changes, .. } = prepared;
+        match reply {
+            Ok(Reply::Written(record)) => {
+                if record.sequence > self.applied + 1 {
+                    return Err(Error::Behind {
+                        applied: self.applied,
+                        sequence: record.sequence,
+                    });
+                }
+                Ok(Committed::Written(self.apply_record(record)?))
+            }
+            Ok(Reply::Retained(record)) => Ok(Committed::Retained {
+                sequence: record.sequence,
+            }),
+            Err(error @ Error::Unknown { .. }) => {
+                // It may or may not be in the journal, after everything these
+                // trees hold: reading back from there settles it.
+                let since = self.applied;
+                for thread in &changes {
+                    self.unsettled.insert(*thread, since);
+                }
+                Err(error)
+            }
+            Err(error) => Err(error),
         }
     }
 
     /// Rebuilds every tree from the journal's records in sequence order, each
-    /// checked against the trees as they stand.
+    /// checked against the trees as they stand: the same trees a host that
+    /// committed them live holds.
     ///
     /// # Errors
     ///
     /// [`Error::Corrupt`] for a record that does not hold, with the sequence
     /// of the record; the journal's own errors otherwise.
-    pub fn replay<J: Journal>(journal: &mut J) -> Result<Self, Error> {
+    pub async fn replay<J: Journal>(journal: &J) -> Result<Self, Error> {
         let mut trees = Self::new();
-        for record in journal.replay()? {
-            let sequence = record.sequence;
-            let plan = trees
-                .plan(&record.operation)
-                .map_err(|cause| Error::Corrupt {
-                    sequence,
-                    cause: Box::new(cause),
-                })?;
-            trees
-                .apply(plan, sequence)
-                .map_err(|cause| Error::Corrupt {
-                    sequence,
-                    cause: Box::new(cause),
-                })?;
-        }
+        trees.catch_up(journal).await?;
         Ok(trees)
     }
 
-    /// Whether `op` holds against the trees as they are, and what it will do.
-    fn plan<'a>(&self, op: &'a Operation) -> Result<Plan<'a>, Error> {
+    /// Applies what the journal holds that these trees do not, in sequence
+    /// order and each checked against the trees as they stand: the records
+    /// after the last one applied and, while a thread's record's outcome is
+    /// unknown, after that record too, so that it is applied if it is in the
+    /// journal and is not if it is not. A thread is settled by it. Answers
+    /// what was applied, in order.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Corrupt`] for a record that does not hold, with the sequence
+    /// of the record; the journal's own errors otherwise. The records before
+    /// it stay applied, and the threads stay as they were.
+    pub async fn catch_up<J: Journal>(&mut self, journal: &J) -> Result<Vec<Applied>, Error> {
+        // Past the earliest uncertain record, what was applied while a thread
+        // was unsettled is known: it is skipped.
+        let since = self
+            .unsettled
+            .values()
+            .copied()
+            .min()
+            .unwrap_or(self.applied);
+        let mut applied = Vec::new();
+        for record in journal.replay(since).await? {
+            if self.past.contains(&record.sequence) {
+                continue;
+            }
+            applied.push(self.apply_record(record)?);
+        }
+        self.unsettled.clear();
+        self.past.clear();
+        Ok(applied)
+    }
+
+    /// Applies one record these trees do not hold yet: each of its operations
+    /// checked against the trees as they stand, then carried out; then the
+    /// revisions it gives.
+    fn apply_record(&mut self, record: Record) -> Result<Applied, Error> {
+        let sequence = record.sequence;
+        let invalid = |cause: Error| Error::Corrupt {
+            sequence,
+            cause: Box::new(cause),
+        };
+        for thread in record.operations.iter().map(Operation::thread) {
+            if !record.revisions.contains_key(&thread) {
+                return Err(invalid(Error::Store {
+                    why: format!("thread {thread} is changed but has no revision"),
+                }));
+            }
+        }
+        let mut items = Vec::new();
+        for op in &record.operations {
+            self.check(op).map_err(invalid)?;
+            items.extend(self.apply(op).map_err(invalid)?);
+        }
+        for (thread, revision) in &record.revisions {
+            match self.threads.get_mut(thread) {
+                Some(model) => model.revision = *revision,
+                None => {
+                    return Err(invalid(Error::Store {
+                        why: format!("no record started thread {thread}"),
+                    }));
+                }
+            }
+        }
+        self.applied = self.applied.max(sequence);
+        if !self.unsettled.is_empty() {
+            self.past.insert(sequence);
+        }
+        Ok(Applied {
+            sequence,
+            time: record.time,
+            items,
+            revisions: record.revisions,
+        })
+    }
+
+    /// Whether `op` holds against the trees as they are.
+    fn check(&self, op: &Operation) -> Result<(), Error> {
         match op {
-            Operation::Start {
-                thread,
-                profile,
-                folder,
-            } => {
+            Operation::Start { thread, .. } | Operation::Fork { thread, .. } => {
                 if self.threads.contains_key(thread) {
                     return Err(Error::AlreadyStarted { thread: *thread });
                 }
-                Ok(Plan::Start {
-                    thread: *thread,
-                    profile,
-                    folder,
-                })
             }
-            Operation::Fork {
-                thread,
-                origin,
-                at,
-                profile,
-                folder,
-            } => {
-                if self.threads.contains_key(thread) {
-                    return Err(Error::AlreadyStarted { thread: *thread });
+            Operation::Append { thread, .. } | Operation::Branch { thread, .. } => {
+                if !self.threads.contains_key(thread) {
+                    return Err(Error::UnknownThread { thread: *thread });
                 }
-                self.check_visible(*origin, *at)?;
-                Ok(Plan::Fork {
-                    thread: *thread,
-                    origin: *origin,
-                    at: *at,
-                    profile,
-                    folder,
-                })
             }
+        }
+        match op {
+            Operation::Start { .. } => {}
+            Operation::Fork { origin, at, .. } => self.check_visible(*origin, *at)?,
             Operation::Append {
                 thread,
                 parent,
-                origin,
                 kind,
+                ..
             } => {
                 let model = self
                     .get(*thread)
@@ -554,69 +746,37 @@ impl Threads {
                         limit: MAX_VALUE_DEPTH,
                     });
                 }
-                // A thread holds fewer than 2^64 items.
-                let position = position(model.items().len());
-                Ok(Plan::Append {
-                    item: Item {
-                        id: ItemId::new(*thread, position),
-                        parent: *parent,
-                        origin: origin.clone(),
-                        body: kind.clone(),
-                    },
-                })
             }
-            Operation::Branch { thread, to } => {
-                if self.get(*thread).is_none() {
-                    return Err(Error::UnknownThread { thread: *thread });
-                }
-                self.check_visible(*thread, *to)?;
-                Ok(Plan::Branch {
-                    thread: *thread,
-                    to: *to,
-                })
-            }
+            Operation::Branch { thread, to } => self.check_visible(*thread, *to)?,
         }
+        Ok(())
     }
 
-    /// The revisions `op` was built against: its thread's, and for a fork the
-    /// origin's, since the fork was decided from the origin's tree.
-    fn expectations(&self, op: &Operation) -> BTreeMap<ThreadId, u64> {
-        let mut expects = BTreeMap::new();
-        expects.insert(op.thread(), self.revision_of(op.thread()));
-        if let Operation::Fork { origin, .. } = op {
-            expects.insert(*origin, self.revision_of(*origin));
-        }
-        expects
-    }
-
-    fn revision_of(&self, thread: ThreadId) -> u64 {
-        self.get(thread).map_or(0, Thread::revision)
-    }
-
-    /// Carries out a plan that holds, once its record is in the journal.
-    fn apply(&mut self, plan: Plan<'_>, sequence: u64) -> Result<Applied, Error> {
-        let (thread, item) = match plan {
-            Plan::Start {
+    /// Carries out an operation that holds against the trees as they are. The
+    /// thread's revision is not touched: the record's gives it.
+    fn apply(&mut self, op: &Operation) -> Result<Option<ItemId>, Error> {
+        match op {
+            Operation::Start {
                 thread,
                 profile,
                 folder,
             } => {
                 self.threads.insert(
-                    thread,
+                    *thread,
                     Thread {
-                        id: thread,
-                        profile: profile.to_owned(),
-                        folder: folder.to_owned(),
+                        id: *thread,
+                        profile: profile.clone(),
+                        folder: folder.clone(),
                         fork: None,
                         items: Vec::new(),
                         leaf: None,
-                        revision: 1,
+                        revision: 0,
                         ancestry: Ancestry::default(),
                     },
                 );
-                (thread, None)
+                Ok(None)
             }
-            Plan::Fork {
+            Operation::Fork {
                 thread,
                 origin,
                 at,
@@ -624,53 +784,63 @@ impl Threads {
                 folder,
             } => {
                 self.threads.insert(
-                    thread,
+                    *thread,
                     Thread {
-                        id: thread,
-                        profile: profile.to_owned(),
-                        folder: folder.to_owned(),
-                        fork: Some(Fork { origin, at }),
+                        id: *thread,
+                        profile: profile.clone(),
+                        folder: folder.clone(),
+                        fork: Some(Fork {
+                            origin: *origin,
+                            at: *at,
+                        }),
                         items: Vec::new(),
-                        leaf: Some(at),
-                        revision: 1,
+                        leaf: Some(*at),
+                        revision: 0,
                         ancestry: Ancestry::default(),
                     },
                 );
-                (thread, None)
+                Ok(None)
             }
-            Plan::Append { item } => {
-                let thread = item.id.thread();
-                let id = item.id;
-                let own_parent = item
-                    .parent
-                    .filter(|parent| parent.thread() == thread)
+            Operation::Append {
+                thread,
+                parent,
+                origin,
+                kind,
+                ..
+            } => {
+                // A thread holds fewer than 2^64 items.
+                let position = position(self.items_len(*thread));
+                let id = ItemId::new(*thread, position);
+                let own_parent = parent
+                    .filter(|parent| parent.thread() == *thread)
                     .map(ItemId::position);
                 let model = self
                     .threads
-                    .get_mut(&thread)
-                    .ok_or(Error::UnknownThread { thread })?;
-                model.items.push(item);
+                    .get_mut(thread)
+                    .ok_or(Error::UnknownThread { thread: *thread })?;
+                model.items.push(Item {
+                    id,
+                    parent: *parent,
+                    origin: origin.clone(),
+                    body: kind.clone(),
+                });
                 model.ancestry.push(own_parent);
                 model.leaf = Some(id);
-                model.revision += 1;
-                (thread, Some(id))
+                Ok(Some(id))
             }
-            Plan::Branch { thread, to } => {
+            Operation::Branch { thread, to } => {
                 let model = self
                     .threads
-                    .get_mut(&thread)
-                    .ok_or(Error::UnknownThread { thread })?;
-                model.leaf = Some(to);
-                model.revision += 1;
-                (thread, None)
+                    .get_mut(thread)
+                    .ok_or(Error::UnknownThread { thread: *thread })?;
+                model.leaf = Some(*to);
+                Ok(None)
             }
-        };
-        Ok(Applied {
-            sequence,
-            thread,
-            revision: self.revision_of(thread),
-            item,
-        })
+        }
+    }
+
+    fn items_len(&self, thread: ThreadId) -> usize {
+        self.get(thread).map_or(0, |model| model.items.len())
     }
 }
 

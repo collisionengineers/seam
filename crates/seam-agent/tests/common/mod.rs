@@ -2,7 +2,9 @@
 
 #![allow(dead_code)]
 
-use seam_agent::Operation;
+use std::future::Future;
+
+use seam_agent::{Applied, Call, Committed, Error, Journal, Operation, Threads};
 use seam_base::{Incarnation, NodeId, ThreadId};
 use seam_proto::item::{CallId, ItemId, ItemKind, Origin, ToolCall, ToolState, UnknownItem, User};
 use serde_json::Value;
@@ -141,4 +143,47 @@ pub fn shown(forest: &seam_agent::Threads, n: u64) -> Vec<String> {
             format!("{thread}:{}", id.position())
         })
         .collect()
+}
+
+/// Runs one of the crate's futures: they are ready at the first poll.
+pub fn block_on<F: Future>(future: F) -> F::Output {
+    seam_agent::testing::block_on(future)
+}
+
+/// Commits `operations` as one record and applies what the journal says.
+pub fn commit(
+    forest: &mut Threads,
+    journal: &mut impl Journal,
+    operations: &[Operation],
+    call: Option<&Call>,
+) -> Result<Committed, Error> {
+    block_on(forest.commit(journal, operations, call))
+}
+
+/// A commit that must have written its record: what it did.
+pub fn ok_record(
+    forest: &mut Threads,
+    journal: &mut impl Journal,
+    operations: &[Operation],
+) -> Applied {
+    match commit(forest, journal, operations, None) {
+        Ok(Committed::Written(applied)) => applied,
+        Ok(Committed::Retained { sequence }) => panic!("retained at {sequence}"),
+        Err(why) => panic!("{operations:?}: {why}"),
+    }
+}
+
+/// One operation, written: what it did.
+pub fn ok(forest: &mut Threads, journal: &mut impl Journal, op: &Operation) -> Applied {
+    ok_record(forest, journal, std::slice::from_ref(op))
+}
+
+/// Every tree, read back from the journal.
+pub fn replay(journal: &impl Journal) -> Threads {
+    block_on(Threads::replay(journal)).unwrap_or_else(|why| panic!("{why}"))
+}
+
+/// The journal's records, all of them.
+pub fn records(journal: &impl Journal) -> Vec<seam_agent::Record> {
+    block_on(journal.replay(0)).unwrap_or_else(|why| panic!("{why}"))
 }

@@ -400,6 +400,7 @@ name = "seam-agent"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "seam-agent",
  "seam-base",
  "seam-proto",
  "serde",

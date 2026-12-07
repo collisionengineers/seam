@@ -23,7 +23,7 @@ fn origin(n: u64, items: usize) -> (Threads, MemoryJournal, ItemId) {
     let mut parent = None;
     for _ in 0..items {
         let applied = commit(&mut forest, &mut journal, &say(n, parent, "x"));
-        parent = applied.item;
+        parent = applied.items.first().copied();
     }
     (
         forest,
@@ -37,7 +37,7 @@ fn commit(
     journal: &mut MemoryJournal,
     op: &Operation,
 ) -> seam_agent::Applied {
-    match forest.commit(journal, op) {
+    match common::commit(forest, journal, std::slice::from_ref(op), None) {
         Ok(Committed::Written(applied)) => applied,
         Ok(Committed::Retained { sequence }) => panic!("retained at {sequence}"),
         Err(why) => panic!("{op:?}: {why}"),
@@ -226,7 +226,7 @@ fn shared_history_is_not_walked_whatever_its_length() {
     // on 1's branch, and the journal gives the same trees.
     assert_eq!(shown(&large, 2_000 + RUNS - 1), ["2:0"]);
     assert!(!shown(&small, 1_000).is_empty());
-    assert_eq!(Threads::replay(&mut small_journal).expect("holds"), small);
+    assert_eq!(replay(&small_journal), small);
 }
 
 /// The fastest of twenty runs of `each`.

@@ -1,4 +1,5 @@
-//! What the journal holds for a thread: one [`Operation`] per record.
+//! What the journal holds for a thread: one change to one thread's tree is
+//! one [`Operation`], and one record holds one or more of them.
 
 use std::collections::BTreeMap;
 
@@ -8,8 +9,9 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
-/// One change to one thread's tree, committed as one journal record. Applied
-/// in sequence order, the records of every thread rebuild every tree.
+/// One change to one thread's tree. A journal record holds one or more
+/// operations, applied all or none; applied in sequence order, the records
+/// of every thread rebuild every tree.
 ///
 /// On the wire the tag is `op`. The record is read back from its JSON text, so
 /// that an item of a kind this build does not keep keeps that text

@@ -52,15 +52,59 @@ pub enum Error {
         /// The limit.
         limit: usize,
     },
-    /// The journal refused the operation: the thread is at another revision
-    /// than the one the operation was built against. Read it again and decide
-    /// again.
+    /// The journal refused the record: a thread it was built against is at
+    /// another revision than the one named for it, below or above. Read the
+    /// journal again and decide again.
     #[error("thread {thread} is at revision {current}, not the expected one")]
     Conflict {
         /// The thread that changed.
         thread: ThreadId,
         /// Its revision now.
         current: u64,
+    },
+    /// The record came under a key the journal had retained for another
+    /// request. Nothing is written.
+    #[error("idempotency key {key} was used with another request")]
+    KeyReused {
+        /// The key, as the caller sent it.
+        key: String,
+    },
+    /// The journal could not say whether the record is durable: it may or
+    /// may not be in the journal. Every thread the record changes refuses
+    /// further operations ([`Error::Unsettled`]) until the journal has been
+    /// read back from there.
+    #[error("the outcome of the record is unknown: {why}")]
+    Unknown {
+        /// What went wrong.
+        why: String,
+    },
+    /// The thread has a record whose outcome is unknown ([`Error::Unknown`]):
+    /// it refuses every further operation, and no fork is taken from it,
+    /// until the journal has been read back from sequence `since`
+    /// ([`crate::tree::Threads::catch_up`]), which settles it. Other threads
+    /// go on.
+    #[error(
+        "thread {thread} has a record whose outcome is unknown: read the journal back from sequence {since} before committing to it again"
+    )]
+    Unsettled {
+        /// The thread that waits.
+        thread: ThreadId,
+        /// The sequence after which the record would be.
+        since: u64,
+    },
+    /// The journal answered with a record that does not follow the ones
+    /// these trees hold: others were committed in between, which these
+    /// trees cannot know. The record is in the journal;
+    /// [`crate::tree::Threads::catch_up`] applies it with what came before
+    /// it.
+    #[error(
+        "the journal wrote record {sequence}, but these trees hold it up to {applied}: read the rest back"
+    )]
+    Behind {
+        /// The last sequence these trees hold.
+        applied: u64,
+        /// The sequence the journal answered with.
+        sequence: u64,
     },
     /// A record read back from the journal does not hold against the records
     /// before it.

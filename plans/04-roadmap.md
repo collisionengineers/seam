@@ -116,7 +116,7 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 - `29/MC2`, `29/MC2a`, `29/MC2b`, `29/MC2c`, `29/MC3`, `29/MC4`, `29/MC5`, `29/MC5a`, `29/MC5b`, `29/MC6`, `29/MC6a`, `29/MC6b`, `29/MC7`, `29/MC12`, `29/MC12a` give guests the legacy tools and the full negotiated server, with both OAuth discovery patterns tested on loopback. Standard MCP tasks follow the same dynamic run.
 - `29/MC13`, `29/MC14`, `29/MC14a`, `29/MC14c`, `29/MC15`, `29/MC16a`, `29/MC17`, `29/MC17a` add App serving and client text fallback, Events and Skills, and the richer Seam operations after the underlying team packages.
 - `19/G15`, `19/G16`, `19/G16a`, `19/G16b`, `19/G16c`, `19/G16d` qualify Codex subscription, opencode structured and fallback tiers alongside the pinned guest adapters.
-- `28/R12` puts an artifact's card on the phone and opens its questions in the one question sheet `28/R5b`, saved as you tap and sent once; with the app open, no push before `28/R11` ([32](areas/32-artifacts.md)).
+- `28/R12` puts an artifact's card on the phone and opens its questions in the one question sheet `28/R5b`, saved as you tap and sent once; with the app open, no push before `28/R11` and `28/R11b`, M5 ([32](areas/32-artifacts.md)).
 - `15/L19`, `15/L23`, `15/L24`, `19/G18`, `19/G19` implement subscription switches and prepare public SIWC and the official Copilot guest. Fake-issuer or fake-driver tests can run before owner decisions. Live use is individually gated.
 
 **Usable as:** a replacement for tmux-controller for local work. A Claude Code lead runs a team of Claude, Codex, pi, opencode and agy teammates on the Rust node, with the same tool calls it makes today.

@@ -66,6 +66,18 @@ The owner answered the five questions that were open after the first round. M0 s
 | N4 | Android and "all Rust" | **Let the spike list what cannot be Rust, then the owner decides.** | `28/R0` ends with that list as an `owner` issue. No Java or Kotlin is written before the answer. |
 | N5 | Which models write the code? | **As proposed in [06](06-build-process.md).** | Authors per track by tier; the reviewers stay as the owner set them (GLM and GPT, then Opus). |
 
+### Answered on 2026-12-07
+
+The owner answered five build-process questions, on the review of the pull requests and the machines that run them.
+
+| # | Question | Answer | What follows |
+|---|---|---|---|
+| N35 | What stands in when a GLM or GPT reviewer is blocked? | **A Gemini model.** The GPT review of #58 was refused twice by the provider's safety filter. | A Gemini model stands in for a blocked reviewer. The stand-in and the reason are written on the pull request. The author's model family is still never its own reviewer ([06](06-build-process.md), rules; [AGENTS.md](../AGENTS.md)). |
+| N36 | #39: where do the checks run during M0? | **On GitHub's hosted runners.** | The checks of [02](02-repo-and-toolchain.md) stay on GitHub's hosted runners during M0, with the limited free minutes that come with them. |
+| N37 | #34: when is the dependency survey finished? | **Before the owner rules on O3.** | The survey is finished first, and the owner rules on O3 with its result (O3 above). Its work so far is on branch `02/dependency-survey`. |
+| N38 | #41: which AppArmor setting does `rowan` keep? | **Ubuntu's stock setting, until gate G3.** | `rowan` keeps Ubuntu's stock AppArmor setting, which restricts unprivileged user namespaces, until gate G3 ([17](areas/17-safety.md)). The sandbox is built and tested against that setting. |
+| N39 | In what order are the open pull requests finished? | **#51, #57, #58, #59, #56, #60.** #57 goes before #59, on the condition that the one that lands second carries the cross-version proof: v1 and v2 complete records, every torn prefix, malformed and unknown versions, and keyed replay across sync and reply failures. Gate G1 is not closed on either alone. | The unfinished review fixes of #57 are on branch `11/s2b-idempotency-recovered` (clippy fails on two missing semicolons). The order is the owner's; each pull request then goes through [06](06-build-process.md). |
+
 ### Open now
 
 Build work can proceed on the common paths. The provider switches, compatibility options, remote issuer, embedded App options and file-history defaults below need the owner's decisions before they are enabled.

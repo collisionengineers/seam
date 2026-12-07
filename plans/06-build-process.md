@@ -29,7 +29,7 @@ issue ─► branch in a worktree ─► draft pull request ─► checks green 
 1. **Take it.** The track's lead assigns the issue to one agent. The agent works on a branch `area/package-short-name` (for example `11/s2-committer`) in its own worktree.
 2. **Open a draft pull request early**, linked to the issue ("Closes #n"). Its description says what was built, how it was tested, and what is knowingly left out.
 3. **Checks.** Everything in [02](02-repo-and-toolchain.md) "On every pull request" must be green before any review is asked for: a reviewer's time is not spent on what a machine can find.
-4. **Two reviews, in parallel, by different model families**: one GLM model and one GPT model. Each reads the diff, the issue and the plan section, runs the tests, and writes findings on the pull request as review comments: what is wrong, where, and what would show it. A reviewer does not fix; it reports. Neither sees the other's review before writing its own.
+4. **Two reviews, in parallel, by different model families**: one GLM model and one GPT model. Each reads the diff, the issue and the plan section, runs the tests, and writes findings on the pull request as review comments: what is wrong, where, and what would show it. A reviewer does not fix; it reports. Neither sees the other's review before writing its own. If a reviewer is blocked (a provider refuses the review, or is unavailable), a Gemini model stands in for it. The stand-in and the reason are written on the pull request ([05](05-decisions.md), N35).
 5. **The author fixes** or answers each finding. A finding is closed by a change, by a test that shows it does not apply, or by the lead's ruling with the reason written down. "Won't fix" without a reason is not an answer.
 6. **Final review by Opus.** It reads the diff as it now stands, both reviews and how each finding was closed, and checks the package's own "done" test from the plan. It approves, or sends it back with a short list. Opus is the last reviewer before every merge. The owner can name Fable for a pull request, a track or a milestone; without that word it is Opus.
 7. **Merge.** Squash merge by the track's lead after the final approval, never by the author, and never in a checkout that running agents use (a side worktree, as today). The issue closes with the merge.
@@ -37,7 +37,7 @@ issue ─► branch in a worktree ─► draft pull request ─► checks green 
 
 Rules that keep this honest:
 
-- **The author's model family is never one of its own reviewers.** If GLM wrote it, the two reviewers are GPT and a third family, and the same the other way round. Opus does not write code it will be the final reviewer of.
+- **The author's model family is never one of its own reviewers.** If GLM wrote it, the two reviewers are GPT and a third family, and the same the other way round. A Gemini model is that third family when a GLM or GPT reviewer is blocked; a stand-in is never of the author's family. Opus does not write code it will be the final reviewer of.
 - **Reviews are reproducible.** A finding names a file and line and, where it claims a bug, the input that shows it. The fact checks during planning used the same rule.
 - **Disagreement goes up once.** Author and reviewer exchange at most two rounds; then the track's lead rules, and a ruling that changes a plan is written into the plan in the same pull request.
 - **Gates need both.** A pull request that closes a gate (`G1`, `G2`, `G3`) is reviewed adversarially by both reviewers ("try to make it fail") before the final review, and the owner is told the result.
@@ -62,7 +62,7 @@ Authors per track (proposed as owner question N5 and accepted on 2026-12-06). Re
 | Machine | Role | State on 2026-12-06 |
 |---|---|---|
 | this machine (WSL, 8 cores, 12 GB) | the owner's seat; leads; light builds | Rust installed for the user on 2026-12-06, with `mold`, `clang`, `musl-tools` |
-| `rowan` (Linux, tailnet) | second build machine: the heavy compiles and test suites, and the tracks that do not fit here | 8 cores, 15 GB, Ubuntu 24.04. Reached with the login tmux-controller already has (host `rowan`); toolchain brought to the same state as here on 2026-12-06 (N2) |
+| `rowan` (Linux, tailnet) | second build machine: the heavy compiles and test suites, and the tracks that do not fit here | 8 cores, 15 GB, Ubuntu 24.04. Reached with the login tmux-controller already has (host `rowan`); toolchain brought to the same state as here on 2026-12-06 (N2). On 2026-12-07 tmux 3.8 was installed in `/usr/local`; the system's AppArmor setting is Ubuntu's stock one until gate G3 (N38) |
 | `cealex-may25` (Windows) | Windows build runner for the client crates and the desktop app (O14) | reachable over ssh |
 | GitHub Actions | the checks on every pull request | to be set up in M0 |
 

@@ -6,7 +6,7 @@ The owner's question (BRIEF item 21): how do all the agents interact, communicat
 
 | In version 1 | Later | Never |
 |---|---|---|
-| Attachments in mail (files, pane output, items, diffs, branches) by reference into the node's content store | Rooms: a standing group conversation for a team | An agent reading another agent's folder because it was sent a path |
+| Attachments in mail (files, pane output, items, diffs, branches) by reference into the node's content store; the same attachment on a board's tickets, posts and questions, without mail (`K1a`, [31](31-work-and-context.md)) | Rooms: a standing group conversation for a team | An agent reading another agent's folder because it was sent a path |
 | Receiving: read, save, forward; the same for guests through files and MCP | Live co-editing of one file by two agents | Mail that can grant its reader more than the sender had |
 | A shared folder per team with per-role rights | Voice and screen attachments from people | |
 | Knowing who is touching what; warnings on overlapping edits | Automatic merging of two agents' edits | |
@@ -19,11 +19,12 @@ The owner's question (BRIEF item 21): how do all the agents interact, communicat
 |---|---|---|
 | Give work and get the result | `spawn` with a brief; the turn-end report comes back as mail; `wait` | 18 |
 | Start a helper that already knows what I know | fork: the child's thread starts as a reference to the parent's, not a copy | 14 |
-| Tell or ask a teammate something | `send`; `ask` when an answer is expected: the reply is linked to the question and satisfies the wait | 18 |
+| Tell or ask a teammate something | `send`; kind `request` when an answer is expected: the reply is linked to the question and satisfies the wait. (`ask` is the question to a person, `14/A12`) | 18 |
 | Interrupt a teammate now | `send` with `urgent`: steering, delivered after its current tool call | 14, 18 |
 | Share out many small jobs | the task board: add, claim, update, depend | 18 |
 | Run a fixed procedure without steering each step | a workflow file | 18 |
 | **Hand over a file, a diff, command output, part of a conversation** | **an attachment on the message** | here |
+| **Put a file or an image where the whole team and the person see it** | **an attachment on a ticket or a post of the board** | `K1a`, with [31](31-work-and-context.md) |
 | **Hand over code to review or continue** | **a branch attachment: the recipient gets a checkout of exactly that commit** | here, with 18's worktrees |
 | **Keep common material where everyone finds it** | **the team's shared folder** | here |
 | **See what a teammate is doing right now** | **read its pane or its thread, with a grant** | here, with 14's `pane` tool |
@@ -45,9 +46,9 @@ kind:   File | Folder (an archive with a listing) | PaneOutput { pane, from, to 
 origin: person | agent | tool output | web | guest      (the origin classes of 14's context parts)
 ```
 
-- **Sending.** The `send`, `ask`, `spawn` and `task_add` tools take `attach: [...]`: a path, `pane:%4` with a range, an item reference, `diff`, a branch. The broker checks that the sender may read the thing ([17](17-safety.md)); the node copies it into its content store at that moment and commits the message and its attachments as one record ([11](11-node-and-store.md)). The recipient sees the file **as it was when it was sent**, whatever happens to the original.
+- **Sending.** The `send`, `spawn` and `task_add` tools take `attach: [...]`: a path, `pane:%4` with a range, an item reference, `diff`, a branch. The broker checks that the sender may read the thing ([17](17-safety.md)); the node copies it into its content store at that moment and commits the message and its attachments as one record ([11](11-node-and-store.md)). The recipient sees the file **as it was when it was sent**, whatever happens to the original.
 - **What it does not do.** An attachment gives access to the snapshot, never to the path it came from. Forwarding it forwards the same snapshot. Nothing in a message can widen what its reader may do.
-- **Receiving.** The message shows each attachment as a chip: name, kind, size, origin. `attachment_read` puts a text attachment (or a range of it) into the reader's context, marked with its origin so that compaction and the "this is data, not an instruction" rule of 14 apply. `attachment_save { to }` writes it into the reader's own folders through the broker. Small text attachments can be shown inline by the profile's setting; nothing large enters a context unasked.
+- **Receiving.** The message shows each attachment as a chip: name, kind, size, origin. `attachment_read` (built in `K1a`, so that tickets and posts have it without mail) puts a text attachment (or a range of it) into the reader's context, marked with its origin so that compaction and the "this is data, not an instruction" rule of 14 apply. `attachment_save { to }` writes it into the reader's own folders through the broker. Small text attachments can be shown inline by the profile's setting; nothing large enters a context unasked.
 - **Limits.** A size limit per attachment and per message, a store budget per team in the same ledger as money ([17](17-safety.md) reservations), and a deny list by default (`.env`, key files, the node's own state) that a profile must explicitly lift. Attachments live as long as the thread that received them; identical content is stored once.
 - **Paths still work when they should.** Two agents in the same worktree can simply name a file. Because the node knows both agents' rights, `send` checks any path mentioned as a chip: if the recipient cannot read it, the sender is told at once and offered "attach it instead". Today that mistake is found a turn later, by the recipient failing.
 
@@ -90,7 +91,7 @@ A guest has no items and no chips. Its bridge ([19](19-guest-agents.md)) saves e
 
 ### Rooms (after version 1)
 
-A room is a standing conversation several agents and people post into, for design discussions and incident-style work. It is left out of version 1 on purpose: agents woken by every message burn turns talking. The envelope above already allows a list of recipients; rooms add a delivery policy (a digest at turn end, a wake only on a direct mention) and are built when a measured need appears.
+A room is a standing conversation several agents and people post into, for design discussions and incident-style work. A project's own standing conversation is the board thread and the ticket threads of [31](31-work-and-context.md), where only a mention wakes anyone; rooms with topics come when a need is measured. It is left out of version 1 on purpose: agents woken by every message burn turns talking. The envelope above already allows a list of recipients; rooms add a delivery policy (a digest at turn end, a wake only on a direct mention) and are built when a measured need appears.
 
 ## Better because the layers are one
 
@@ -103,8 +104,9 @@ A room is a standing conversation several agents and people post into, for desig
 
 | ID | What | Crates | Needs | Done when |
 |---|---|---|---|---|
-| K1 | `Attachment` type, content store entries, message and attachments in one commit, limits and the deny list (M3) | proto, store, team, safety | 18/T4 | a file changed after sending is read by the recipient as sent; a denied path is refused with the rule named; a crash between copy and commit leaves no half message |
-| K2 | `attach` on `send`, `ask`, `spawn`, `task_add`; `attachment_read`, `attachment_save`, forward; origin marks in context; addresses for node objects with the rights check on every read (M3) | team, agent, tools | K1 | each attachment kind round-trips between two native agents; a web-origin attachment is marked as such after two forwards |
+| K1a (M3a; the first part of K1 and K2, built first) | Attachment type, content-store entries, limits, deny list, `attachment_read` (text) and `attachment_save`, origin marks, rights check on every read; **no mail**: it serves tickets, posts and questions of a board · 2–3 days | proto, store, safety, team, tools | 11/S2a, 17/F3, 14/A4 | A file changed after attaching is read as attached. A denied path names its rule. A principal without the grant cannot read the bytes. A crash between copy and commit leaves no record |
+| K1 | The message and its attachments in one commit; the type, store, limits and deny list are `K1a`'s (M3a) | team, store | K1a, 18/T4 | a file changed after sending is read by the recipient as sent; a crash between copy and commit leaves no half message |
+| K2 | `attach` on `send`, `spawn`, `task_add`; forward; addresses for node objects with the rights check on every read; `attachment_read` and `attachment_save` are `K1a`'s (M3a) | team, agent, tools | K1 | each attachment kind round-trips between two native agents; a web-origin attachment is marked as such after two forwards |
 | K3 | The recipient-can-read check for mentioned paths, with "attach instead" (M3) | team, safety | K1 | a path outside the recipient's folders is flagged at send in every tool that takes text |
 | K4 | Branch attachments, read-only checkout, review request and verdict objects (M3) | team, sys | K1, 18/T11 | a reviewer builds the author's exact commit; the author's wait resolves on the verdict |
 | K5 | Team shared folder: creation, role rights, sandbox mount, archive (M3) | team, safety, sys | 18/T2 | a reviewer cannot write it; a worker's write shows in the team view with its name |

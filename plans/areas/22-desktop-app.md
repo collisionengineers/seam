@@ -12,7 +12,7 @@ It is one more client of the protocol. It has no private interface to the node.
 | Terminal panes: GPU-drawn grid, input, mouse, selection, copy/paste, scrollback | Local panes on the Windows machine itself (needs the Windows node: [areas/24](24-windows.md)) | The app holding state the node needs |
 | Agent panes: transcript as formatted text, tool calls, diffs, images; composer with Windows input methods | Embedded web preview of a named port | |
 | Layout: sessions, windows, splits, tabs, zoom, the pane wall (live thumbnails) | Voice input; a phone app | |
-| Views: approval inbox, team tree, task board, mail, jobs and workflow runs, usage and cost, network map, node list | Session and team timeline with replay (`23/V10`, M8) | |
+| Views: approval inbox, team tree, task board, mail, jobs and workflow runs, usage and cost, network map, node list; boards, tickets and their threads (`D-b`: drag and drop included) | Session and team timeline with replay (`23/V10`, M8) | |
 | Notifications (Windows toasts) for approvals, finished turns, failures | Editing files in the app | |
 | Command palette, key bindings shared with the terminal client where they make sense | | |
 | Installer, auto-update with rollback, key in the Windows credential store | | |
@@ -122,6 +122,7 @@ The partner proposed `egui` with input methods as the risk to test first; my exp
 | D10 | Installer, signed updates with version check and rollback | xtask, desktop | D4b, release key (05 O10) | update, failed update and rollback tested on a clean Windows machine; an unsigned or older package is refused |
 | D11 | Accessibility: keyboard reaches everything; a screen reader reads the transcript, the inbox and the menus; contrast in both themes | desktop | D6 | those three are met (they are the minimum, not "findings listed"); anything further found is fixed or decided with the owner |
 | D12 | Usability pass with the owner and a newcomer (26/U16) | desktop | D9 | the task list is completed without documentation |
+| D-b (amends 22; from [31](31-work-and-context.md)) | Desktop board, ticket and thread panels; drag and drop of cards between columns | desktop, client | `31/A7`, D6, D8 | The desktop's board and ticket panels match the terminal's for the same node in a scripted run; a card dropped on another column changes the ticket's state through the same method |
 
 ## Tests
 

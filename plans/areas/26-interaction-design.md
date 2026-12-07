@@ -97,7 +97,7 @@ This area decides *behaviour*. [areas/13](13-terminal-client.md) draws it in a t
 | `@src/main.rs`, `@src/` | the file, a range (`@main.rs:10-40`), or a folder listing |
 | `@pane` → pick | what is on a pane's screen, or the output of its last command |
 | `@agent` → pick | nothing attached: it *addresses* the message to that teammate (mail), or with text, quotes its last answer |
-| `@task`, `#12` | a task and its state |
+| `@task`, `#12` | a ticket and its state (`board/t12` on another board) |
 | `@thread` → pick | a part of another conversation, by reference |
 | `@diff`, `@branch`, `@commit` | the working tree's changes, a branch comparison, a commit |
 | `@url` or a pasted link | the page, when a fetch tool is installed and the agent's network rules allow it (the tool is an extension, [areas/16](16-config-and-extensions.md); without one the link stays a link) |
@@ -108,13 +108,15 @@ This area decides *behaviour*. [areas/13](13-terminal-client.md) draws it in a t
 
 | Group | Commands |
 |---|---|
-| Conversation | `/new`, `/clear`, `/resume`, `/fork`, `/tree`, `/compact`, `/context`, `/export`, `/import`, `/copy`, `/rename` |
+| Conversation | `/new`, `/clear`, `/resume`, `/fork`, `/tree`, `/compact`, `/context`, `/export`, `/import`, `/copy`, `/rename`, `/attach` (a file or image onto the message, a ticket or a post) |
 | Agent | `/model`, `/effort`, `/mode`, `/profile`, `/skills`, `/mcp`, `/tools`, `/init`, `/remember` (adds a line to the project's instruction file after showing it; there is no hidden memory in version 1), `/review`, `/diff` |
-| Team | `/team`, `/agents`, `/spawn`, `/tasks`, `/mail`, `/inbox` (approvals and questions), `/run` (workflows), `/jobs` |
+| Team | `/team`, `/agents`, `/spawn`, `/tasks` (the board), `/task` (`add`, `idea`, `claim`, `tick`, `accept`, …), `/post` (a post on the board thread or a ticket's thread), `/mail`, `/inbox` (approvals and questions), `/run` (workflows), `/jobs` |
 | Screen | `/split`, `/tab`, `/zoom`, `/float`, `/layout`, `/overview`, `/close` |
 | Machines | `/connect`, `/nodes`, `/pair`, `/ssh` |
 | This program | `/settings`, `/keys`, `/theme`, `/status`, `/usage`, `/doctor`, `/help`, `/detach`, `/quit` |
 | Yours | every prompt template and skill as `/name`; extension commands; an MCP server's prompts as `/server:name` |
+
+`/attach`, `/task` and `/post` are registered by `31/A8` (M3a) and tested there; `U7` tests them with the rest once they exist. They are the commands of [31](31-work-and-context.md): `/task add "title" @agent` makes a ticket, `/task add` alone opens `$EDITOR` with a template, `/task idea` captures a thought, and `/post --pin` pins a post.
 
 A command that needs a choice opens the **picker**: one widget everywhere (models, levels, modes, profiles, threads to resume, panes, agents, nodes): a filtered list, arrows or mouse, Enter, Esc. A command with arguments shows their hint as you type.
 

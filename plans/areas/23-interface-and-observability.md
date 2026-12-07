@@ -28,12 +28,12 @@ Today the lead learns that something needs a person from a notice in its inbox a
 | Kind | From | Cleared when |
 |---|---|---|
 | approval | [areas/17](17-safety.md) | answered or expired |
-| question | an agent's `ask` tool | answered |
-| failure | an agent in `failed`, a job or run that failed, a node or link down | acknowledged or recovered |
-| finished | a turn that ended with a report addressed to the person | read |
+| question | an agent's `ask` tool (`14/A12`); on a board it shows its ticket | answered |
+| failure | an agent in `failed`, a job or run that failed, a node or link down, a ticket whose owner was interrupted (`31/A5`) | acknowledged or recovered; for an interrupted ticket, when the owner resumes or the ticket is reassigned |
+| finished | a turn that ended with a report addressed to the person; a ticket that entered `review` (`31/A5`) | read; for a ticket, accepted or sent back |
 | stuck | time since the last *observed* progress, with its source named. Measured exactly: a model request open too long, a tool call running past its usual time. A guess, shown as one ("possibly waiting, quiet for 4 min"): a terminal program that has printed nothing; a quiet screen cannot prove a program waits for input | resolved or dismissed |
 
-It shows as a count in the status line, a view pane, the desktop's inbox, and notifications. **Presence** decides how loudly: the node knows which clients are attached and which pane each is looking at, so something a person is looking at does not also ring *for that person* (another person's focus never silences it for you, and focus older than a minute without input does not count). Each person acknowledges for themselves, per device. With no client attached, the item is kept and delivered when one attaches; version 1 has no push channel to a closed app or a phone, and says so (a running desktop app in the background is attached and does get it).
+Entries that come from a board carry its board and ticket, so each entry shows what it is about ([31](31-work-and-context.md)). It shows as a count in the status line, a view pane, the desktop's inbox, and notifications. **Presence** decides how loudly: the node knows which clients are attached and which pane each is looking at, so something a person is looking at does not also ring *for that person* (another person's focus never silences it for you, and focus older than a minute without input does not count). Each person acknowledges for themselves, per device. With no client attached, the item is kept and delivered when one attaches; version 1 has no push channel to a closed app or a phone, and says so (a running desktop app in the background is attached and does get it).
 
 Every list, count, preview and notification is filtered for the person asking, at the node that owns the object, when it is read and again when it is delivered: seeing a node does not mean seeing its approvals. Data from a node that cannot be reached is shown as unavailable with its age, never as empty; a node's "down" becomes "unknown" when the node that observed it is itself unreachable.
 
@@ -43,7 +43,7 @@ Every list, count, preview and notification is filtered for the person asking, a
 |---|---|---|
 | **Team tree** | lead → sub-leads → workers and guests; per agent: state with duration, model and level, current tool, tokens and cost this turn and in total, unread mail, branch, node. Keys: open pane, message, interrupt, stop | roster, thread state, usage |
 | **Approval inbox** | every pending approval on every node the client can see: exact request, diff or command, the agent's reason, who may answer; answer in place | approvals |
-| **Task board** | tasks by state with owner, dependencies, age, links to plan file and result | tasks |
+| **Task board** | tickets by state (Ideas, Open, Active, Review, Done) with owner, dependencies, checklist, age, badges, links to plan file and result; the ticket view with its thread, attachments, open questions and facts; the board thread; "since I last looked" (all of it is [31](31-work-and-context.md)) | boards, tasks, posts |
 | **Mail** | threads of messages between agents and people; which turn each caused | mail, thread links |
 | **Jobs and runs** | one-shot jobs and workflow runs: steps, state, time active against time waiting for approval, outputs | jobs, runs |
 | **Usage** | tokens and cost by agent, team, model, day; budgets and how full; rate-limit waits. Each figure is marked as reported by the provider, estimated by us, or missing; cost is tokens times the price table of that day and is an estimate of the bill, not the bill | usage projection |
@@ -75,6 +75,8 @@ Version 1: search within one thread and within one pane's history and recording.
 
 ### Digest (M8)
 
+The deterministic part comes earlier: "since I last looked" on a board (`31/A8`, M3a) lists the tickets and posts that changed since this person's last presence, with no model call. What follows is the model-written account for everything else (M8).
+
 "What happened since I detached": the node takes the event range since that client's last presence, and a small model writes a short account with links (which tasks finished, what was approved by whom, what failed, what is waiting). Without a model it is the activity feed filtered to that range.
 
 ## Better because the layers are one
@@ -87,7 +89,7 @@ Every row above uses at least two of the layers that are separate tools today: t
 |---|---|---|---|---|
 | V1 | View-model framework in `seam-client`: subscription → model → change set; snapshot tests | client | 10/P4 | a scripted event stream yields identical models on Linux and Windows builds, including across a queue overflow and resync, and after a permission is removed mid-stream |
 | V2 | Status line and border models; presence in the node (who is attached, focused object) | client, node | V1, areas/12 | two clients on one pane each see the other; idle clients cause no redraws |
-| V3 | "Needs you" list in the node with the five kinds, clear rules and urgency, filtered per person | node, safety, team | 17/F5, 14/A9 | scripted run: every case appears once and clears on its condition, across a node restart, a client disconnect and two people answering at once |
+| V3 | "Needs you" list in the node with the five kinds, clear rules and urgency, filtered per person. `31/A5` amends it: entries carry board and ticket, `finished` on review, `failure` on an interrupted ticket | node, safety, team | 17/F5, 14/A9 | scripted run: every case appears once and clears on its condition, across a node restart, a client disconnect and two people answering at once (the test of `31/A5` extends this with the entries of a board) |
 | V4 | Team tree, task board, mail, jobs/runs view models | client | V1, areas/18 | each matches `seam status`/`task list`/`jobs` output for the same state |
 | V5 | Usage projection and view, with reported/estimated/missing | store, client | 15/L8 | sums equal the per-turn usage items; a provider that reports nothing shows as estimated; a missing node shows as unavailable |
 | V6 | Command-block navigation and the two-way link to tool calls | client, mux, tools | 12/M7, 12/M11, 14/A5 | from a tool call, one key opens its block; from a block, one key opens the call; a block made from forged marks is labelled as unverified |

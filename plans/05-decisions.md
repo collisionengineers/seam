@@ -66,6 +66,23 @@ The owner answered the five questions that were open after the first round. M0 s
 | N4 | Android and "all Rust" | **Let the spike list what cannot be Rust, then the owner decides.** | `28/R0` ends with that list as an `owner` issue. No Java or Kotlin is written before the answer. |
 | N5 | Which models write the code? | **As proposed in [06](06-build-process.md).** | Authors per track by tier; the reviewers stay as the owner set them (GLM and GPT, then Opus). |
 
+### Answered on 2026-12-07
+
+The owner decided these when the work-tracking design, the artifacts design and the worktrees design came back from two rounds of review. N15 to N21 are the seven decisions of the work-tracking design ([research/work-tracking-design.md](research/work-tracking-design.md), section 11 and its open question 14); N22 to N24 adopt the designs and set the order. The pull requests for areas 32 and 18 add their own ids after N24.
+
+| # | Question | Answer | What follows |
+|---|---|---|---|
+| N15 | Where does the work state of Seam's own build live, and what happens to GitHub issues? | **Seam holds the work state and links GitHub read-only.** No new GitHub issues once Seam's own teams take over at the M4 cutover. | Issues until the cutover, then Seam tickets; pull requests stay. `31/S1` is the read-only link (explicit links only; a merge raises a suggestion and never sets `done`), `02/S2` imports the packages ([area 31](areas/31-work-and-context.md)). BRIEF 18 has the note. |
+| N16 | Where do review verdicts live? | **Review verdicts are Seam objects**, published to the pull request once both reviewers have submitted. | The `27/K4` verdict objects; reviewers are not board members; neither reviewer sees the other first. The wording of [06](06-build-process.md) changes with the M4 workflow file, not before. |
+| N17 | How does the owner get asked? | **Questions for the owner are Seam questions**, in "needs you" on every client, and the answer returns to the agent that asked. Answers that change a plan still reach this file by pull request. | `14/A12` and `31/A4`. Until boards exist (M3a) the `owner` label of 06 stays the way. |
+| N18 | When does the phone get push notifications with the app closed? | **M5**, moved from M8. | `28/R11` is in M5 with the coordinator ([areas/28](areas/28-android-app.md)); attachments from the phone stay later (`28/R11a`, M8). [04](04-roadmap.md) M5 and M8 changed. |
+| N19 | Where does a board live? | **The board's home machine is configurable. By default it is the owner's own machine, and it may sleep.** | Settings of the board; `31/B8` and `31/B9` (M5): replicas, writes that wait while the home sleeps, `board move`, and promoting a replica as an explicit act. No automatic failover. |
+| N20 | Should boards be exported to files? | **On demand only.** | `31/B7` (M4). The journal is the source; Markdown is never the source of truth. |
+| N21 | Should agents see images in the first version? | **Yes**, for the provider families that accept images. | `15/L25` and `31/A9`, 4 to 6 agent-days with the read path. The plan text of [14](areas/14-agent-core.md) and [15](areas/15-models.md) changed. Without it an agent gets an image's name and path only. |
+| N22 | Are the three designs of this round adopted? | **Yes**: work tracking and shared context, artifacts, and worktrees and orchestration. | [Area 31](areas/31-work-and-context.md); area 32 and the `18/W` packages of [18](areas/18-orchestration.md), each written by its own pull request. |
+| N23 | Does M3 stay one milestone? | **No. M3 is split.** M3a: boards, artifacts, local worktrees and core teams. M3b: the MCP client, provider logins, extensions and undo. | What the owner asked for comes first. [04](04-roadmap.md) is restructured; where another plan file says M3 without a letter for a team, board or worktree package it means M3a, and the roadmap lists what is M3b. |
+| N24 | What comes before the new scope? | **Build capacity**: issue #35 (`02/B1`) and `18/W3a` come before the rest of the new scope. | Named first in M3a of [04](04-roadmap.md). Without it, more agents building at once would exhaust the machines before the new packages are started. |
+
 ### Open now
 
 Build work can proceed on the common paths. The provider switches, compatibility options, remote issuer, embedded App options and file-history defaults below need the owner's decisions before they are enabled.

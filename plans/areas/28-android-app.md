@@ -8,9 +8,9 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 |---|---|---|
 | Pair with a node by QR code; reconnect by itself | A full member of the mesh: relay, hole punching, no other VPN app needed | A node running on the phone |
 | The overview as the home screen: machines, sessions, agents, "needs you" first | Terminal panes with a key bar; the pane wall | Editing code on the phone |
-| The approval inbox: whole command or diff, Allow / Deny / a reply | Push notifications when the app is closed | A Play Store release |
+| The approval inbox: whole command or diff, Allow / Deny / a reply | Push notifications when the app is closed (M5, owner N18) | A Play Store release |
 | Agent panes: read the conversation, send a message, steer, interrupt, `/` and `@` | Attachments from the phone: a photo, a file, a share from another app | |
-| The team tree and task board, read only | Widgets, a quick-reply from the notification | |
+| The team tree and task board, read only; then the board, tickets, threads with posting, and the question sheet (`R5a`, `R5b`) | Widgets, a quick-reply from the notification | |
 | A notification while the app holds a connection | iOS (a plan of its own if wanted) | |
 
 ## Design
@@ -21,7 +21,7 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 
 **Connecting.** The phone is a client with its own device key, admitted by pairing: `seam pair` on a node (or the connect view) shows a QR code; the app scans it, both sides show the same three words, the owner picks what the phone may do (watch, type, approve, everything). In the first version the link is the TLS transport with device keys (`10/P5a`) over a network that already works, which for the owner is the tailnet. Once [20](20-mesh-network.md) exists the phone joins the mesh itself and reaches nodes through our relay, without another VPN app.
 
-**Being told.** While the app holds a connection (in front, or as an Android foreground service for a session the owner chose to watch) it raises a notification for each new "needs you" entry, with Allow and Deny for approvals whose whole text fits. Being told when the app is closed needs a push service, which means a server of ours talking to Google's, or an open alternative; that is decided with the coordinator at M5 and is not in the first version.
+**Being told.** While the app holds a connection (in front, or as an Android foreground service for a session the owner chose to watch) it raises a notification for each new "needs you" entry, with Allow and Deny for approvals whose whole text fits. Being told when the app is closed needs a push service, which means a server of ours talking to Google's, or an open alternative. The owner moved it from M8 to M5 on 2026-12-07 (N18): it is decided and built with the coordinator at M5 (`R11`) and is not in the first version.
 
 **Toolkit.** The desktop spike ([22](22-desktop-app.md) `D0`) records for each candidate whether it runs on Android; the app's own spike (`R0`) then tests the survivors on the owner's phone against what a phone needs: the on-screen keyboard with a text field that behaves, long lists that scroll smoothly, a terminal grid, the back gesture, rotation, being killed and restored. If the toolkit chosen for Windows passes, both apps share their widgets.
 
@@ -47,12 +47,15 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 | R3 | The approval sheet: whole command or diff, Allow / Deny / reply, first valid answer wins (M4) | mobile, client | R2 | answered from the phone, every other client sees it resolve; a stale answer is refused |
 | R4 | Agent pane: items drawn, composer with `/` and `@`, steer, queue, interrupt, drafts (M4) | mobile, client | R2, 26/U6 | the composer table of 26 passes as a scripted test on the touch front-end |
 | R5 | Team tree and task board, read only (M4) | mobile, client | R2 | same content as the terminal's views |
+| R5a (M4; from [31](31-work-and-context.md)) | Board, ticket and thread with posting | mobile, client | `31/A3`, `31/A4`, R3, R5 | the phone's board, ticket and thread views match the terminal's for the same node, and a post from the phone appears on the board |
+| R5b (M4; from [31](31-work-and-context.md)) | The question sheet with options, the recommendation first and its reason | mobile, client | `31/A3`, `31/A4`, R3, R5 | a question with options and a recommendation is answered from the phone; the agent receives one answer; the same question answered on another client first shows `already answered` |
 | R6 | Notifications while connected; the foreground service for a watched session (M4) | mobile | R3 | a new approval raises a notification within two seconds; Allow from it works |
 | R7 | Lifecycle: killed and restored, rotation, bad network, the back gesture (M4) | mobile | R4 | the app comes back to the same pane and draft after being killed |
 | R8 | Usability pass with the owner on their phone (M4, end of the two weeks) | mobile | R2 to R7 | the owner runs a team for a day from the phone and the desktop only |
 | R9 | Mesh membership on the phone (M5) | mobile, net | R1, 20/N9 | reaches a node on another network through our relay with no other VPN app |
 | R10 | Terminal panes with a key bar; the pane wall (M6, shared with the desktop) | mobile, client | R4, 22/D2a | a full-screen program is usable with the key bar |
-| R11 | Push when the app is closed; attachments from the phone (after the coordinator exists) | mobile, coord | R6, R9 | decided at M5 |
+| R11 (M5, owner N18) | Push when the app is closed (moved from M8): the route, a server of ours to Google's or an open alternative, decided with the coordinator | mobile, coord | R6, R9 | with the app closed, a new approval raises a notification on the paired phone (an emulator with the push route faked in CI); a revoked phone gets none; the notification text carries no command or diff |
+| R11a (M8) | Attachments from the phone: a photo, a file, a share from another app | mobile, client | R4, 27/K8 | a photo shared from another app arrives as an attachment on the agent's next message |
 
 ## Tests
 

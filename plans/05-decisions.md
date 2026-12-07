@@ -68,7 +68,7 @@ The owner answered the five questions that were open after the first round. M0 s
 
 ### Answered on 2026-12-07
 
-The owner answered the questions of the artifacts plan ([32](areas/32-artifacts.md), the design in [research/artifacts-design.md](research/artifacts-design.md)), each as recommended; the plan splits them into N25 to N29. The first means artifacts need no host page; N13, about the host page for MCP Apps, stays open.
+The owner answered five build-process questions (N35 to N39) and the questions of the artifacts plan ([32](areas/32-artifacts.md), the design in [research/artifacts-design.md](research/artifacts-design.md)), the latter each as recommended and split here into N25 to N29. The first of those means artifacts need no host page; N13, about the host page for MCP Apps, stays open.
 
 | # | Question | Answer | What follows |
 |---|---|---|---|
@@ -77,6 +77,11 @@ The owner answered the questions of the artifacts plan ([32](areas/32-artifacts.
 | N27 | What does "on any PC" mean? | **A paired Seam client with an artifacts-only grant, at M5b.** Copy the `seam` program to the PC, `seam join CODE`. | `20/N17` adds the fifth pairing choice; the client is the M3 client. The relay stays blind. A Windows PC uses the desktop app (`22/D13`, M6) until [24](areas/24-windows.md) builds a terminal client. |
 | N28 | What stays for a PC that can run no program, and is a client built to run in a browser? | **A read-only share through the owner's own proxy or an ssh forward. No browser-based client.** | `32/A5`. A browser client would be first-party HTML and a second mesh implementation. |
 | N29 | Answering on a PC that can run nothing? | **Not for now.** | `32/A6` (unscheduled), a script-free answer page drawn by Seam, is built only if the owner says they often need it. It would be Seam's first HTML, so it also needs the owner's word on that. |
+| N35 | What stands in when a GLM or GPT reviewer is blocked? | **A Gemini model**, under the rule in [06](06-build-process.md) and [AGENTS.md](../AGENTS.md). The GPT review of #58 was refused twice by the provider's safety filter. | It applies from the review of the next pull request with a blocked reviewer. |
+| N36 | #39: where do the checks run during M0? | **On GitHub's hosted runners.** | The CI row of the Machines table in [06](06-build-process.md) names them for M0. |
+| N37 | #34: when is the dependency survey finished? | **Before the owner rules on O3.** | The O3 question above waits for the survey's result. |
+| N38 | #41: which AppArmor setting does `rowan` keep? | **Ubuntu's stock setting, until gate G3.** | The setting is recorded for `rowan` in the Machines table of [06](06-build-process.md); gate G3 is in [04](04-roadmap.md). |
+| N39 | In what order are the open pull requests finished? | **#51, #57, #58, #59, #56, #60.** #57 goes before #59, on the condition that the one that lands second carries the cross-version proof: v1 and v2 complete records, every torn prefix, malformed and unknown versions, and keyed replay across sync and reply failures. Gate G1 is not closed on either alone. | The unfinished review fixes of #57 are on branch `11/s2b-idempotency-recovered` (clippy fails on two missing semicolons). |
 
 ### Open now
 

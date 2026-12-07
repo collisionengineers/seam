@@ -341,6 +341,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "seam-llm"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "schemars",
+ "seam-base",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "seam-proto"
 version = "0.0.0"
 dependencies = [

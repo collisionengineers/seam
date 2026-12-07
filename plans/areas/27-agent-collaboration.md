@@ -19,7 +19,7 @@ The owner's question (BRIEF item 21): how do all the agents interact, communicat
 |---|---|---|
 | Give work and get the result | `spawn` with a brief; the turn-end report comes back as mail; `wait` | 18 |
 | Start a helper that already knows what I know | fork: the child's thread starts as a reference to the parent's, not a copy | 14 |
-| Tell or ask a teammate something | `send`; kind `request` when an answer is expected: the reply is linked to the question and satisfies the wait. (`ask` is the question to a person, `14/A12`) | 18 |
+| Tell or ask a teammate something | `send` with kind `request` when an answer is expected: the reply is linked to the request and satisfies the sender's wait. (`ask` is the question to a person, `14/A12`) | 18 |
 | Interrupt a teammate now | `send` with `urgent`: steering, delivered after its current tool call | 14, 18 |
 | Share out many small jobs | the task board: add, claim, update, depend | 18 |
 | Run a fixed procedure without steering each step | a workflow file | 18 |
@@ -105,8 +105,8 @@ A room is a standing conversation several agents and people post into, for desig
 | ID | What | Crates | Needs | Done when |
 |---|---|---|---|---|
 | K1a (M3a; the first part of K1 and K2, built first) | Attachment type, content-store entries, limits, deny list, `attachment_read` (text) and `attachment_save`, origin marks, rights check on every read; **no mail**: it serves tickets, posts and questions of a board · 2–3 days | proto, store, safety, team, tools | 11/S2a, 17/F3, 14/A4 | A file changed after attaching is read as attached. A denied path names its rule. A principal without the grant cannot read the bytes. A crash between copy and commit leaves no record |
-| K1 | The message and its attachments in one commit; the type, store, limits and deny list are `K1a`'s (M3a) | team, store | K1a, 18/T4 | a file changed after sending is read by the recipient as sent; a crash between copy and commit leaves no half message |
-| K2 | `attach` on `send`, `spawn`, `task_add`; forward; addresses for node objects with the rights check on every read; `attachment_read` and `attachment_save` are `K1a`'s (M3a) | team, agent, tools | K1 | each attachment kind round-trips between two native agents; a web-origin attachment is marked as such after two forwards |
+| K1 | Mail attachments: the message and its attachments committed as one record. `K1a` already delivers the `Attachment` type, the content-store entries, the limits, the deny list and the rights check, so K1 adds only the mail commit (M3a) | team, store | K1a, 18/T4 | a file changed after sending is read by the recipient as sent; a crash between copy and commit leaves no half message |
+| K2 | `attach` on `send`, `spawn` and `task_add`; forward; addresses for node objects with the rights check on every read. `K1a` already delivers `attachment_read`, `attachment_save` and the origin marks, so K2 builds none of them again (M3a) | team, agent, tools | K1 | each attachment kind round-trips between two native agents; a web-origin attachment is marked as such after two forwards |
 | K3 | The recipient-can-read check for mentioned paths, with "attach instead" (M3) | team, safety | K1 | a path outside the recipient's folders is flagged at send in every tool that takes text |
 | K4 | Branch attachments, read-only checkout, review request and verdict objects (M3) | team, sys | K1, 18/T11 | a reviewer builds the author's exact commit; the author's wait resolves on the verdict |
 | K5 | Team shared folder: creation, role rights, sandbox mount, archive (M3) | team, safety, sys | 18/T2 | a reviewer cannot write it; a worker's write shows in the team view with its name |

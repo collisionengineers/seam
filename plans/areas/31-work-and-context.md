@@ -190,7 +190,7 @@ Actions come from keys in the pane and from `/task` commands (`26/U7`). They do 
 
 ### Where it lives and how it is shared
 
-- **First slice.** One node is the board's home and the terminal client attaches to it. If a client cannot reach the home, it says so and keeps what the person typed, answers included, **in client memory**. It commits them once when the link returns, against their expected revisions (a changed question comes back `stale`). Nothing is queued on disk or promised.
+- **First slice.** One node is the board's home and the terminal client attaches to it. If a client cannot reach the home, it says so and keeps what the person typed, answers included, **in client memory** (built by `32/A2a`). It commits them once when the link returns, against their expected revisions (a changed question comes back `stale`). Nothing is queued on disk or promised.
 - **Storage.** Records in the home's journal (`11/S2`), projections in redb (`11/S5`), attachments in the content store. Every write carries its expected revision.
 - **M5, replicas (B8a, B8b).** Member nodes keep a read replica by subscription. Writes go to the home through the outbox (`18`) with their base revision and show as `pending` until accepted.
 - **M5, a home that sleeps (B9a).** The default home may sleep (N19). While it does: others read their replica with its age; agents keep working inside the claims they hold, and their ticks, posts and questions queue as pending; new claims, assignments and answers wait, and the client says "delivered when the home is back". On return each queued write is proposed against its base: accepted, or a visible conflict.

@@ -43,6 +43,7 @@ A message (mail between agents, a brief at `spawn`, a person's input) can carry 
 Attachment { id, kind, name, size, hash, media_type, origin, made_by, made_at }
 kind:   File | Folder (an archive with a listing) | PaneOutput { pane, from, to } | Items { thread, range }
       | Diff { base, head } | Branch { repo, commit, name } | Image | Url (a link, not fetched)
+      | Artifact { id, version }  (a page, report, image or note an agent published for a person: [32](32-artifacts.md))
 origin: person | agent | tool output | web | guest      (the origin classes of 14's context parts)
 ```
 
@@ -54,7 +55,7 @@ origin: person | agent | tool output | web | guest      (the origin classes of 1
 
 ### Addresses: hand over a reference where a copy is not needed
 
-Most of what agents pass each other already lives in the node: a conversation, an item, a tool result, a pane's output, a job's result. For these an attachment is an **address**, not a copy: `seam://thread/<id>/items/40-46`, `seam://pane/<id>?bytes=…`, `seam://job/<id>/result#/findings/0` (a field of a structured result). The broker checks every read of an address against the reader's rights, so an address can be passed on freely and still opens only for those allowed. Only things from outside the node (a file on disk, a folder) are snapshotted into the content store. This is the idea oh-my-pi is built around (`research/oh-my-pi.md`: its agents pass `agent://`, `history://` and `local://` references rather than files); ours adds the rights check, the snapshot for files and the journey to another machine.
+Most of what agents pass each other already lives in the node: a conversation, an item, a tool result, a pane's output, a job's result. For these an attachment is an **address**, not a copy: `seam://thread/<id>/items/40-46`, `seam://pane/<id>?bytes=…`, `seam://job/<id>/result#/findings/0` (a field of a structured result), `seam://artifact/<id>/v2` (one version of an artifact). The broker checks every read of an address against the reader's rights, so an address can be passed on freely and still opens only for those allowed. Only things from outside the node (a file on disk, a folder) are snapshotted into the content store. This is the idea oh-my-pi is built around (`research/oh-my-pi.md`: its agents pass `agent://`, `history://` and `local://` references rather than files); ours adds the rights check, the snapshot for files and the journey to another machine.
 
 ### What kind of message it is
 
@@ -63,7 +64,7 @@ A message says what it is, so that agents do not wake each other for nothing (al
 - `kind`: `request` (an answer is expected), `answer` (linked to its request), `progress` (never wakes the reader; shown at its next turn), `notice` (a broadcast or a relayed message: no automatic reply), `handover` (work changes owner).
 - The sender gets a **receipt that says how it landed**: delivered into a running turn, queued for the next turn, woke an idle agent, or held because the reader is stopped.
 - A **wake budget** per pair of agents: how many times one agent may wake another within a turn of its lead before further messages are queued and the lead is told. It is in the same ledger as money and tokens.
-- A finished subagent stays addressable: it is parked with its context and a message to it revives it, so a follow-up question does not need a new agent that has to be told everything again. Guests cannot be parked this way.
+- A finished subagent stays addressable: it is parked with its context and a message to it revives it, so a follow-up question does not need a new agent that has to be told everything again. Guests cannot be parked this way. A person's answer to a parked agent's question (`14/A12`, [32](32-artifacts.md)) revives it the same way, once for each **Send**.
 
 ### Code hand-over
 

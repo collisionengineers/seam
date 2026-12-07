@@ -125,74 +125,6 @@ pub fn includes_mold(config: &str) -> bool {
         .is_some_and(|include| strings(include).iter().any(|path| path == "mold.toml"))
 }
 
-/// The `build.jobs` a cargo configuration sets.
-pub fn jobs(config: &str) -> Option<String> {
-    let entries = entries(config);
-    value(&entries, "build", "jobs")
-        .or_else(|| value(&entries, "", "build.jobs"))
-        .map(|jobs| jobs.trim_matches(['"', '\'']).to_owned())
-}
-
-/// The configuration with the mold settings included; `None` if it already has an
-/// `include`, which is not rewritten.
-pub fn with_mold(config: &str) -> Option<String> {
-    value(&entries(config), "", "include")
-        .is_none()
-        .then(|| insert_at_top(config, "include = [\"mold.toml\"]"))
-}
-
-/// Sets `build.jobs`, keeping a tighter limit and preserving other settings.
-pub fn with_jobs_cap(config: &str, cap: u32) -> Option<String> {
-    if value(&entries(config), "", "build").is_some() {
-        return None;
-    }
-    let header = |line: &str| uncommented(line).trim() == "[build]";
-    let mut lines: Vec<&str> = config.lines().collect();
-    let mut in_build = false;
-    let mut in_root = true;
-    for line in &mut lines {
-        let (setting, comment) = line.split_at(uncommented(line).len());
-        let text = setting.trim();
-        if text.starts_with('[') {
-            in_build = header(line);
-            in_root = false;
-        }
-        if let Some((key, jobs)) = text.split_once('=') {
-            let key = key.trim();
-            if (in_root && key == "build.jobs") || (in_build && key == "jobs") {
-                if jobs
-                    .trim()
-                    .parse::<u32>()
-                    .is_ok_and(|jobs| (1..=cap).contains(&jobs))
-                {
-                    return None;
-                }
-                let space = if comment.is_empty() { "" } else { " " };
-                let replacement = format!("{key} = {cap}{space}{comment}");
-                *line = &replacement;
-                return Some(lines.join("\n") + "\n");
-            }
-        }
-    }
-    let Some(after) = config.lines().position(header).map(|at| at + 1) else {
-        return Some(insert_at_top(config, &format!("build.jobs = {cap}")));
-    };
-    let setting = format!("jobs = {cap}");
-    lines.insert(after, &setting);
-    Some(lines.join("\n") + "\n")
-}
-
-/// Adds a top-level line under the file's leading comments.
-fn insert_at_top(config: &str, line: &str) -> String {
-    let mut lines: Vec<&str> = config.lines().collect();
-    let at = lines
-        .iter()
-        .position(|line| !line.starts_with('#'))
-        .unwrap_or(lines.len());
-    lines.insert(at, line);
-    lines.join("\n") + "\n"
-}
-
 /// The host triple from `rustc -vV`.
 pub fn host(rustc: &str) -> Option<&str> {
     rustc.lines().find_map(|line| line.strip_prefix("host: "))
@@ -295,7 +227,6 @@ pub fn user_namespaces(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::system::LOCAL_HEADER;
 
     const HOST: &str = "x86_64-unknown-linux-gnu";
 
@@ -355,43 +286,6 @@ mod tests {
         ));
         assert!(!includes_mold("# include = [\"mold.toml\"]\n"));
         assert!(!includes_mold("[build]\njobs = 4\n"));
-    }
-
-    #[test]
-    fn build_jobs() {
-        assert_eq!(jobs("[build]\njobs = 4\n").as_deref(), Some("4"));
-        assert_eq!(jobs("build.jobs = 2\n").as_deref(), Some("2"));
-        assert_eq!(jobs("[other]\njobs = 4\n"), None);
-    }
-
-    #[test]
-    fn a_new_local_config_gets_both_settings() {
-        let text = with_mold(LOCAL_HEADER).unwrap();
-        let text = with_jobs_cap(&text, 4).unwrap();
-        assert!(text.starts_with(LOCAL_HEADER), "{text}");
-        assert!(includes_mold(&text));
-        assert_eq!(jobs(&text).as_deref(), Some("4"));
-    }
-
-    #[test]
-    fn what_is_in_a_local_config_is_kept() {
-        let own = "[build]\nrustc-wrapper = \"w\"\n[env]\nA = \"1\"\n";
-        let text = with_jobs_cap(&with_mold(own).unwrap(), 4).unwrap();
-        assert_eq!(
-            text,
-            "include = [\"mold.toml\"]\n[build]\njobs = 4\nrustc-wrapper = \"w\"\n[env]\nA = \"1\"\n"
-        );
-        assert_eq!(with_mold("include = [\"mine.toml\"]\n"), None);
-        assert_eq!(with_jobs_cap("[build]\njobs = 2\n", 4), None);
-        assert_eq!(
-            with_jobs_cap("[build]\njobs = 8 # jobs\n[target.x]\njobs = 9\n", 4).as_deref(),
-            Some("[build]\njobs = 4 # jobs\n[target.x]\njobs = 9\n")
-        );
-        assert_eq!(
-            with_jobs_cap("build.jobs = -2\n[env]\nA = \"1\"\n", 4).as_deref(),
-            Some("build.jobs = 4\n[env]\nA = \"1\"\n")
-        );
-        assert_eq!(with_jobs_cap("build = { incremental = false }\n", 4), None);
     }
 
     #[test]

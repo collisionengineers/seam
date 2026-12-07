@@ -12,6 +12,7 @@ mod docs {
         Err("documentation support is disabled in the bootstrap build".into())
     }
 }
+mod config;
 mod doctor;
 mod fuzz;
 mod parse;
@@ -81,7 +82,7 @@ fn task(args: &[&str]) -> Option<Task> {
         ["fuzz", options @ ..] => fuzz_task(options),
         ["capacity"] => Some(Task::Capacity { smoke: false }),
         ["capacity", "--smoke"] => Some(Task::Capacity { smoke: true }),
-        ["__capacity-stand-in"] => Some(Task::CapacityStandIn),
+        ["__capacity-stand-in", ..] => Some(Task::CapacityStandIn),
         _ => None,
     }
 }
@@ -144,7 +145,7 @@ fn main() -> ExitCode {
             seed,
         }) => fuzz::run(target.as_deref(), seconds, seed),
         Some(Task::Capacity { smoke }) => capacity::run(smoke),
-        Some(Task::CapacityStandIn) => capacity::stand_in(),
+        Some(Task::CapacityStandIn) => capacity::stand_in(&args[1..]),
         None => {
             eprint!(
                 "xtask: cannot make sense of `{}`\n\n{USAGE}{}",
@@ -225,6 +226,22 @@ mod tests {
             task(&["capacity", "--smoke"]),
             Some(Task::Capacity { smoke: true })
         );
+    }
+
+    #[test]
+    fn the_machine_rule_stays_tied_to_the_pending_measurements() {
+        let agents = include_str!("../../AGENTS.md");
+        assert!(
+            !agents
+                .lines()
+                .any(|line| line.starts_with("Until [#35]") && line.contains("merges"))
+        );
+        if agents.contains("Awaiting #35 measurements") {
+            assert!(agents.contains("measurements are pending"));
+            assert!(agents.contains("flock /tmp/seam-cargo.lock env CARGO_BUILD_JOBS=4 cargo"));
+        }
+        let plan = include_str!("../../plans/02-repo-and-toolchain.md");
+        assert!(plan.contains("same account-level `~/.local/state/seam/xtask/build-slots`"));
     }
 
     #[test]

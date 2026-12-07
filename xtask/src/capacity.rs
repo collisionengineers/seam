@@ -1,12 +1,12 @@
-//! Capacity probe. Real rounds use cold, separate Cargo directories and sample Linux memory.
+//! Measure concurrent admitted builds with separate worktrees and an isolated compiler cache.
 
 use std::fs;
-use std::path::PathBuf;
-use std::process::{Child, Command};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::build::{self, Pool};
+use crate::build::{self, Admission, Cache, Pool};
 use crate::system;
 
 const GIB: u64 = 1024 * 1024;
@@ -76,13 +76,25 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Result<Self, String> {
-        let parent = system::root().join("target/xtask-capacity");
+        let parent = std::env::temp_dir();
         fs::create_dir_all(&parent).map_err(|error| format!("{}: {error}", parent.display()))?;
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|error| error.to_string())?;
-        let path = parent.join(format!("{}-{}", std::process::id(), stamp.as_nanos()));
-        fs::create_dir(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let path = parent.join(format!(
+            "seam-capacity-{}-{}",
+            std::process::id(),
+            stamp.as_nanos()
+        ));
+        let builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        let builder = {
+            use std::os::unix::fs::DirBuilderExt as _;
+            let mut builder = builder;
+            builder.mode(0o700);
+            builder
+        };
+        at(&path, builder.create(&path))?;
         Ok(Self(path))
     }
 }
@@ -98,60 +110,123 @@ impl Drop for Scratch {
     }
 }
 
-struct ChildBuild {
-    child: Child,
-    running: bool,
+const ARGS: &[&str] = &[
+    "build",
+    "--workspace",
+    "--all-targets",
+    "--locked",
+    "--offline",
+    "--quiet",
+];
+
+fn at<T>(path: &Path, result: std::io::Result<T>) -> Result<T, String> {
+    result.map_err(|error| format!("{}: {error}", path.display()))
 }
 
-impl ChildBuild {
-    fn start(command: &mut Command) -> Result<Self, String> {
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt as _;
-            command.process_group(0);
+struct Sources {
+    root: PathBuf,
+    files: Vec<PathBuf>,
+}
+
+impl Sources {
+    fn current() -> Result<Self, String> {
+        let root = system::root();
+        let output = Command::new("git")
+            .current_dir(&root)
+            .args(["ls-files", "--cached", "-z"])
+            .output()
+            .map_err(|error| format!("list workspace files: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "list workspace files: {}",
+                String::from_utf8_lossy(&output.stderr)
+            ));
         }
-        let child = command
-            .spawn()
-            .map_err(|error| format!("start capacity build: {error}"))?;
-        Ok(Self {
-            child,
-            running: true,
-        })
+        let names = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
+        let mut files: Vec<PathBuf> = names.split_terminator('\0').map(PathBuf::from).collect();
+        if system::local_config(&root).is_file() {
+            files.push(".cargo/local.toml".into());
+        }
+        Ok(Self { root, files })
     }
 
-    fn poll(&mut self) -> Result<bool, String> {
-        if self.running
-            && let Some(status) = self.child.try_wait().map_err(|error| error.to_string())?
-        {
-            if !status.success() {
-                return Err(format!("capacity build exited with {status}"));
+    fn copy_to(&self, workspace: &Path) -> Result<(), String> {
+        at(workspace, fs::create_dir(workspace))?;
+        for file in &self.files {
+            let from = self.root.join(file);
+            let to = workspace.join(file);
+            if let Some(parent) = to.parent() {
+                at(parent, fs::create_dir_all(parent))?;
             }
-            self.running = false;
+            at(&from, fs::copy(&from, &to))?;
         }
-        Ok(self.running)
+        Ok(())
     }
 }
 
-impl Drop for ChildBuild {
+// One private sccache daemon and disk cache per row. Concurrent worktrees talk
+// to the same daemon, as admitted builds on the account do.
+struct ProbeCache {
+    dir: PathBuf,
+}
+
+impl ProbeCache {
+    fn new(dir: PathBuf) -> Result<Self, String> {
+        at(&dir, fs::create_dir(&dir))?;
+        let config = dir.join("conf");
+        at(&config, fs::write(&config, ""))?;
+        Ok(Self { dir })
+    }
+
+    fn apply(&self, command: &mut Command) {
+        command
+            .env("SCCACHE_DIR", self.dir.join("entries"))
+            .env("SCCACHE_CONF", self.dir.join("conf"))
+            .env("SCCACHE_SERVER_UDS", self.dir.join("socket"))
+            .env("SCCACHE_IDLE_TIMEOUT", "600")
+            .env_remove("SCCACHE_RECACHE")
+            .env_remove("SCCACHE_NO_CACHE")
+            .env_remove("SCCACHE_NO_DAEMON")
+            .env_remove("SCCACHE_LOG")
+            .env_remove("SCCACHE_ERROR_LOG");
+    }
+
+    fn stats(&self, arg: &str) -> Result<String, String> {
+        let mut command = system::command("sccache");
+        self.apply(&mut command);
+        system::output(command.arg(arg)).ok_or_else(|| format!("sccache {arg} failed"))
+    }
+
+    fn rate(&self) -> Result<String, String> {
+        parse_rate(&self.stats("--show-stats")?)
+    }
+}
+
+impl Drop for ProbeCache {
     fn drop(&mut self) {
-        if !self.running {
-            return;
+        if self.dir.join("socket").exists() {
+            let mut command = system::command("sccache");
+            self.apply(&mut command);
+            let _ = command.arg("--stop-server").stdout(Stdio::null()).status();
         }
-        // Use the host's signal utility directly. No shell and no per-build memory limit.
-        #[cfg(target_os = "linux")]
-        {
-            let group = format!("-{}", self.child.id());
-            let result = Command::new("/bin/kill")
-                .args(["-KILL", "--", &group])
-                .output();
-            if !result.is_ok_and(|output| output.status.success()) {
-                let _ = self.child.kill();
-            }
-        }
-        #[cfg(not(target_os = "linux"))]
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
+}
+
+fn parse_rate(stats: &str) -> Result<String, String> {
+    let count = |label: &str| {
+        stats
+            .lines()
+            .find_map(|line| line.strip_prefix(label)?.trim().parse::<u64>().ok())
+            .ok_or_else(|| format!("sccache stats did not report {label}"))
+    };
+    let hits = count("Cache hits")?;
+    let total = hits.saturating_add(count("Cache misses")?);
+    if total == 0 {
+        return Ok("n/a (0 cacheable requests)".into());
+    }
+    // Report a percentage to one decimal place without converting counters to floats.
+    let tenths = (u128::from(hits) * 1000 + u128::from(total) / 2) / u128::from(total);
+    Ok(format!("{}.{}% ({hits}/{total})", tenths / 10, tenths % 10))
 }
 
 struct Row {
@@ -161,118 +236,142 @@ struct Row {
     stop: Option<&'static str>,
 }
 
-fn round(
-    count: usize,
-    root: &Scratch,
-    baseline: Memory,
+struct Probe {
     sample: fn() -> Result<Memory, String>,
-    smoke: bool,
-) -> Result<Row, String> {
-    let path = root.0.join(count.to_string());
-    fs::create_dir(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let round_dir = Scratch(path);
-    let start = Instant::now();
-    let mut children = Vec::new();
-    let mut lowest = baseline.available;
-    let mut stop = None;
-    for index in 0..count {
-        let target = round_dir.0.join(index.to_string());
-        let mut command = if smoke {
-            let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-            system::command(exe)
-        } else {
-            let mut cargo = system::cargo();
-            cargo
-                .args(["build", "--workspace", "--locked", "--offline", "--quiet"])
-                .env_remove("CARGO_MAKEFLAGS")
-                .env_remove("MAKEFLAGS")
-                .env_remove("MFLAGS")
-                .env("RUSTC_WRAPPER", "")
-                .env("RUSTC_WORKSPACE_WRAPPER", "")
-                .env("CARGO_INCREMENTAL", "0");
-            cargo
-        };
-        if smoke {
-            command.arg("__capacity-stand-in");
+    stand_in: Option<PathBuf>,
+    cache: Cache,
+}
+
+impl Probe {
+    fn round(
+        &self,
+        pool: &Pool,
+        workspaces: &[PathBuf],
+        cache: Option<&ProbeCache>,
+        baseline: Memory,
+    ) -> Result<Row, String> {
+        let start = Instant::now();
+        let mut children = Vec::new();
+        let mut lowest = baseline.available;
+        let mut stop = None;
+        for workspace in workspaces {
+            let mut command = if let Some(exe) = &self.stand_in {
+                let mut command = system::command(exe);
+                command
+                    .arg("__capacity-stand-in")
+                    .env("SEAM_CAPACITY_STAND_INS", workspaces.len().to_string());
+                command
+            } else {
+                system::cargo()
+            };
+            command.args(ARGS);
+            if let Some(cache) = cache {
+                cache.apply(&mut command);
+            }
+            let now = (self.sample)()?;
+            lowest = lowest.min(now.available);
+            stop = now.stop_reason(baseline);
+            if stop.is_some() {
+                break;
+            }
+            children.push(build::start(
+                pool,
+                "capacity workspace build",
+                &mut command,
+                workspace,
+                Some(baseline.total),
+                self.cache,
+                true,
+            )?);
         }
-        command
-            .env("CARGO_TARGET_DIR", &target)
-            .env("CARGO_BUILD_BUILD_DIR", &target);
-        build::apply_jobs(&mut command, Some(baseline.total));
-        let now = sample()?;
-        lowest = lowest.min(now.available);
-        stop = now.stop_reason(baseline);
-        if stop.is_some() {
-            break;
+        while stop.is_none() {
+            let now = (self.sample)()?;
+            lowest = lowest.min(now.available);
+            stop = now.stop_reason(baseline);
+            if stop.is_some() {
+                break;
+            }
+            let mut running = false;
+            for child in &mut children {
+                running |= child
+                    .poll()
+                    .map_err(|error| format!("capacity workspace build: {error}"))?;
+            }
+            if !running {
+                break;
+            }
+            thread::sleep(SAMPLE_INTERVAL);
         }
-        children.push(ChildBuild::start(&mut command)?);
+        drop(children);
+        Ok(Row {
+            wall: start.elapsed(),
+            peak_used: baseline.total.saturating_sub(lowest),
+            peak_extra: baseline.available - lowest,
+            stop,
+        })
     }
-    while stop.is_none() {
-        let now = sample()?;
-        lowest = lowest.min(now.available);
-        stop = now.stop_reason(baseline);
-        if stop.is_some() {
-            break;
-        }
-        let mut running = false;
-        for child in &mut children {
-            running |= child.poll()?;
-        }
-        if !running {
-            break;
-        }
-        thread::sleep(SAMPLE_INTERVAL);
-    }
-    // Reap the process groups before removing their output or releasing admission.
-    drop(children);
-    Ok(Row {
-        wall: start.elapsed(),
-        peak_used: baseline.total.saturating_sub(lowest),
-        peak_extra: baseline.available - lowest,
-        stop,
-    })
+}
+
+fn clear_target(workspace: &Path) -> Result<(), String> {
+    let target = workspace.join("target");
+    at(&target, fs::remove_dir_all(&target))
 }
 
 pub fn run(smoke: bool) -> Result<(), String> {
-    let sample: fn() -> Result<Memory, String> = if smoke {
-        || Ok(Memory::fixture())
+    let (probe, max) = if smoke {
+        println!("Smoke run: stand-in builds and synthetic memory readings.");
+        let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+        (
+            Probe {
+                sample: || Ok(Memory::fixture()),
+                stand_in: Some(exe),
+                cache: if cfg!(target_os = "linux") {
+                    Cache::detect()
+                } else {
+                    Cache::Off
+                },
+            },
+            3,
+        )
     } else {
-        if !cfg!(target_os = "linux") || !std::path::Path::new("/bin/kill").is_file() {
+        if !cfg!(target_os = "linux") || !Path::new("/bin/kill").is_file() {
             return Err("capacity measurement needs Linux memory statistics and /bin/kill".into());
         }
-        Memory::read
-    };
-    let _slot = if smoke {
-        println!("Smoke run: stand-in builds and synthetic memory readings.");
-        None
-    } else {
         println!("{}", build::SCOPE);
-        println!(
-            "Measuring cold workspace builds with fresh targets and the compiler wrapper off."
-        );
-        Some(Pool::machine()?.acquire("cargo xtask capacity", true)?)
+        let max = thread::available_parallelism()
+            .map_err(|error| error.to_string())?
+            .get();
+        (
+            Probe {
+                sample: Memory::read,
+                stand_in: None,
+                cache: Cache::detect(),
+            },
+            max,
+        )
     };
     let scratch = Scratch::new()?;
-    let max = if smoke {
-        3
+    let sources = Sources::current()?;
+    let machine = if smoke {
+        Pool::with_capacity(scratch.0.join("machine"), 1)?
     } else {
-        thread::available_parallelism()
-            .map_err(|error| error.to_string())?
-            .get()
+        Pool::machine()?
     };
-    let initial = sample()?;
+    let _exclusive = machine.acquire("cargo xtask capacity", Admission::Exclusive)?;
+
+    let initial = (probe.sample)()?;
     println!(
         "Memory reserve: {} MiB. Parallelism ceiling: {max}.",
         initial.reserve() / 1024
     );
     println!(
-        "{:>6}  {:>10}  {:>15}  {:>15}  Outcome",
-        "Builds", "Wall (s)", "Peak used (MiB)", "Peak rise (MiB)"
+        "{:>6}  {:>6}  {:>10}  {:>15}  {:>15}  Outcome",
+        "Builds", "Cache", "Wall (s)", "Peak used (MiB)", "Peak rise (MiB)"
     );
     let mut peak_per_build = 0;
     let mut recommended = 0;
     for count in 1..=max {
-        let baseline = sample()?;
+        let baseline = (probe.sample)()?;
         let n = u64::try_from(count).map_err(|error| error.to_string())?;
         if baseline.swap_out > initial.swap_out || !baseline.room_for(peak_per_build, n) {
             println!(
@@ -280,19 +379,93 @@ pub fn run(smoke: bool) -> Result<(), String> {
             );
             break;
         }
-        let row = round(count, &scratch, baseline, sample, smoke)?;
-        println!(
-            "{count:>6}  {:>10.3}  {:>15}  {:>15}  {}",
-            row.wall.as_secs_f64(),
-            row.peak_used.div_ceil(1024),
-            row.peak_extra.div_ceil(1024),
-            row.stop.unwrap_or("completed"),
-        );
-        if row.stop.is_some() {
+        let dir = scratch.0.join(count.to_string());
+        at(&dir, fs::create_dir(&dir))?;
+        let round = Scratch(dir);
+        let pool = Pool::with_capacity(round.0.join("pool"), count)?;
+        let workspaces = (1..=count)
+            .map(|index| {
+                let workspace = round.0.join(format!("worktree-{index}"));
+                sources.copy_to(&workspace)?;
+                Ok(workspace)
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let cache = match probe.cache {
+            Cache::Sccache => Some(ProbeCache::new(round.0.join("cache"))?),
+            Cache::Off => None,
+        };
+
+        let mut stopped = false;
+        for phase in ["cold", "warm"] {
+            let baseline = (probe.sample)()?;
+            if baseline.swap_out > initial.swap_out {
+                println!(
+                    "{count:>6}  {phase:>6}  Stopped before launch: the host recorded swap-out"
+                );
+                stopped = true;
+                break;
+            }
+            let row = probe.round(&pool, &workspaces, cache.as_ref(), baseline)?;
+            println!(
+                "{count:>6}  {phase:>6}  {:>10.3}  {:>15}  {:>15}  {}",
+                row.wall.as_secs_f64(),
+                row.peak_used.div_ceil(1024),
+                row.peak_extra.div_ceil(1024),
+                row.stop.unwrap_or("completed"),
+            );
+            if row.stop.is_some() {
+                stopped = true;
+                break;
+            }
+            peak_per_build = peak_per_build.max(row.peak_extra.div_ceil(n));
+            if let Some(cache) = &cache {
+                println!("        {phase} aggregate cache hits: {}", cache.rate()?);
+                cache.stats("--zero-stats")?;
+            } else {
+                println!("        {phase} cache hits: n/a (sccache unavailable)");
+            }
+            for workspace in &workspaces {
+                clear_target(workspace)?;
+            }
+        }
+        if stopped {
             break;
         }
-        peak_per_build = peak_per_build.max(row.peak_extra.div_ceil(n));
+
         recommended = count;
+        // The shared daemon exposes only aggregate counters. Replay worktrees
+        // separately with the same warmed cache and clean outputs to attribute hits.
+        if let Some(cache) = &cache {
+            for (index, workspace) in workspaces.iter().enumerate().skip(1) {
+                let baseline = (probe.sample)()?;
+                if baseline.swap_out > initial.swap_out {
+                    println!("        warm worktree replay stopped: the host recorded swap-out");
+                    stopped = true;
+                    break;
+                }
+                let row = probe.round(
+                    &pool,
+                    std::slice::from_ref(workspace),
+                    Some(cache),
+                    baseline,
+                )?;
+                if let Some(reason) = row.stop {
+                    println!("        warm worktree replay stopped: {reason}");
+                    stopped = true;
+                    break;
+                }
+                println!(
+                    "        warm worktree {} cache hits: {}",
+                    index + 1,
+                    cache.rate()?
+                );
+                clear_target(workspace)?;
+                cache.stats("--zero-stats")?;
+            }
+        }
+        if stopped {
+            break;
+        }
     }
     if recommended == 0 {
         return Err("no build round completed within the memory reserve".into());
@@ -301,19 +474,76 @@ pub fn run(smoke: bool) -> Result<(), String> {
     Ok(())
 }
 
-pub fn stand_in() -> Result<(), String> {
-    let target = std::env::var_os("CARGO_TARGET_DIR").ok_or("stand-in target is missing")?;
-    if std::env::var_os("CARGO_BUILD_BUILD_DIR").as_ref() != Some(&target) {
-        return Err("stand-in build and target directories disagree".into());
+pub fn stand_in(args: &[&str]) -> Result<(), String> {
+    if args != ARGS || !args.contains(&"--all-targets") {
+        return Err(format!(
+            "stand-in expected the all-target workspace build, got {args:?}"
+        ));
     }
-    fs::create_dir(target).map_err(|error| format!("stand-in target: {error}"))?;
-    thread::sleep(Duration::from_millis(120));
+    for name in [
+        "CARGO_TARGET_DIR",
+        "CARGO_BUILD_TARGET_DIR",
+        "CARGO_BUILD_BUILD_DIR",
+    ] {
+        if std::env::var_os(name).is_some() {
+            return Err(format!("stand-in inherited {name}"));
+        }
+    }
+    if !system::jobs_env().is_some_and(|jobs| system::within_jobs_cap(&jobs)) {
+        return Err("stand-in did not receive the job cap".into());
+    }
+    let count: usize = std::env::var("SEAM_CAPACITY_STAND_INS")
+        .map_err(|error| error.to_string())?
+        .parse::<usize>()
+        .map_err(|error| error.to_string())?;
+    let workspace = std::env::current_dir().map_err(|error| error.to_string())?;
+    let parent = workspace
+        .parent()
+        .ok_or("stand-in worktree has no parent")?;
+    let target = workspace.join("target");
+    at(&target, fs::create_dir(&target))?;
+    let marker = target.join("compiling");
+    at(
+        &marker,
+        fs::write(&marker, workspace.as_os_str().as_encoded_bytes()),
+    )?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    // Leave the evidence in each output directory until the entire round ends.
+    // For multi-build rounds every worktree must enter before any can finish.
+    loop {
+        let entered = at(parent, fs::read_dir(parent))?
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().join("target/compiling").is_file())
+            .count();
+        if entered == count {
+            break;
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "only {entered}/{count} stand-ins compiled concurrently"
+            ));
+        }
+        thread::sleep(SAMPLE_INTERVAL);
+    }
+    if at(&marker, fs::read(&marker))? != workspace.as_os_str().as_encoded_bytes() {
+        return Err("another stand-in changed this worktree's files".into());
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cache_rate_uses_cacheable_requests_and_ignores_language_breakdowns() {
+        let stats = "Cache hits (Rust)    1\nCache hits      3\nCache misses    5\n";
+        assert_eq!(parse_rate(stats).unwrap(), "37.5% (3/8)");
+        assert_eq!(
+            parse_rate("Cache hits          0\nCache misses        0\n").unwrap(),
+            "n/a (0 cacheable requests)"
+        );
+    }
 
     #[test]
     fn projection_requires_reserve_and_margin() {

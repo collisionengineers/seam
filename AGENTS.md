@@ -67,9 +67,9 @@ changing dependencies, update `Cargo.lock` (`cargo check`) and commit it.
 ## The machine is shared
 **Awaiting #35 measurements on both machines.**
 
-Until [#35](https://github.com/collisionengineers/seam/issues/35) merges, run every Cargo command as
-`flock /tmp/seam-cargo.lock env CARGO_BUILD_JOBS=4 cargo ...`. A bare Cargo command bypasses
-xtask build admission.
+While the [#35](https://github.com/collisionengineers/seam/issues/35) measurements are pending,
+run every Cargo command as `flock /tmp/seam-cargo.lock env CARGO_BUILD_JOBS=4 cargo ...`.
+A bare Cargo command bypasses xtask build admission.
 
 ## Rules for code
 

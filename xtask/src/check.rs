@@ -76,12 +76,9 @@ pub fn run(fast: bool) -> Result<(), String> {
              `cargo xtask setup` installs it."
         );
     }
-    let sccache = TOOLS.iter().find(|tool| tool.name == "sccache");
-    if !sccache.is_some_and(|tool| tool.installed_version().as_deref() == Some(tool.version)) {
-        return Err("the pinned sccache is missing; run `cargo xtask setup`".into());
-    }
     let pool = Pool::machine()?;
-    let cache = Cache::for_toolchain()?;
+    let root = system::root();
+    let cache = Cache::detect();
     let memory = system::memory_kib();
     println!("{}", build::SCOPE);
     for Step { args, env } in steps(fast, nextest) {
@@ -92,17 +89,12 @@ pub fn run(fast: bool) -> Result<(), String> {
         if let Some((key, value)) = env {
             command.env(key, value);
         }
-        let _slot = if matches!(args[0], "clippy" | "nextest" | "test" | "doc") {
-            let slot = pool.acquire(&line, false)?;
-            cache.apply(&mut command);
-            build::apply_jobs(&mut command, memory);
-            Some(slot)
+        let status = if matches!(args[0], "clippy" | "nextest" | "test" | "doc") {
+            build::start(&pool, &line, &mut command, &root, memory, cache, false)?.wait()
         } else {
-            None
-        };
-        let status = command
-            .status()
-            .map_err(|error| format!("{line}: {error}"))?;
+            command.status()
+        }
+        .map_err(|error| format!("{line}: {error}"))?;
         if !status.success() {
             return Err(format!("check failed at `{line}`"));
         }

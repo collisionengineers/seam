@@ -29,6 +29,16 @@ Rules that keep it honest:
 
 - The author's model family is never one of its own reviewers: a third family stands in. Opus does
   not write code it will be the final reviewer of.
+- A blocked reviewer is replaced by a Gemini model. A GLM or GPT reviewer is blocked when its slot
+  was started on the pull request twice and both attempts failed for a reason on the provider's
+  side: a refusal by its safety filter, an outage or a usage limit. A slot that was never started,
+  or is only unavailable, is not blocked. The stand-in fills that one slot, takes that slot's label
+  (`review:glm` or `review:gpt`), and its review's first line says that it stands in, and for which
+  reviewer. The pull request records the slot, the provider's message from each attempt, and the
+  stand-in's model. The two reviews are of two different families, neither the author's: a Gemini
+  model never stands in on a pull request that a Gemini model wrote, and never fills both slots.
+  When no such pair can be formed (a Gemini author with a blocked reviewer, or both reviewers
+  blocked), the pull request waits and the owner is told.
 - A reviewer reports and does not fix. A finding names a file and line and, if it claims a bug, the
   input that shows it.
 - A finding is closed by a change, by a test that shows it does not apply, or by the lead's ruling

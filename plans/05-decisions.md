@@ -68,7 +68,7 @@ The owner answered the five questions that were open after the first round. M0 s
 
 ### Answered on 2026-12-07
 
-The owner decided these when the work-tracking design, the artifacts design and the worktrees design came back from two rounds of review. N15 to N21 are the seven decisions of the work-tracking design ([research/work-tracking-design.md](research/work-tracking-design.md), section 11 and its open question 14); N22 to N24 adopt the designs and set the order. The pull requests for areas 32 and 18 add their own ids after N24.
+The owner decided these when the work-tracking design, the artifacts design and the worktrees design came back from two rounds of review. N15 to N21 are the seven decisions of the work-tracking design ([research/work-tracking-design.md](research/work-tracking-design.md), section 11 and its open question 14); N22 to N24 adopt the designs and set the order. The pull requests for areas 32 and 18 add their own ids after N24. N35 to N39 are the five build-process answers (the pull request of the process rulings).
 
 | # | Question | Answer | What follows |
 |---|---|---|---|
@@ -82,6 +82,11 @@ The owner decided these when the work-tracking design, the artifacts design and 
 | N22 | Are the three designs of this round adopted? | **Yes**: work tracking and shared context, artifacts, and worktrees and orchestration. | [Area 31](areas/31-work-and-context.md); area 32 and the `18/W` packages of [18](areas/18-orchestration.md), each written by its own pull request. |
 | N23 | Does M3 stay one milestone? | **No. M3 is split.** M3a: boards, artifacts, local worktrees and core teams. M3b: the MCP client, provider logins, extensions and undo. | What the owner asked for comes first. [04](04-roadmap.md) is restructured; where another plan file says M3 without a letter for a team, board or worktree package it means M3a, and the roadmap lists what is M3b. |
 | N24 | What comes before the new scope? | **Build capacity**: issue #35 (`02/B1`) and `18/W3a` come before the rest of the new scope. | **The delivery milestones do not move**: `02/B1` is M0 and `18/W3a` is M2. "First" is a gate, and this row is its one statement: no package of the scope added on 2026-12-07 (areas 31 and 32, the `18/W` packages, `27/K1a`, `15/L25` and their phone and desktop packages) is assigned before #35 is closed; no M3a package of that scope is assigned before `18/W3a` is done; `14/A12` (M2) may run beside `18/W3a`. Without it, more agents building at once would exhaust the machines before the new packages are started. [04](04-roadmap.md) M0 and M3a say the same. |
+| N35 | What stands in when a GLM or GPT reviewer is blocked? | **A Gemini model**, under the rule in [06](06-build-process.md) and [AGENTS.md](../AGENTS.md). The GPT review of #58 was refused twice by the provider's safety filter. | It applies from the review of the next pull request with a blocked reviewer. |
+| N36 | #39: where do the checks run during M0? | **On GitHub's hosted runners.** | The CI row of the Machines table in [06](06-build-process.md) names them for M0. |
+| N37 | #34: when is the dependency survey finished? | **Before the owner rules on O3.** | The O3 question above waits for the survey's result. |
+| N38 | #41: which AppArmor setting does `rowan` keep? | **Ubuntu's stock setting, until gate G3.** | The setting is recorded for `rowan` in the Machines table of [06](06-build-process.md); gate G3 is in [04](04-roadmap.md). |
+| N39 | In what order are the open pull requests finished? | **#51, #57, #58, #59, #56, #60.** #57 goes before #59, on the condition that the one that lands second carries the cross-version proof: v1 and v2 complete records, every torn prefix, malformed and unknown versions, and keyed replay across sync and reply failures. Gate G1 is not closed on either alone. | The unfinished review fixes of #57 are on branch `11/s2b-idempotency-recovered` (clippy fails on two missing semicolons). |
 
 ### Open now
 

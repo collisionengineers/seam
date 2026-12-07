@@ -13,26 +13,41 @@ object and kind. Each object advances one revision per commit that changes it,
 including commits with multiple events for that object.
 
 An ordinary RPC key is scoped to the authenticated principal and method. The
-node supplies that identity and a digest of the canonical request parameters.
+node supplies that identity and a digest of the canonical request. The digest
+must cover the expected revisions and events. The store compares the digests
+and cannot verify what they cover.
 A retained key with the same fingerprint returns the original sequence and
 stored result, including a JSON null, without appending. A different fingerprint
 returns `key_reused`. Both checks see commits staged in the current batch.
-The retention window is 24 hours from the original commit. A replay does not
-renew it. Once the window expires, an ordinary submission with that key counts
-as a new call and must pass revision checks. Mesh settlement, pinning, and
+A rejected proposal reserves no key, so a retry is evaluated afresh.
+
+The retention window defaults to 24 hours from the original commit. A replay
+keeps the original deadline. Use `Committer::open_with_key_retention` to supply
+the window in seconds and advertise the same value in `hello`. After expiry,
+an ordinary retry is evaluated as a new call and may commit again or conflict.
+Configuring the node's window belongs to S1. Mesh settlement, pinning, and
 `dedupe_window_expired` for age-verifiable retries belong to
 [N10](../../plans/areas/20-mesh-network.md#work-packages).
+
+Memory for the interim key table grows with the number and size of live entries.
+Reviewer runs with a million retained keys and small results used about
+1.5–1.6 GB peak RSS, including the revisions and replay state. Retained results
+with larger payloads use more memory. S5 takes over the key table and its limits.
 
 The journal uses numbered files starting at `00000001.tmcj`. A version 1 line
 consists of the ASCII version, eight hex digits for the JSON byte length, eight
 hex digits for the CRC-32C of those JSON bytes, and the compact UTF-8 JSON object,
 separated by single ASCII spaces and terminated by LF. A record has up to 4 MiB
 of JSON. Version 2 adds a keyed record's `call` metadata and covers the version
-byte as well as the JSON in CRC-32C. A version 1 reader stops on a version 2
-record. The current reader accepts version 1 unkeyed and version 2 keyed records
-in the same segment. Each record gets the next sequence, starting at one. Its
-events share that sequence and timestamp and keep their order within the record. Consumers
-advance a cursor only after the entire record. The committer rolls the segment
+byte followed by the JSON in CRC-32C. The current reader accepts version 1
+unkeyed and version 2 keyed records in the same segment. The scanner checks the
+version before the checksum. An unsupported version leaves the verified prefix
+available for reads and prevents opening for writes or cutting the tail. The
+builds that checked the checksum first shipped no journals.
+
+Each record gets the next sequence, starting at one. Its events share that
+sequence and timestamp and keep their order within the record. Consumers advance
+a cursor only after the entire record. The committer rolls the segment
 before a record would pass 64 MiB. It syncs the old segment before creating its
 successor and syncs the directory before appending to the new segment. It syncs
 the active segment before publishing the batch. On open it syncs the replayed

@@ -199,6 +199,9 @@ pub struct Limits {
     /// The most subscriptions on one connection.
     pub max_subscriptions: u64,
     /// How long idempotency keys are remembered, in seconds.
+    ///
+    /// After this window, an ordinary RPC retry is treated as a new call. The
+    /// node evaluates it afresh. It may commit again or return a conflict.
     pub key_retention_seconds: u64,
 }
 

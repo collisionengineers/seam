@@ -59,7 +59,10 @@ pub struct KeyedCall {
     /// Scoped key for this call.
     #[serde(flatten)]
     pub scope: CallKey,
-    /// Stable digest of the canonical request parameters, supplied by the node.
+    /// Stable digest of the canonical request, supplied by the node.
+    ///
+    /// It must cover the proposal's expected revisions and events. The store
+    /// compares the supplied fingerprints and cannot verify what they cover.
     pub fingerprint: String,
     /// Proposed result on submission and authoritative result after commit.
     pub result: Value,
@@ -95,7 +98,7 @@ pub struct Record {
     /// Changes delivered in this order at this journal sequence.
     pub events: Vec<Event>,
     /// Original call metadata and exact result for a keyed commit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub call: Option<KeyedCall>,
 }
 
@@ -149,6 +152,14 @@ pub enum Error {
         expected: u64,
         /// First segment found after the gap.
         found: u64,
+    },
+    /// The scanner stopped at a record written in a newer journal format.
+    #[error("segment {segment:08}, byte {offset}: unsupported version")]
+    UnsupportedVersion {
+        /// Segment containing the newer record.
+        segment: u64,
+        /// Byte offset of the start of the newer record.
+        offset: u64,
     },
     /// A record failed validation. The scanner stopped at its start.
     #[error("segment {segment:08}, byte {offset}: {reason}")]

@@ -39,6 +39,93 @@ fn fill_batch(proposer: &Proposer, used: usize) {
     }
 }
 
+fn run_at(
+    committer: Committer,
+    ticks: impl IntoIterator<Item = u64>,
+    publish: impl FnMut(&Record),
+) {
+    let Committer {
+        mut journal,
+        state,
+        inbox,
+    } = committer;
+    let mut ticks = ticks.into_iter();
+    run_batches(
+        state,
+        inbox,
+        || ticks.next(),
+        |records| journal.append_and_sync(records.iter().map(|entry| entry.line.as_slice())),
+        publish,
+    )
+    .unwrap();
+}
+
+#[test]
+fn empty_keyed_identity_is_rejected_and_journal_reopens() {
+    let directory = tempdir().unwrap();
+    let (committer, proposer) = Committer::open(directory.path(), 1).unwrap();
+    let empty_fields: [fn(&mut KeyedCall); 4] = [
+        |call| call.scope.key.clear(),
+        |call| call.scope.principal.clear(),
+        |call| call.scope.method.clear(),
+        |call| call.fingerprint.clear(),
+    ];
+    let rejected = empty_fields.map(|clear| {
+        let mut proposal = keyed(0, "fingerprint", json!(1));
+        clear(proposal.call.as_mut().unwrap());
+        proposer.submit(proposal)
+    });
+    drop(proposer);
+    committer
+        .run(|_| panic!("published a call with an empty identity field"))
+        .unwrap();
+    for reply in rejected {
+        assert!(matches!(
+            ready(reply),
+            Err(Error::InvalidProposal(
+                "keyed call identity must be nonempty"
+            ))
+        ));
+    }
+    let (reopened, _) = Committer::open(directory.path(), 2).unwrap();
+    assert_eq!(reopened.state.seq, 0);
+}
+
+#[test]
+fn rejected_keyed_call_does_not_reserve_the_key() {
+    let directory = tempdir().unwrap();
+    let (committer, proposer) = Committer::open(directory.path(), 1).unwrap();
+    let stale = proposer.submit(keyed(1, "stale revisions", json!(0)));
+    let corrected = proposer.submit(keyed(0, "corrected revisions", json!(1)));
+    let replay = proposer.submit(keyed(0, "corrected revisions", json!(2)));
+    drop(proposer);
+    let mut published = Vec::new();
+    committer
+        .run(|record| published.push(record.clone()))
+        .unwrap();
+    assert!(matches!(
+        ready(stale),
+        Err(Error::Conflict { current: 0, .. })
+    ));
+    let accepted = ready(corrected).unwrap();
+    assert_eq!(
+        accepted,
+        CommitResult {
+            seq: 1,
+            result: Some(json!(1))
+        }
+    );
+    assert_eq!(ready(replay).unwrap(), accepted);
+    let mut recovered = Vec::new();
+    journal::scan(directory.path(), |record| recovered.push(record)).unwrap();
+    assert_eq!(recovered, published);
+    assert_eq!(recovered.len(), 1);
+    assert_eq!(
+        recovered[0].call.as_ref().unwrap().fingerprint,
+        "corrected revisions"
+    );
+}
+
 #[test]
 fn parallel_retries_share_one_commit_and_the_committed_table_keeps_the_result() {
     let directory = tempdir().unwrap();
@@ -212,34 +299,23 @@ fn synced_key_survives_process_exit_before_reply() {
 fn retention_expires_at_the_original_deadline_in_memory_and_on_reopen() {
     let directory = tempdir().unwrap();
     let start = 1000;
-    let lifetime = u64::try_from(KEY_RETENTION.as_millis()).unwrap();
-    assert_eq!(lifetime, 86_400_000);
+    assert_eq!(KEY_RETENTION.as_secs(), 86_400);
+    let retention_seconds = 3;
+    let lifetime = retention_seconds * 1000;
     let expiry = start + lifetime;
-    let (committer, proposer) = Committer::open_at(directory.path(), 1, start).unwrap();
+    let (committer, proposer) =
+        Committer::open_at(directory.path(), 1, start, retention_seconds).unwrap();
     let first = proposer.submit(keyed(0, "one", Value::Null));
     fill_batch(&proposer, 1);
     let just_before = proposer.submit(keyed(0, "one", json!("late retry")));
     fill_batch(&proposer, 1);
+    let stale_retry = proposer.submit(keyed(0, "one", json!("forgotten key")));
     let new_call = keyed(1, "two", json!("new call"));
     let scope = new_call.call.as_ref().unwrap().scope.clone();
     let at_deadline = proposer.submit(new_call);
     drop(proposer);
 
-    let Committer {
-        mut journal,
-        state,
-        inbox,
-    } = committer;
-    let mut ticks = [start, expiry - 1, expiry].into_iter();
-    run_batches(
-        state,
-        inbox,
-        || ticks.next(),
-        |records| journal.append_and_sync(records.iter().map(|entry| entry.line.as_slice())),
-        |_| {},
-    )
-    .unwrap();
-    drop(journal);
+    run_at(committer, [start, expiry - 1, expiry], |_| {});
 
     let first = ready(first).unwrap();
     assert_eq!(
@@ -250,6 +326,10 @@ fn retention_expires_at_the_original_deadline_in_memory_and_on_reopen() {
         }
     );
     assert_eq!(first, ready(just_before).unwrap());
+    assert!(matches!(
+        ready(stale_retry),
+        Err(Error::Conflict { current: 1, .. })
+    ));
     let fresh = ready(at_deadline).unwrap();
     assert_eq!(
         fresh,
@@ -259,13 +339,55 @@ fn retention_expires_at_the_original_deadline_in_memory_and_on_reopen() {
         }
     );
 
-    let (recent, _) = Committer::open_at(directory.path(), 2, expiry + lifetime - 1).unwrap();
+    let (recent, _) = Committer::open_at(
+        directory.path(),
+        2,
+        expiry + lifetime - 1,
+        retention_seconds,
+    )
+    .unwrap();
     let retained = recent.state.calls.get(&scope).unwrap();
     assert_eq!(retained.retry("two").unwrap(), fresh);
     drop(recent);
 
-    let (expired, _) = Committer::open_at(directory.path(), 3, expiry + lifetime).unwrap();
+    let (expired, _) =
+        Committer::open_at(directory.path(), 3, expiry + lifetime, retention_seconds).unwrap();
     assert!(expired.state.calls.get(&scope).is_none());
+    drop(expired);
+
+    // Reopening with a longer window now retains both replayed deadlines.
+    // Passing the first deadline must leave the later call available.
+    let (longer, proposer) =
+        Committer::open_at(directory.path(), 4, expiry, retention_seconds * 2).unwrap();
+    let retry = proposer.submit(keyed(1, "two", json!("prospective result")));
+    drop(proposer);
+    run_at(longer, [expiry + lifetime], |_| {
+        panic!("lost the newer call")
+    });
+    assert_eq!(ready(retry).unwrap(), fresh);
+}
+
+#[test]
+fn replayed_journal_time_is_the_floor_for_new_commits() {
+    let directory = tempdir().unwrap();
+    let last_time = 5000;
+    let window = KEY_RETENTION.as_secs();
+    let (first_run, proposer) = Committer::open_at(directory.path(), 1, last_time, window).unwrap();
+    let first = proposer.submit(keyed(0, "original", json!(true)));
+    drop(proposer);
+    run_at(first_run, [last_time], |record| {
+        assert_eq!(record.time, last_time)
+    });
+    assert_eq!(ready(first).unwrap().seq, 1);
+
+    let clock = last_time - 1000;
+    let (reopened, proposer) = Committer::open_at(directory.path(), 2, clock, window).unwrap();
+    let next = proposer.submit(proposal("task", 1, 2));
+    drop(proposer);
+    run_at(reopened, [clock], |record| {
+        assert_eq!(record.time, last_time)
+    });
+    assert_eq!(ready(next).unwrap().seq, 2);
 }
 
 #[test]

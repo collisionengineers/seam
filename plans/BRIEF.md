@@ -29,7 +29,7 @@ Added by the owner on 2026-12-05, with the answers to the sixteen questions ([05
 15. **The name is Seam.** The system has become its own thing. `tmc` in these plans now means today's tmux-controller, or the alias kept for it.
 16. **Connecting is easy and seamless, whatever is underneath**: one machine shows a code and you enter it on the other, "or even easier than that".
 17. **Full control, to optimise every element.** Speed and efficiency are the reason for Rust. Where something is not our own Rust, the plan says why.
-18. **The build runs through issues and pull requests.** GLM and GPT models review; Opus is the final reviewer before a merge, unless the owner names Fable.
+18. **The build runs through issues and pull requests.** GLM and GPT models review; Opus is the final reviewer before a merge, unless the owner names Fable. *Note, 2026-12-07:* issues until the M4 cutover, then Seam tickets; pull requests stay ([N15](05-decisions.md#answered-on-2026-12-07)).
 19. **More build tracks, on two machines**: this one and `rowan` on the tailnet.
 20. **The first real project on Seam is an Android controller app for Seam.**
 21. **Agents work together well**: how they interact, communicate and collaborate is designed as a whole, down to "can they send each other files?".
@@ -46,6 +46,10 @@ Added on 2026-12-06, when the build started:
 29. **Study opencode in depth** (clone it): "how it works, its design and features". Also pi and oh-my-pi again for providers and logins.
 30. **Build it all**: "As there are no further decisions, proceed to full implementation. Implement full plans end to end." Agents run without permission prompts on the build machine (the owner's answer of 2026-12-06).
 31. "add rewind-and-fork, speculative runs and reactive rules to the plan".
+
+Added on 2026-12-07:
+
+32. **Work tracking and shared context**: "tickets or something that contains tasks / todos for the agents and the operator to see and interact with. Maybe a message board for the operator and the agents. Maybe a way we can attach files and notes and images... it would be shared context and information for agents". Of the owner's earlier tracker, Kanmer: it "was quite good, but the process itself became a bit too cumbersome"; its concepts come in with improved design and utility. Planned in [area 31](areas/31-work-and-context.md) as boards and tickets for any project: tasks and todos that the operator and the agents both see and act on; a message board; files, notes and images attached, which agents can read and see; questions from agents with the answers going back to them; one list of what waits for the operator. Kanmer's concepts without its process weight.
 
 ## Where things are
 

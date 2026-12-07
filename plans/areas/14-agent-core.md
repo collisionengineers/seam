@@ -8,8 +8,9 @@ Our own agent: the loop, threads, tools, context and compaction. When this area 
 |---|---|---|
 | Thread, turn, item; threads as trees; fork and branch | Model-written code that calls tools ("code mode", from pi and Codex) | A mode per role in code |
 | The loop with steering and follow-up queues, interrupt, hook points | Automatic long-term memory across threads | Extensions inside the agent's address space |
-| Built-in tools: `read`, `write`, `edit`, `search`, `shell`, `pane`, plus `ask` (a question to a person) and `todo` | Image and audio input beyond attached files | |
+| Built-in tools: `read`, `write`, `edit`, `search`, `shell`, `pane`, plus `ask` (questions to a person) and `todo` (`A12`, M2) | Audio input; images from a screen capture or the web | |
 | Context: system prompt as named sections, context files, skills on demand, attachments | A patch-format edit tool beside `edit` if models do better with it | |
+| Images to the model: an image file or attachment goes out as an image to models that accept it, as metadata with a path and the reason to the others (`15/L25`, `31/A9`) | | |
 | Compaction with summaries kept as items | | |
 | Commit rules for a turn: intent, effect, outcome | | |
 | `seam exec` (one agent, no node), JSON output mode | | |
@@ -58,18 +59,41 @@ A tool is a Rust trait: name, schema (generated from a type), properties (`read_
 
 | Tool | Does | Notes |
 |---|---|---|
-| `read` | file or range, images as attachments | bounded output with "more at line N" |
+| `read` | file or range; an image is returned as an image block to models that accept images, otherwise as its name, size, a saved path and the reason | bounded output with "more at line N"; the image path is the helper of `31/A9`, shared with `attachment_read` |
 | `write` | create or replace a file | shows as a diff item |
 | `edit` | exact replacement(s) in a file | fails loudly when the text is not unique or not found |
 | `search` | file names and contents | in-process (the `ignore` and `grep` crates), no child process; walks only through directory handles the broker gives it, and does not follow links out of them |
 | `shell` | run a command | **runs in a terminal pane** owned by the thread, hidden unless someone opens it. Each call is its own process, started by the node in that pane; the exit code is the process's, and the output is the pane's bytes between its start and its exit (with any gap reported), so neither can be forged by what the command prints. Returns that output and the exit code. Options: `background` (returns at once with the pane's address), `timeout`, `stdin`. A long command can be watched, typed into or taken over by a person. The working folder and the environment last between calls because the node carries them: each command runs under a small wrapper that reports the folder and exported variables it ended with on a private descriptor. Every process is inside the agent's sandbox, and **every command line is checked by the broker before it starts**. A `background` command keeps its pane and is not a standing shell: typing into it later is a `pane send`, checked as such |
 | `pane` | `read` a pane as text with cursor, `send` keys or text, `wait` for a pattern, for quiet or for the command to end | how the agent uses full-screen programs and background commands ([areas/12](12-multiplexer.md)). Scope: the thread's own panes by default. Reading or typing into any other pane needs a grant naming it (`panes.read`, `panes.input`), because typing into a pane is acting with that pane's rights; `send` to a pane whose shell is at a prompt is checked as a command, like `shell`. Refused while a person holds the pane's input lease |
-| `ask` | put a question with choices to a person | answered from any client; the turn waits |
-| `todo` | the agent's own short plan, shown in its pane | |
+| `ask` | put one or several questions, each with options and an optional recommendation, to a person | answered from any client; the turn waits unless the call is non-blocking. The one definition is [below](#ask-and-todo) |
+| `todo` | the agent's own short plan, shown in its pane | not the ticket's checklist; see [below](#ask-and-todo) |
 
-Team tools (`spawn`, `send`, `wait`, `task_*`…) are registered by `seam-team`, web tools by extensions and MCP calls through [29](29-mcp.md). A profile lists which tools a thread sees. How a tool is exposed follows pi's taxonomy (`ToolExposure`, five values): we use `direct`, `deferred` (described in one line, schema loaded when first needed) and `hidden` in version 1; `model-only` and `codemode` come with code mode, later.
+Team tools (`spawn`, `send`, `wait`, `task_*`, `post`…) are registered by `seam-team`, web tools by extensions and MCP calls through [29](29-mcp.md). A profile lists which tools a thread sees. How a tool is exposed follows pi's taxonomy (`ToolExposure`, five values): we use `direct`, `deferred` (described in one line, schema loaded when first needed) and `hidden` in version 1; `model-only` and `codemode` come with code mode, later.
 
-[Area 30](30-history-and-automation.md#rewind-and-fork) adds an optional history sink to the node's brokered `write` and `edit` path, captured in `30/H3` at M3. A4a does not wait on the sink. Standalone `seam exec` keeps its ordinary behaviour and marks writes as unrecorded. Shell keeps the same live-folder semantics. `30/H11` adds coarse Git turn checkpoints in M7. The native `pane` tool gains scoped `pane watch` self-wake in `30/H21b`, with no change to the existing `wait` return contract.
+### `ask` and `todo`
+
+**`ask` is defined once, here.** It is an approval of kind `question` ([17](17-safety.md#approvals)) that holds a question set with per-question answers. It adds no approval state. Other areas add optional fields to it and do not define it again: [31](31-work-and-context.md) adds `task` and `audience`, and area 32 (artifacts) adds its display fields and `artifact`. A package that needs `ask` cites `14/A12`, plus `31/A4` if it uses tasks. Three packages own it and none builds what another owns: `17/F5` owns the approval kind (the question-set record, saving and sending answers through the committer, "the first sent answer wins", `already answered`, the cancel reason); `A12` owns the tool and its schema, the delivery of a sent answer into the asker's thread, `todo` and the card model; [31](31-work-and-context.md) adds `task`, `audience` and `attach` (`31/A4`).
+
+```
+ask { questions: [Question { id, title, body?, options?: [{ id, label }], recommend?: option id,
+                             other: bool, note: bool, attach?: [attachment] (27/K1a, 31/A4),
+                             kind?, area?, needed_by?, meanwhile?, blocks?, anchors? }],   // area 32's display fields
+      reason, blocking = true,
+      task?, audience? (31/A4),  artifact? (area 32) }
+```
+
+- One call asks one question or many. A flat MCP elicitation form ([29](29-mcp.md)) maps onto it.
+- `recommend` is optional and is shown first. `reason` is 17's field and is required. `blocking` defaults to true: the turn ends `waiting_input`. A non-blocking question lets the agent go on.
+- `A12` builds the base, which needs no task and no board. Without a task, 17's routing applies.
+- **Who answers.** An `ask` is answered by a person. A native agent that is the lead answers one only if the asker's profile says so (`lead_answers_questions`, off by default); a reviewer never does.
+- **Answers are saved, then sent**, through one method, `approval/respond` (`{ approval, rev, answers: [{ question, option?, text?, note? }], send }`): with `send` false it saves the person's answers, with `send` true it sends everything that person has saved. Each answer is saved at the node as the person's own as soon as it is given, counted `n/m` on every client, and revisable until Send. A set of one question is answered in place with one action (the pick is saved and sent together); Send is a second step only for a set of several questions or when a note is added. The first *sent* answer wins, per question, between different people (17's rule, applied at Send); later senders get `already answered`. A saved but unsent answer locks nothing. A revision after Send names the old answer and is one more item and one more wake.
+- **When a set is answered.** A set is `answered` when every question has a sent answer. A Send that leaves questions without a sent answer is recorded and shown on every client as `n/m`; for a blocking `ask` the asker keeps waiting and receives one item with every sent answer, once, when the set is answered, so a second person's Send on another question of the set counts for that question and can complete it, and a Send on a question that already has a sent answer gets `already answered`. For a non-blocking `ask` each Send is delivered at once. "Decline" is an answer, so a person can close a question without choosing an option. "Waiting on you" and "question open" ([31](31-work-and-context.md#derived-state)) are per set.
+- **Delivery** goes into the asker's thread: to a running asker as steering, after the current tool call; to a waiting or idle asker as a new turn; to a parked subagent as a revival, when `27/K13` exists. Delivery is committed together with the answer (`11/S2d`), so after a restart it happens once.
+- **Outcomes** are 17's: `answered` (any option, including "decline"), `expired`, `cancelled` with a reason (`withdrawn`, `task closed`, `asker gone`).
+
+**`todo`** is the agent's own short plan, shown in its pane. For a native agent a ticket page shows it read-only as the owner's current plan. It is not the ticket's shared checklist, which changes only by explicit `task_update` operations ([31](31-work-and-context.md)). Guests keep their own plan tools.
+
+[Area 30](30-history-and-automation.md#rewind-and-fork) adds an optional history sink to the node's brokered `write` and `edit` path, captured in `30/H3` at M3b. A4a does not wait on the sink. Standalone `seam exec` keeps its ordinary behaviour and marks writes as unrecorded. Shell keeps the same live-folder semantics. `30/H11` adds coarse Git turn checkpoints in M7. The native `pane` tool gains scoped `pane watch` self-wake in `30/H21b`, with no change to the existing `wait` return contract.
 
 ### Context
 
@@ -112,8 +136,9 @@ Team tools (`spawn`, `send`, `wait`, `task_*`…) are registered by `seam-team`,
 | A9 | Thread protocol surface: `thread/*`, `turn/*`, `draft/save`, attach with filters, held input | node, proto | A2, areas/10 P4 | two test clients watch and type into one thread; no lost or doubled items across reconnects; the same person on two devices saving one draft: one save wins, the other gets `conflict` and the current text; an interrupt with three queued inputs leaves all three held and their senders told |
 | A10 | `seam exec` and JSON mode | seam, agent | A4a, areas/17 F6 for anything but the fake broker | used by the e2e suite itself; exit codes documented; with a real broker it refuses to run a profile whose confinement the host cannot give |
 | A11 | First real-model runs: a task suite on a fixture repository with two providers | tests | A5, areas/15 L3 | results recorded as the baseline for later changes (opt-in, needs keys) |
+| A12 (M2) | `todo` (the agent's plan, shown in its pane) and the `ask` tool with its schema (the definition above, with no task) on 17's approval of kind `question`; delivery of a sent answer into the asker's thread as steering or a new turn; the card model. Saving and sending is `17/F5`'s, through `approval/respond`; the card is drawn by `13/T9` and `26/U9` later · 2–3 days | tools, agent, proto, client | A4, A9, 17/F5 | A worker asks three questions, blocking, and a scripted client (against `approval/respond`, not the transcript) answers the set; the node restarts between the answer and its delivery; one answer item arrives and the turn continues. A non-blocking answer arrives as steering. A revision after Send arrives as one more item. The `todo` shows in the pane. The race between senders is `17/F5`'s test and is not repeated here |
 
-A1 to A4 need no multiplexer and no sandbox (fake broker) and start in M0/M1 as a parallel track. Nothing that touches real files or processes on behalf of a model (A4a, A5, A10 with a real broker) is switched on before the broker's enforcement (17/F3) and the baseline sandbox (17/F6) pass on that host.
+A12 is the one package of area 31's first slice that lands in M2; `31/A4` adds `task` and `audience` to it in M3a. A1 to A4 need no multiplexer and no sandbox (fake broker) and start in M0/M1 as a parallel track. Nothing that touches real files or processes on behalf of a model (A4a, A5, A10 with a real broker) is switched on before the broker's enforcement (17/F3) and the baseline sandbox (17/F6) pass on that host.
 
 ## Tests
 

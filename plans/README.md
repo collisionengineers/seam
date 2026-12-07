@@ -6,7 +6,7 @@ Plans for one Rust system that is an agent harness, a terminal multiplexer, a pr
 
 **The name.** The system is called **Seam** since 2026-12-05 (before that, tmc-harness). In these plans `seam` is the new system and `tmc` is today's tmux-controller or the alias kept for it. The research notes, reviews and partner notes were written before the name and still say `tmc` for both; they also name the folder `tmc-harness/`, which became this repository on 2026-12-06.
 
-**The owner's answers.** All sixteen questions were answered on 2026-12-05: five more on 2026-12-06, when M0 started, and five on 2026-12-07: see [05](05-decisions.md). They added a build procedure ([06](06-build-process.md)) and two areas ([27](areas/27-agent-collaboration.md), [28](areas/28-android-app.md)); these three, [area 29](areas/29-mcp.md), the plan changes of 2026-12-06, and [area 30](areas/30-history-and-automation.md) have not been through the reviewers of the original plan set. The current owner questions are N6 to N14 in [05](05-decisions.md#open-now).
+**The owner's answers.** All sixteen questions were answered on 2026-12-05: five more on 2026-12-06, when M0 started, and five on 2026-12-07: see [05](05-decisions.md). They added a build procedure ([06](06-build-process.md)) and two areas ([27](areas/27-agent-collaboration.md), [28](areas/28-android-app.md)); these three, [area 29](areas/29-mcp.md), the plan changes of 2026-12-06, and [area 30](areas/30-history-and-automation.md) have not been through the reviewers of the original plan set. On 2026-12-07 the owner decided, among others, N15 to N24 ([05](05-decisions.md#answered-on-2026-12-07)): work tracking and shared context became [area 31](areas/31-work-and-context.md), M3 was split into M3a and M3b, and phone push moved to M5. The current owner questions are N6 to N14 in [05](05-decisions.md#open-now).
 
 **If you read four files:** [00-vision](00-vision.md) (what it is and what becomes possible), [areas/26](areas/26-interaction-design.md) (what using it is like), [04-roadmap](04-roadmap.md) (the order, and what is usable at each step), [05-decisions](05-decisions.md) (the owner's answers and current questions).
 
@@ -19,8 +19,8 @@ Plans for one Rust system that is an agent harness, a terminal multiplexer, a pr
 | [01-architecture.md](01-architecture.md) | The shape: one node process per machine, three kinds of pane, one protocol, one journal with one committer, the trusted base and the sandbox, the holder, the crates. Revision 3; its last two sections list what each review changed. |
 | [02-repo-and-toolchain.md](02-repo-and-toolchain.md) | The repository layout, what this machine has and lacks (Rust is not installed), dependency policy, code rules, tests, performance targets, CI. |
 | [03-documentation.md](03-documentation.md) | How everything is documented for people, for agents and for builders; what is generated; pages per feature area. |
-| [04-roadmap.md](04-roadmap.md) | Milestones M0 to M8, the three gates (commit, link, confinement), spikes, tracks, risks, what to cut first, the first two weeks. |
-| [05-decisions.md](05-decisions.md) | The owner's answers (2026-12-05 and 2026-12-06) and the decisions that come back with a result; decisions taken and who argued what; what spikes will decide. |
+| [04-roadmap.md](04-roadmap.md) | Milestones M0 to M8 (M3 split into M3a and M3b), the three gates (commit, link, confinement), spikes, tracks, risks, what to cut first, the first two weeks. |
+| [05-decisions.md](05-decisions.md) | The owner's answers (2026-12-05, 2026-12-06 and 2026-12-07) and the decisions that come back with a result; decisions taken and who argued what; what spikes will decide. |
 | [06-build-process.md](06-build-process.md) | How the build is run: one issue and one pull request per work package, GLM and GPT reviews, Opus as the final reviewer, the machines. |
 
 ## Feature areas
@@ -33,23 +33,24 @@ Each file has the same sections: scope (version 1, later, never), design, what i
 | [11](areas/11-node-and-store.md) | The node process, the journal, recovery, the holder, secrets | node, store, sys | M0, M1 | lead |
 | [12](areas/12-multiplexer.md) | Terminal emulator, panes, sessions, layouts, grid sync, command blocks, recording | vt, mux | M0, M1 | partner |
 | [13](areas/13-terminal-client.md) | The terminal client: drawing, keys, copy mode, agent panes, views | client, tui | M1, M2 | partner |
-| [14](areas/14-agent-core.md) | The native agent: threads, the loop, tools, context, `seam exec` | agent, tools | M2 | lead |
-| [15](areas/15-models.md) | Model providers, catalogue, login custody, usage and quota, scheduling | llm, node, store | M0, M2 to M4, M8 conditional | partner |
-| [16](areas/16-config-and-extensions.md) | Configuration layers, profiles, skills, hooks, the extension host and SDK, MCP profile settings | config, ext, ext-sdk | M2 (config, hooks), M3 (extensions, MCP settings handoff) | partner |
+| [14](areas/14-agent-core.md) | The native agent: threads, the loop, tools (`ask` and `todo` included), context, `seam exec` | agent, tools | M2 | lead |
+| [15](areas/15-models.md) | Model providers, catalogue, login custody, usage and quota, scheduling, images to the model | llm, node, store | M0, M2 to M4 (M3a images, M3b logins), M8 conditional | partner |
+| [16](areas/16-config-and-extensions.md) | Configuration layers, profiles, skills, hooks, the extension host and SDK, MCP profile settings | config, ext, ext-sdk | M2 (config, hooks), M3b (extension host and SDK, MCP settings handoff), M4 (first-party extensions) | partner |
 | [17](areas/17-safety.md) | Capabilities, the broker, rules, modes, sandbox, approvals, budgets, audit | safety, sys | M0 (types), M2 (broker, baseline sandbox, before the first real tool), M4 (network rules) | lead |
-| [18](areas/18-orchestration.md) | Teams: everything tmux-controller does today, native | team | M3, M4 | astra |
+| [18](areas/18-orchestration.md) | Teams: everything tmux-controller does today, native; tasks live on boards | team | M3a, M4 | astra |
 | [19](areas/19-guest-agents.md) | Other vendors' agent CLIs as guests; the plugin, the legacy MCP manifests and vendor bridges | guest | M4 (probes from M1), M8 optional | astra |
 | [20](areas/20-mesh-network.md) | The private network: identity, coordinator, relay, links, forwards, mail between nodes | net, coord | M5 | terra |
 | [21](areas/21-ssh.md) | ssh: the `ssh` program as a pipe, our server in the node, our client for plain machines | ssh | M5, M7 | terra |
 | [22](areas/22-desktop-app.md) | The Windows desktop app | desktop, client | M6 | lead |
-| [23](areas/23-interface-and-observability.md) | What a person sees: views, "needs you", presence, recording, timeline, search | client, node | M3, M8 | lead |
+| [23](areas/23-interface-and-observability.md) | What a person sees: views, "needs you", presence, recording, timeline, search | client, node | M1 to M3a, M8 | lead |
 | [24](areas/24-windows.md) | The full node on Windows (after version 1) and the rules that keep it cheap | sys | after v1 | lead |
 | [25](areas/25-migration.md) | Moving from tmux-controller 0.2.0: side by side, import, cutover, rollback | all | M4 | astra |
 | [26](areas/26-interaction-design.md) | How a person uses it: the composer (`/`, `@`, `!`), mouse, the menu, the overview, layouts, connecting, settings; one spec for terminal and desktop | client, tui, desktop | M1 to M6 | lead |
-| [27](areas/27-agent-collaboration.md) | How agents work together: attachments in mail (files, diffs, branches, pane output), the shared folder, seeing each other's work, edit awareness, across machines and with guests | team, store, safety | M3 to M5 | lead (not yet reviewed) |
+| [27](areas/27-agent-collaboration.md) | How agents work together: attachments in mail and on boards (files, diffs, branches, pane output), the shared folder, seeing each other's work, edit awareness, across machines and with guests | team, store, safety | M3a to M5 | lead (not yet reviewed) |
 | [28](areas/28-android-app.md) | The Android controller app: pair by QR, overview, approvals, agent panes; the cutover's real project | mobile, client | M4 first version | lead (not yet reviewed) |
-| [29](areas/29-mcp.md) | MCP, all of it, client and server in both eras, plus negotiated Seam extensions | mcp, node | M3 client, M4 server and App text, M5 remote HTTP, M6 desktop | plan-update (not yet reviewed) |
-| [30](areas/30-history-and-automation.md) | Rewind and fork, speculative runs, reactive rules | store, node, team, safety, client | M3 exact undo and thread history, M6 rules, M7 coarse checkpoints, fork and speculation, M8 depth | plan-update (not yet reviewed) |
+| [29](areas/29-mcp.md) | MCP, all of it, client and server in both eras, plus negotiated Seam extensions | mcp, node | M3b client, M4 server and App text, M5 remote HTTP, M6 desktop | plan-update (not yet reviewed) |
+| [30](areas/30-history-and-automation.md) | Rewind and fork, speculative runs, reactive rules | store, node, team, safety, client | M3b exact undo and thread history, M6 rules, M7 coarse checkpoints, fork and speculation, M8 depth | plan-update (not yet reviewed) |
+| [31](areas/31-work-and-context.md) | Work and context: boards, tickets with checklists, a message board, questions, attached files and images, one "needs you" list; for any project | team, proto, store, node, tools, client, tui | M2 (`ask`, `todo`), M3a first slice and core, M4 guests, phone, export, M5 replicas and a sleeping home, M6 desktop | plan-tracking, from a design by opus (two review rounds) |
 
 Requirement to plan, for checking nothing was dropped. "Where" means where it is planned; what proves it is the tests and gates named there:
 
@@ -91,6 +92,7 @@ Requirement to plan, for checking nothing was dropped. "Where" means where it is
 | 29. Study opencode, pi and oh-my-pi for providers and logins | [opencode](research/opencode.md), [provider comparison](research/providers-and-logins.md), [oh-my-pi logins](research/omp-providers-and-logins.md); `19/G16` to `19/G16d`, `19/G17`, `15/L15` to `15/L21` |
 | 30. Build the plans end to end | [06](06-build-process.md) for issue, PR and review procedure; [04](04-roadmap.md) for M0 to M8 with package tests and exit checks |
 | 31. Rewind and fork, speculative runs and reactive rules | [30](areas/30-history-and-automation.md): `30/H1` to `30/H6`, `30/H8`, `30/H11` to `30/H13`, `30/H33`, `30/H34` for undo and restore. `23/V7` and `23/V10` own replay and timeline. `30/H14` to `30/H20`, `30/H30a`, `30/H30b`, `30/H32` for workspaces and views. `30/H21` to `30/H29` and `30/H35` for rules. |
+| 32. Tickets and tasks for agents and operator, a message board, attached files, notes and images as shared context; Kanmer's concepts with less process | [31](areas/31-work-and-context.md): `31/A1` to `A10` for the first slice, `14/A12` (`ask`, `todo`), `27/K1a` (attachments), `15/L25` (images). Design: [research/work-tracking-design.md](research/work-tracking-design.md). N15 to N24 in [05](05-decisions.md#answered-on-2026-12-07) |
 
 ## How this was made
 
@@ -98,7 +100,7 @@ A lead (Claude) wrote the core files and ran a team through tmux-controller: a p
 
 | Folder | Contents |
 |---|---|
-| [research/](research/) | Notes on each reference with file paths: [codex](research/codex.md), [codex-surface](research/codex-surface.md), [cli-conventions](research/cli-conventions.md), [pi](research/pi.md), [oh-my-pi](research/oh-my-pi.md), [pi-server](research/pi-server.md), [tmux](research/tmux.md), [tmux-commands](research/tmux-commands.md), [openssh](research/openssh.md), [tailscale](research/tailscale.md), [tmc-today](research/tmc-today.md) (the parity checklist); [mcp](research/mcp.md), [mcp-host-support](research/mcp-host-support.md), [mcp-in-the-references](research/mcp-in-the-references.md), [providers-and-logins](research/providers-and-logins.md), [omp-providers-and-logins](research/omp-providers-and-logins.md), [opencode](research/opencode.md) |
+| [research/](research/) | Notes on each reference with file paths: [codex](research/codex.md), [codex-surface](research/codex-surface.md), [cli-conventions](research/cli-conventions.md), [pi](research/pi.md), [oh-my-pi](research/oh-my-pi.md), [pi-server](research/pi-server.md), [tmux](research/tmux.md), [tmux-commands](research/tmux-commands.md), [openssh](research/openssh.md), [tailscale](research/tailscale.md), [tmc-today](research/tmc-today.md) (the parity checklist); [work-tracking-design](research/work-tracking-design.md) (the design of area 31, with its review dispositions); [mcp](research/mcp.md), [mcp-host-support](research/mcp-host-support.md), [mcp-in-the-references](research/mcp-in-the-references.md), [providers-and-logins](research/providers-and-logins.md), [omp-providers-and-logins](research/omp-providers-and-logins.md), [opencode](research/opencode.md) |
 | [partner/](partner/) | The partner's independent proposal, its reply to the lead's architecture, and its argument with the roadmap |
 | [reviews/](reviews/) | Three adversarial reviews by one reviewer, one by the other, two fact checks against the reference sources (354 checks), and the closing check. What was done about each blocker is in the revision tables of [01](01-architecture.md) and in [05](05-decisions.md); findings that were rejected say why in the file concerned |
 | [tasks/](tasks/) | The briefs the team worked from |

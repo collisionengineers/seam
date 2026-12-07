@@ -10,7 +10,7 @@ One **work package** from an area plan (`11/S2`, `12/M7` …) is one **issue** a
 
 | Thing | Where | Rule |
 |---|---|---|
-| Milestone | a GitHub milestone, `M0` to `M7` | its description is the milestone's "usable for" line and exit check from [04](04-roadmap.md) |
+| Milestone | a GitHub milestone: `M0`, `M1`, `M2`, `M3a`, `M3b`, `M4`, `M5`, `M6`, `M7` | its description is the milestone's "usable for" line and exit check from [04](04-roadmap.md) |
 | Work package | an issue titled `11/S2 · journal record format and committer` | the body is the package row from the area plan: what, crates, needs, the test that says it is done; links to the plan section |
 | Dependency | "needs" in the issue body, as issue links | an issue is not started while a needed issue is open, unless the plan says it builds against an interface |
 | Gate or spike | an issue with the label `gate` or `spike` | closes with a written result in `docs/decisions/`, pass or fail |
@@ -69,8 +69,18 @@ Authors per track (proposed as owner question N5 and accepted on 2026-12-06). Re
 
 The dependency survey for O3 is finished before the owner rules on O3 ([05](05-decisions.md), N37); its work so far is on branch `02/dependency-survey`.
 
-How many agents compile at once on each machine is measured in M0 (the build-capacity package in [04](04-roadmap.md)); builds share one cache and a per-machine limit so that a team cannot starve the owner's own work.
+How many agents compile at once on each machine is measured in M0 (`02/B1`, issue #35, in [04](04-roadmap.md)); no package of the scope added on 2026-12-07 is assigned before #35 is closed, and no M3a package of it before `18/W3a` is done (N24 in [05](05-decisions.md)). Builds share one cache and a per-machine limit so that a team cannot starve the owner's own work.
 
 ## Until Seam can run this itself
 
-The first milestones are built with today's tmux-controller teams, which is where these rules come from. From M3 the native teams take over track by track (that is the soak test of M3), and the Android app ([28](areas/28-android-app.md)) is the first project built entirely on Seam. What agents need to know about this procedure is written into the repository's `AGENTS.md` and the built-in skills, not kept in anyone's memory.
+The first milestones are built with today's tmux-controller teams, which is where these rules come from. From M3a the native teams take over track by track (that is the soak test of M3a), and the Android app ([28](areas/28-android-app.md)) is the first project built entirely on Seam. What agents need to know about this procedure is written into the repository's `AGENTS.md` and the built-in skills, not kept in anyone's memory.
+
+## What changes with boards and at the cutover
+
+Three of the owner's decisions of 2026-12-07 change this procedure, each at its own time ([05](05-decisions.md), N15 to N17). Until then every rule above holds word for word.
+
+- **Questions for the owner (N17), from M3a.** Once boards exist (`31/A4`), a question for the owner is a Seam question (`ask`, [14](areas/14-agent-core.md#ask-and-todo)) in "needs you", not an issue labelled `owner`; the answer returns to the agent that asked. An answer that changes a plan is still written into the plan by a pull request.
+- **Work (N15), at the M4 cutover.** The work state of Seam's own build is Seam tickets (`02/S2` imports the packages) and no new GitHub issue is made; pull requests stay on GitHub, which is linked read-only (`31/S1a`, `S1b`). The "Work package" and "Dependency" rows of the table above then read "ticket" for "issue".
+- **Verdicts (N16), with the workflow file.** Review verdicts are Seam objects (`27/K4`), held until both reviewers have submitted and then published together to the pull request, so neither reviewer sees the other first. The workflow file of `31/S2` does this.
+
+This section says what changes; the rows of the procedure itself are reworded by the pull request that adds `31/S2`, and that rewording is `31/S2`'s prerequisite: it is not merged without it. The native-team soak ("Until Seam can run this itself") and the gradual adoption of native teams are M3a.

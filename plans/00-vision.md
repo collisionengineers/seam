@@ -20,6 +20,10 @@ Today these are five separate tools held together from the outside: an agent CLI
 | **guest** | Another vendor's agent CLI (Claude Code, Codex, Antigravity, opencode, pi) running in a terminal pane and taking part in teams. |
 | **profile** | The data that makes an agent what it is: model, thinking level, instructions, tools, permissions, limits. A role is a profile. |
 | **team** | A tree of agents (and guests) with a lead, a mailbox and a task board. |
+| **board** | The shared place for a project's work: its tickets, posts and questions, with members who may see and change them. It needs no Git and no folder. It lives on one node, its home. |
+| **ticket** (task) | One unit of work on a board: a title, optionally a description, a "done when", a checklist, labels and links. Who holds it and what has been ticked are facts the node keeps. The code word is `task`. |
+| **post** | A message on a board's thread or a ticket's thread, read by whoever is a member. Only naming an agent wakes it. |
+| **question** | What an agent asks a person with options and, if it has one, its recommendation (`ask`). The answer goes back to the agent that asked. |
 | **mesh** | Our private network: every node and every desktop app is a member, with its own key. |
 | **link** | The connection between two nodes: direct when possible, through a relay when not. |
 | **client** | A program a person uses: the terminal client (`seam`), the desktop app, the command line. Clients hold no state that matters. |
@@ -52,6 +56,7 @@ These are the reasons to build this instead of improving the five tools. Each is
 7. **Budgets and rate limits across the whole tree.** The node counts the tokens its native agents spend, as the providers report them. It stops a subtree at its budget, and it schedules requests so twenty agents on one API key do not all hit the limit together.
 8. **Placement by load.** Every node reports its load over the mesh, so the choice of machine is informed. In version 1 a person or a lead names the node; automatic placement comes after.
 9. **A lead reads its team structurally.** It subscribes to a child's items (with a filter: only tool calls, only errors, only the final answer) instead of reading a screen. An observer is a subscription.
+9a. **Work state is shared and durable.** A board, not anyone's memory, says who does what and what waits for whom: the same tickets, posts and questions for the person and for every agent, kept in the node's journal, so a restart, a closed terminal or a stopped lead loses nothing ([areas/31](areas/31-work-and-context.md)).
 
 ### Working with programs
 
@@ -90,5 +95,6 @@ These are the reasons to build this instead of improving the five tools. Each is
 
 - A general VPN product, an ssh replacement for the world, or a tmux clone with every feature. Each part is built to the extent Seam needs it.
 - A hosted service. Everything runs on our own machines.
+- A project-management suite: no stages, required documents, priorities, sprints or estimates. A board holds tickets, posts and questions, and nothing walks a ticket through steps ([areas/31](areas/31-work-and-context.md)).
 - Compatibility with tmux's command language or config files. We keep the concepts, not the syntax. (A table from tmux commands to ours is part of the docs.)
 - Support for every platform in version 1. Linux first for the node; Windows first for the desktop app; a full Windows node has its own plan ([areas/24](areas/24-windows.md)).

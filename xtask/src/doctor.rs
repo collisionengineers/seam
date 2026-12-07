@@ -374,6 +374,13 @@ fn memory(items: &mut Vec<Item>) {
 fn jobs_cap(items: &mut Vec<Item>) {
     let small = system::memory_kib().map(system::needs_jobs_cap);
     let (need, found) = match (system::jobs_cap(), small) {
+        (Some((jobs, source)), Some(true)) if !system::within_jobs_cap(&jobs) => (
+            Need::Now,
+            Found::No(format!(
+                "{jobs}, from {source}; need 1 to {} below 16 GB",
+                system::JOBS_CAP
+            )),
+        ),
         (Some((jobs, source)), _) => (Need::Now, Found::Yes(format!("{jobs}, from {source}"))),
         (None, Some(true)) => (Need::Now, Found::No("none, and under 16 GB".into())),
         (None, Some(false)) => (

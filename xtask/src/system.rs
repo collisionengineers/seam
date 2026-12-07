@@ -66,6 +66,12 @@ pub fn needs_jobs_cap(memory_kib: u64) -> bool {
     memory_kib < ROOMY_MEMORY_KIB
 }
 
+/// Whether an explicit Cargo value respects the configured cap.
+pub fn within_jobs_cap(jobs: &str) -> bool {
+    jobs.parse::<u32>()
+        .is_ok_and(|jobs| (1..=JOBS_CAP).contains(&jobs))
+}
+
 /// Whether `.cargo/mold.toml` is meant for the machine xtask runs on.
 pub fn mold_applies() -> bool {
     cfg!(all(target_os = "linux", target_arch = "x86_64"))

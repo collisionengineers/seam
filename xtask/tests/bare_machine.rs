@@ -22,7 +22,8 @@ fn doctor_builds_and_reports_without_a_linker() {
         .args(["--offline", "bootstrap-doctor"])
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
         .env("PATH", &rustup_programs)
-        .env("CARGO_TARGET_DIR", &target);
+        .env("CARGO_TARGET_DIR", &target)
+        .env("CARGO_BUILD_BUILD_DIR", &target);
     // What the outer cargo or the caller set must not help or hinder the build.
     for name in [
         "CARGO",

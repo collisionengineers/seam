@@ -141,19 +141,44 @@ pub fn with_mold(config: &str) -> Option<String> {
         .then(|| insert_at_top(config, "include = [\"mold.toml\"]"))
 }
 
-/// The configuration with `build.jobs` set; `None` if it is already set, or if
-/// `build` is an inline table, which is not rewritten.
+/// Sets `build.jobs`, keeping a tighter limit and preserving other settings.
 pub fn with_jobs_cap(config: &str, cap: u32) -> Option<String> {
-    if jobs(config).is_some() || value(&entries(config), "", "build").is_some() {
+    if value(&entries(config), "", "build").is_some() {
         return None;
     }
     let header = |line: &str| uncommented(line).trim() == "[build]";
-    if !config.lines().any(header) {
-        return Some(insert_at_top(config, &format!("build.jobs = {cap}")));
+    let mut lines: Vec<&str> = config.lines().collect();
+    let mut in_build = false;
+    let mut in_root = true;
+    for line in &mut lines {
+        let (setting, comment) = line.split_at(uncommented(line).len());
+        let text = setting.trim();
+        if text.starts_with('[') {
+            in_build = header(line);
+            in_root = false;
+        }
+        if let Some((key, jobs)) = text.split_once('=') {
+            let key = key.trim();
+            if (in_root && key == "build.jobs") || (in_build && key == "jobs") {
+                if jobs
+                    .trim()
+                    .parse::<u32>()
+                    .is_ok_and(|jobs| (1..=cap).contains(&jobs))
+                {
+                    return None;
+                }
+                let space = if comment.is_empty() { "" } else { " " };
+                let replacement = format!("{key} = {cap}{space}{comment}");
+                *line = &replacement;
+                return Some(lines.join("\n") + "\n");
+            }
+        }
     }
-    let mut lines: Vec<String> = config.lines().map(str::to_owned).collect();
-    let after = lines.iter().position(|line| header(line))? + 1;
-    lines.insert(after, format!("jobs = {cap}"));
+    let Some(after) = config.lines().position(header).map(|at| at + 1) else {
+        return Some(insert_at_top(config, &format!("build.jobs = {cap}")));
+    };
+    let setting = format!("jobs = {cap}");
+    lines.insert(after, &setting);
     Some(lines.join("\n") + "\n")
 }
 
@@ -358,6 +383,14 @@ mod tests {
         );
         assert_eq!(with_mold("include = [\"mine.toml\"]\n"), None);
         assert_eq!(with_jobs_cap("[build]\njobs = 2\n", 4), None);
+        assert_eq!(
+            with_jobs_cap("[build]\njobs = 8 # jobs\n[target.x]\njobs = 9\n", 4).as_deref(),
+            Some("[build]\njobs = 4 # jobs\n[target.x]\njobs = 9\n")
+        );
+        assert_eq!(
+            with_jobs_cap("build.jobs = -2\n[env]\nA = \"1\"\n", 4).as_deref(),
+            Some("build.jobs = 4\n[env]\nA = \"1\"\n")
+        );
         assert_eq!(with_jobs_cap("build = { incremental = false }\n", 4), None);
     }
 

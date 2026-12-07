@@ -1,6 +1,6 @@
 # xtask
 
-What it is for: the developer tasks, `cargo xtask doctor | setup | check | docs | fuzz` (`--help` lists them).
+What it is for: the developer tasks, `cargo xtask doctor | setup | check | docs | fuzz | capacity` (`--help` lists them).
 Make, `just` and shell scripts are not used in this repository.
 
 `cargo xtask fuzz [--target NAME] [--seconds N] [--seed N]` runs each fuzz target for N seconds,
@@ -20,6 +20,8 @@ build script or a proc macro.
 always linked for the host, with the system's `cc`. A task that later needs such a crate makes it an
 optional dependency behind a feature that the alias turns off. `tests/bare_machine.rs` fails if this
 is broken.
+
+See the [build capacity guide](../docs/guides/build-capacity.md) and [generated command reference](../docs/reference/xtask.md).
 
 Tests: beside the code in `src/`; `tests/bare_machine.rs` runs the bootstrap with no compiler on
 `PATH`.

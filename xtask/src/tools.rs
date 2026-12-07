@@ -30,6 +30,10 @@ pub const TOOLS: &[Tool] = &[
         name: "cargo-machete",
         version: "0.10.1",
     },
+    Tool {
+        name: "sccache",
+        version: "0.21.0",
+    },
 ];
 
 impl Tool {

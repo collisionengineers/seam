@@ -66,6 +66,18 @@ The owner answered the five questions that were open after the first round. M0 s
 | N4 | Android and "all Rust" | **Let the spike list what cannot be Rust, then the owner decides.** | `28/R0` ends with that list as an `owner` issue. No Java or Kotlin is written before the answer. |
 | N5 | Which models write the code? | **As proposed in [06](06-build-process.md).** | Authors per track by tier; the reviewers stay as the owner set them (GLM and GPT, then Opus). |
 
+### Answered on 2026-12-07
+
+The owner answered five build-process questions.
+
+| # | Question | Answer | What follows |
+|---|---|---|---|
+| N35 | What stands in when a GLM or GPT reviewer is blocked? | **A Gemini model**, under the rule in [06](06-build-process.md) and [AGENTS.md](../AGENTS.md). The GPT review of #58 was refused twice by the provider's safety filter. | It applies from the review of the next pull request with a blocked reviewer. |
+| N36 | #39: where do the checks run during M0? | **On GitHub's hosted runners.** | The CI row of the Machines table in [06](06-build-process.md) names them for M0. |
+| N37 | #34: when is the dependency survey finished? | **Before the owner rules on O3.** | The O3 question above waits for the survey's result. |
+| N38 | #41: which AppArmor setting does `rowan` keep? | **Ubuntu's stock setting, until gate G3.** | The setting is recorded for `rowan` in the Machines table of [06](06-build-process.md); gate G3 is in [04](04-roadmap.md). |
+| N39 | In what order are the open pull requests finished? | **#51, #57, #58, #59, #56, #60.** #57 goes before #59, on the condition that the one that lands second carries the cross-version proof: v1 and v2 complete records, every torn prefix, malformed and unknown versions, and keyed replay across sync and reply failures. Gate G1 is not closed on either alone. | The unfinished review fixes of #57 are on branch `11/s2b-idempotency-recovered` (clippy fails on two missing semicolons). |
+
 ### Open now
 
 Build work can proceed on the common paths. The provider switches, compatibility options, remote issuer, embedded App options and file-history defaults below need the owner's decisions before they are enabled.

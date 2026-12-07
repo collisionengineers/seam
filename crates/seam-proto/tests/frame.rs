@@ -9,7 +9,7 @@ mod support;
 use std::num::NonZeroU32;
 
 use proptest::prelude::*;
-use seam_proto::frame::{Boundary, Decoder, Frame, HEADER_LEN, StreamId};
+use seam_proto::frame::{Boundary, Decoder, Frame, HEADER_LEN, MIN_FRAME_BYTES, StreamId};
 use seam_proto::hello::MAX_FRAME_BYTES;
 use seam_proto::{Error, ErrorCode};
 use support::{frame, ok, raw, refused};
@@ -73,7 +73,7 @@ fn the_wire_form() {
         (reset(6), &[0, 0, 0, 0, 0, 0, 0, 6, 2, 0]),
     ] {
         assert_eq!(encoded(&value), wire, "{value:?}");
-        let mut decoder = Decoder::new(MAX_FRAME_BYTES);
+        let mut decoder = ok(Decoder::new(MAX_FRAME_BYTES));
         assert_eq!(decode(&mut decoder, wire), Ok(vec![value]));
     }
 }
@@ -99,7 +99,7 @@ fn what_is_malformed() {
         ("credit of nothing", frame(1, 1, 0, &[0, 0, 0, 0])),
         ("reset with a payload", frame(1, 2, 0, b"x")),
     ] {
-        let mut decoder = Decoder::new(MAX_FRAME_BYTES);
+        let mut decoder = ok(Decoder::new(MAX_FRAME_BYTES));
         let error = refused(decode(&mut decoder, &wire), &ErrorCode::ProtocolError);
         // Nothing that follows is trusted, a good frame included.
         let good = encoded(&reset(1));
@@ -113,17 +113,18 @@ fn what_is_malformed() {
 #[test]
 fn a_frame_longer_than_the_limit() {
     for (limit, longest) in [
+        (MIN_FRAME_BYTES, 4),
         (MAX_FRAME_BYTES, MAX_PAYLOAD),
         (100, 100 - HEADER_LEN),
         // No limit raises the protocol's.
         (u64::MAX, MAX_PAYLOAD),
     ] {
         let longest_len = u32::try_from(longest).unwrap();
-        let mut decoder = Decoder::new(limit);
+        let mut decoder = ok(Decoder::new(limit));
         let wire = frame(1, 0, 0, &vec![7; longest]);
         assert_eq!(decode(&mut decoder, &wire).unwrap().len(), 1, "{limit}");
         for len in [longest_len + 1, u32::MAX] {
-            let mut decoder = Decoder::new(limit);
+            let mut decoder = ok(Decoder::new(limit));
             refused(
                 decode(&mut decoder, &raw(len, 1, 0, 0, b"")),
                 &ErrorCode::ProtocolError,
@@ -134,11 +135,53 @@ fn a_frame_longer_than_the_limit() {
 
 #[test]
 fn a_changed_limit_holds_for_the_next_frame() {
-    let mut decoder = Decoder::new(MAX_FRAME_BYTES);
+    let mut decoder = ok(Decoder::new(MAX_FRAME_BYTES));
     let wire = frame(1, 0, 0, &[0; 91]);
     assert!(decode(&mut decoder, &wire).is_ok());
-    decoder.set_max_frame_bytes(100);
+    ok(decoder.set_max_frame_bytes(100));
     refused(decode(&mut decoder, &wire), &ErrorCode::ProtocolError);
+}
+
+#[test]
+fn a_limit_below_the_minimum_is_refused() {
+    assert_eq!(MIN_FRAME_BYTES, 14);
+    for limit in [0, 10, 13] {
+        refused(Decoder::new(limit), &ErrorCode::InvalidParams);
+    }
+    let mut decoder = ok(Decoder::new(20));
+    for limit in [0, 10, 13] {
+        refused(
+            decoder.set_max_frame_bytes(limit),
+            &ErrorCode::InvalidParams,
+        );
+    }
+    // The failed change left the limit of 20 (10 bytes of payload) untouched.
+    assert_eq!(
+        decode(&mut decoder, &frame(1, 0, 0, &[7; 10]))
+            .unwrap()
+            .len(),
+        1
+    );
+    refused(
+        decode(&mut decoder, &frame(1, 0, 0, &[7; 11])),
+        &ErrorCode::ProtocolError,
+    );
+
+    // At 14 bytes: credit (4 bytes), reset, end, and 1..=4 bytes of data pass; 5 fails.
+    let mut at_min = ok(Decoder::new(14));
+    for good in [
+        encoded(&credit(1, 9)),
+        encoded(&reset(1)),
+        encoded(&data(1, Boundary::End, b"")),
+        encoded(&data(1, Boundary::Complete, b"x")),
+        encoded(&data(1, Boundary::Complete, b"abcd")),
+    ] {
+        assert_eq!(decode(&mut at_min, &good).unwrap().len(), 1);
+    }
+    refused(
+        decode(&mut at_min, &frame(1, 0, 0, b"abcde")),
+        &ErrorCode::ProtocolError,
+    );
 }
 
 #[test]
@@ -183,7 +226,7 @@ fn frames() -> impl Strategy<Value = Frame> {
 
 /// Gives `wire` to a decoder in the pieces that `cuts` makes.
 fn in_pieces(wire: &[u8], cuts: &[usize]) -> (Vec<Frame>, Option<Error>) {
-    let mut decoder = Decoder::new(MAX_FRAME_BYTES);
+    let mut decoder = ok(Decoder::new(MAX_FRAME_BYTES));
     let mut frames = Vec::new();
     let mut rest = wire;
     let mut cuts = cuts.iter().copied().cycle();

@@ -5,8 +5,8 @@
 //! ```
 //!
 //! The integers are big-endian. `len` counts the payload only; a whole frame,
-//! these ten bytes of header included, is at most `max_frame_bytes` of `hello`,
-//! and never more than [`MAX_FRAME_BYTES`].
+//! these ten bytes of header included, is at most `max_frame_bytes` of `hello`
+//! (at least [`MIN_FRAME_BYTES`], and never more than [`MAX_FRAME_BYTES`]).
 //!
 //! | `kind` | Frame | `stream` | `flags` | Payload |
 //! |---|---|---|---|---|
@@ -32,12 +32,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::hello::MAX_FRAME_BYTES;
+pub use crate::hello::MIN_FRAME_BYTES;
 
 /// The bytes of a frame header.
 pub const HEADER_LEN: usize = 10;
 
-/// The smallest `max_frame_bytes` that can be honoured: a credit frame.
-const MIN_FRAME_BYTES: u64 = HEADER_LEN as u64 + 4;
+const _: () = assert!(MIN_FRAME_BYTES == HEADER_LEN as u64 + 4);
+const MAX_PAYLOAD: u32 = 256 * 1024 - 10;
+const _: () = assert!(MAX_PAYLOAD as u64 + HEADER_LEN as u64 == MAX_FRAME_BYTES);
 
 const KIND_DATA: u8 = 0;
 const KIND_CREDIT: u8 = 1;
@@ -140,9 +142,7 @@ impl<P: AsRef<[u8]>> Frame<P> {
             kind,
             flags,
         };
-        header
-            .check(max_payload(MAX_FRAME_BYTES))
-            .map_err(Error::invalid_params)?;
+        header.check(MAX_PAYLOAD).map_err(Error::invalid_params)?;
         out.reserve(HEADER_LEN + payload.len());
         out.extend_from_slice(&header.len.to_be_bytes());
         out.extend_from_slice(&header.stream.0.to_be_bytes());
@@ -154,10 +154,16 @@ impl<P: AsRef<[u8]>> Frame<P> {
 }
 
 /// The longest payload of a frame of at most `max_frame_bytes`. A limit above
-/// the protocol's, or too small for any frame, is brought into range.
-pub(crate) fn max_payload(max_frame_bytes: u64) -> u32 {
-    let frame = max_frame_bytes.clamp(MIN_FRAME_BYTES, MAX_FRAME_BYTES);
-    u32::try_from(frame - HEADER_LEN as u64).unwrap_or(u32::MAX)
+/// the protocol's is capped at [`MAX_FRAME_BYTES`]; one below
+/// [`MIN_FRAME_BYTES`] is refused.
+pub(crate) fn max_payload(max_frame_bytes: u64) -> Result<u32, Error> {
+    if max_frame_bytes < MIN_FRAME_BYTES {
+        return Err(Error::invalid_params(format!(
+            "max_frame_bytes is {max_frame_bytes}, below the minimum of {MIN_FRAME_BYTES}"
+        )));
+    }
+    let frame = max_frame_bytes.min(MAX_FRAME_BYTES);
+    Ok(u32::try_from(frame - HEADER_LEN as u64).unwrap_or(u32::MAX))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -236,20 +242,29 @@ pub struct Decoder {
 
 impl Decoder {
     /// A decoder of frames of at most `max_frame_bytes`, header included.
-    #[must_use]
-    pub fn new(max_frame_bytes: u64) -> Self {
-        Self {
-            max_payload: max_payload(max_frame_bytes),
+    ///
+    /// # Errors
+    ///
+    /// `invalid_params` if `max_frame_bytes` is below [`MIN_FRAME_BYTES`].
+    pub fn new(max_frame_bytes: u64) -> Result<Self, Error> {
+        Ok(Self {
+            max_payload: max_payload(max_frame_bytes)?,
             header: [0; HEADER_LEN],
             header_len: 0,
             payload: Vec::new(),
             failed: None,
-        }
+        })
     }
 
     /// Changes the limit, for every header completed from now on.
-    pub fn set_max_frame_bytes(&mut self, max_frame_bytes: u64) {
-        self.max_payload = max_payload(max_frame_bytes);
+    ///
+    /// # Errors
+    ///
+    /// `invalid_params`, and the limit is unchanged, if `max_frame_bytes` is
+    /// below [`MIN_FRAME_BYTES`].
+    pub fn set_max_frame_bytes(&mut self, max_frame_bytes: u64) -> Result<(), Error> {
+        self.max_payload = max_payload(max_frame_bytes)?;
+        Ok(())
     }
 
     /// The next frame. Takes from the front of `input` what it needs and leaves
@@ -329,9 +344,9 @@ mod tests {
 
     #[test]
     fn a_length_is_not_used_to_allocate() {
-        let mut decoder = Decoder::new(MAX_FRAME_BYTES);
+        let mut decoder = Decoder::new(MAX_FRAME_BYTES).unwrap();
         // A data frame on stream 1 that claims the longest payload allowed.
-        let mut bytes = max_payload(MAX_FRAME_BYTES).to_be_bytes().to_vec();
+        let mut bytes = MAX_PAYLOAD.to_be_bytes().to_vec();
         bytes.extend_from_slice(&[0, 0, 0, 1, KIND_DATA, 0]);
         let mut input = bytes.as_slice();
         assert_eq!(decoder.decode(&mut input), Ok(None));
@@ -346,9 +361,15 @@ mod tests {
     }
 
     #[test]
-    fn the_limit_is_brought_into_range() {
-        assert_eq!(max_payload(0), 4);
-        assert_eq!(max_payload(1000), 990);
-        assert_eq!(max_payload(u64::MAX), 256 * 1024 - 10);
+    fn the_limit_is_checked_and_capped() {
+        for small in [0, 10, 13] {
+            assert_eq!(
+                max_payload(small).unwrap_err().code(),
+                &crate::ErrorCode::InvalidParams
+            );
+        }
+        assert_eq!(max_payload(14), Ok(4));
+        assert_eq!(max_payload(1000), Ok(990));
+        assert_eq!(max_payload(u64::MAX), Ok(256 * 1024 - 10));
     }
 }

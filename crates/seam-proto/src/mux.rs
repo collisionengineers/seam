@@ -15,27 +15,36 @@
 //!
 //! A new stream has no credit either way. The side that accepted may call
 //! [`Mux::grant`] and [`Mux::send`] at any time after [`Mux::accept`]. The side
-//! that asked does neither, not even to end its direction, until the answer says
-//! that the peer has the stream: a grant or data for a stream that the peer
-//! never had is a protocol error. If the answer is a refusal, it resets the
-//! stream.
+//! that asked sends nothing on the stream, not even an end or a reset, until the
+//! answer says that the peer has opened it: any frame (`data`, `end`, `credit`
+//! or `reset`) for a stream number that was never opened, including a number
+//! skipped below the peer's highest opened stream or one refused at
+//! `max_streams`, is a `protocol_error` and closes the connection. If the
+//! request is not sent or the peer refuses it, [`Mux::drop_unopened`] drops the
+//! stream locally without writing a frame.
 //!
 //! Either side ends its own direction with [`Boundary::End`] and goes on
 //! receiving until the other ends too. [`Mux::reset`] abandons both directions;
 //! what has arrived on the stream is then to be dropped, as after
 //! [`Event::Reset`]. A stream is gone once both have ended and what arrived has
-//! been consumed, or once either side reset it; what is still on its way for it
-//! is ignored.
+//! been consumed, or once either side reset it; what is still on its way for a
+//! stream that was opened and is now closed or reset is ignored.
 //!
 //! # What a peer can make this side hold
 //!
-//! A peer that sends more than its credit, data on a stream that was never
-//! opened or after its own end, or malformed frames ends the connection. So the
-//! most held here is `max_streams` entries of a fixed size, one unfinished frame
-//! and one unfinished control message of at most `max_message_bytes`; the data
-//! handed to the caller and not yet consumed is at most the sum of the grants.
-//! A peer that never grants credit makes [`Mux::send`] take nothing: no data
-//! waits here.
+//! A peer that sends more than its credit, any frame on a stream that was never
+//! opened, data after its own end, or malformed frames ends the connection.
+//! Streams that were opened and have closed or been reset are remembered as
+//! sorted, non-adjacent inclusive intervals of same-parity numbers (at most 128
+//! intervals per parity): consecutive opens and out-of-order closes coalesce
+//! into one interval, skipped and refused numbers never enter, and if a peer
+//! creates more than 128 unhealed gaps by skipping numbers, the interval touched
+//! longest ago is evicted so the table stays bounded whatever the peer sends. So
+//! the most held here is `max_streams` stream entries and at most 256 intervals
+//! of a fixed size, one unfinished frame and one unfinished control message of
+//! at most `max_message_bytes`; the data handed to the caller and not yet
+//! consumed is at most the sum of the grants. A peer that never grants credit
+//! makes [`Mux::send`] take nothing: no data waits here.
 //!
 //! # The order of what is written
 //!
@@ -91,6 +100,110 @@ pub enum Event {
     },
 }
 
+const MAX_OPENED_RANGES: usize = 128;
+
+#[derive(Debug, Clone, Copy)]
+struct Range {
+    lo: u32,
+    hi: u32,
+    touched: u64,
+}
+
+/// Same-parity stream numbers that were actually opened, kept as sorted,
+/// non-adjacent inclusive `[lo, hi]` intervals capped at `MAX_OPENED_RANGES`.
+#[derive(Debug, Default)]
+struct OpenedRanges {
+    ranges: Vec<Range>,
+    tick: u64,
+}
+
+impl OpenedRanges {
+    fn contains(&self, id: u32) -> bool {
+        let i = self.ranges.partition_point(|r| r.hi < id);
+        self.ranges.get(i).is_some_and(|r| r.lo <= id)
+    }
+
+    fn insert(&mut self, id: u32) {
+        self.tick = self.tick.saturating_add(1);
+        let touched = self.tick;
+        let i = self.ranges.partition_point(|r| r.hi < id);
+        if let Some(r) = self.ranges.get_mut(i)
+            && r.lo <= id
+        {
+            r.touched = touched;
+            return;
+        }
+        let join_left = i > 0 && self.ranges[i - 1].hi.checked_add(2) == Some(id);
+        let join_right = i < self.ranges.len() && id.checked_add(2) == Some(self.ranges[i].lo);
+        match (join_left, join_right) {
+            (true, true) => {
+                let hi = self.ranges.remove(i).hi;
+                self.ranges[i - 1].hi = hi;
+                self.ranges[i - 1].touched = touched;
+            }
+            (true, false) => {
+                self.ranges[i - 1].hi = id;
+                self.ranges[i - 1].touched = touched;
+            }
+            (false, true) => {
+                self.ranges[i].lo = id;
+                self.ranges[i].touched = touched;
+            }
+            (false, false) => {
+                self.ranges.insert(
+                    i,
+                    Range {
+                        lo: id,
+                        hi: id,
+                        touched,
+                    },
+                );
+                self.trim();
+            }
+        }
+    }
+
+    fn remove(&mut self, id: u32) {
+        let i = self.ranges.partition_point(|r| r.hi < id);
+        let Some(&Range { lo, hi, touched }) = self.ranges.get(i) else {
+            return;
+        };
+        if id < lo {
+            return;
+        }
+        if lo == hi {
+            self.ranges.remove(i);
+        } else if id == lo {
+            self.ranges[i].lo = id + 2;
+        } else if id == hi {
+            self.ranges[i].hi = id - 2;
+        } else {
+            self.ranges[i].hi = id - 2;
+            self.ranges.insert(
+                i + 1,
+                Range {
+                    lo: id + 2,
+                    hi,
+                    touched,
+                },
+            );
+            self.trim();
+        }
+    }
+
+    fn trim(&mut self) {
+        while self.ranges.len() > MAX_OPENED_RANGES {
+            let oldest = self
+                .ranges
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, r)| r.touched)
+                .map_or(0, |(idx, _)| idx);
+            self.ranges.remove(oldest);
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Stream {
     /// This side has not sent its end.
@@ -99,6 +212,8 @@ struct Stream {
     recv_open: bool,
     /// This side reset the stream and the frame is still to be written.
     reset: bool,
+    /// Anything has been granted, sent or received on the stream.
+    used: bool,
     /// The bytes this side may still send.
     send_credit: u32,
     /// All this side has granted and not had back: `allowed + due + held`.
@@ -117,6 +232,7 @@ impl Stream {
             send_open: true,
             recv_open: true,
             reset: false,
+            used: false,
             send_credit: 0,
             window: 0,
             allowed: 0,
@@ -127,6 +243,10 @@ impl Stream {
 
     fn done(&self) -> bool {
         !self.send_open && !self.recv_open && !self.reset && self.held == 0
+    }
+
+    fn untouched(&self) -> bool {
+        !self.used && !self.reset
     }
 }
 
@@ -139,6 +259,8 @@ pub struct Mux {
     max_streams: u64,
     max_message: usize,
     streams: BTreeMap<StreamId, Stream>,
+    /// Stream numbers (even at `0`, odd at `1`) that were actually opened.
+    opened: [OpenedRanges; 2],
     /// The next number this side picks; `None` when they are used up.
     next: Option<u32>,
     /// The highest number of the peer's that was accepted or refused.
@@ -151,15 +273,21 @@ pub struct Mux {
 
 impl Mux {
     /// The framing of a new connection with these limits.
-    #[must_use]
-    pub fn new(side: Side, limits: &Limits) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// `invalid_params` if `limits.max_frame_bytes` is below
+    /// [`crate::hello::MIN_FRAME_BYTES`].
+    pub fn new(side: Side, limits: &Limits) -> Result<Self, Error> {
+        limits.accept()?;
         let mut mux = Self {
             side,
-            decoder: Decoder::new(limits.max_frame_bytes),
+            decoder: Decoder::new(limits.max_frame_bytes)?,
             max_payload: 0,
             max_streams: 0,
             max_message: 0,
             streams: BTreeMap::new(),
+            opened: [OpenedRanges::default(), OpenedRanges::default()],
             next: Some(match side {
                 Side::Connector => 1,
                 Side::Acceptor => 2,
@@ -169,17 +297,25 @@ impl Mux {
             skipping: false,
             failed: None,
         };
-        mux.set_limits(limits);
-        mux
+        mux.set_limits(limits)?;
+        Ok(mux)
     }
 
     /// Takes the limits that `hello` stated. Streams already open stay, even
     /// above a lower `max_streams`.
-    pub fn set_limits(&mut self, limits: &Limits) {
-        self.decoder.set_max_frame_bytes(limits.max_frame_bytes);
-        self.max_payload = max_payload(limits.max_frame_bytes);
+    ///
+    /// # Errors
+    ///
+    /// `invalid_params`, with nothing changed, if `limits.max_frame_bytes` is
+    /// below [`crate::hello::MIN_FRAME_BYTES`].
+    pub fn set_limits(&mut self, limits: &Limits) -> Result<(), Error> {
+        limits.accept()?;
+        let max_payload = max_payload(limits.max_frame_bytes)?;
+        self.decoder.set_max_frame_bytes(limits.max_frame_bytes)?;
+        self.max_payload = max_payload;
         self.max_streams = limits.max_streams;
         self.max_message = usize::try_from(limits.max_message_bytes).unwrap_or(usize::MAX);
+        Ok(())
     }
 
     /// The number of data streams this side still keeps.
@@ -222,7 +358,7 @@ impl Mux {
                     payload,
                 } => self.on_data(stream, payload, boundary)?,
                 Frame::Credit { stream, bytes } => self.on_credit(stream, bytes)?,
-                Frame::Reset { stream } => self.on_reset(stream),
+                Frame::Reset { stream } => self.on_reset(stream)?,
             };
             if event.is_some() {
                 return Ok(event);
@@ -260,9 +396,9 @@ impl Mux {
         payload: Vec<u8>,
         boundary: Boundary,
     ) -> Result<Option<Event>, Error> {
-        let spent = self.spent(id);
+        let was_opened = self.was_opened(id);
         let Some(stream) = self.streams.get_mut(&id) else {
-            if spent {
+            if was_opened {
                 // It was on its way when the stream went.
                 return Ok(None);
             }
@@ -283,12 +419,16 @@ impl Mux {
                 stream.allowed
             )));
         };
+        stream.used = true;
         stream.allowed = allowed;
         stream.held += len;
         if boundary == Boundary::End {
             stream.recv_open = false;
+            stream.allowed = 0;
             stream.due = 0;
+            stream.window = stream.held;
         }
+        debug_assert_eq!(stream.window, stream.allowed + stream.due + stream.held);
         self.drop_if_done(id);
         Ok(Some(Event::Data {
             stream: id,
@@ -298,9 +438,9 @@ impl Mux {
     }
 
     fn on_credit(&mut self, id: StreamId, bytes: NonZeroU32) -> Result<Option<Event>, Error> {
-        let spent = self.spent(id);
+        let was_opened = self.was_opened(id);
         let Some(stream) = self.streams.get_mut(&id) else {
-            if spent {
+            if was_opened {
                 return Ok(None);
             }
             return Err(Error::protocol_error(format!(
@@ -310,6 +450,7 @@ impl Mux {
         if stream.reset {
             return Ok(None);
         }
+        stream.used = true;
         stream.send_credit = stream
             .send_credit
             .checked_add(bytes.get())
@@ -317,11 +458,17 @@ impl Mux {
         Ok(stream.send_open.then_some(Event::Writable { stream: id }))
     }
 
-    fn on_reset(&mut self, id: StreamId) -> Option<Event> {
-        // A reset for a stream that is not here asks for nothing: it may have
-        // crossed this side's own reset, or a refusal of the request.
-        let stream = self.streams.remove(&id)?;
-        (!stream.reset).then_some(Event::Reset { stream: id })
+    fn on_reset(&mut self, id: StreamId) -> Result<Option<Event>, Error> {
+        let Some(stream) = self.streams.remove(&id) else {
+            if self.was_opened(id) {
+                return Ok(None);
+            }
+            return Err(Error::protocol_error(format!(
+                "reset on {id}, which was never opened"
+            )));
+        };
+        self.opened_mut(id).insert(id.0);
+        Ok((!stream.reset).then_some(Event::Reset { stream: id }))
     }
 
     /// Opens a stream that this side is about to ask for.
@@ -336,12 +483,39 @@ impl Mux {
             .next
             .ok_or_else(|| Error::internal("the stream numbers of this connection are used up"))?;
         self.next = id.checked_add(2);
-        self.streams.insert(StreamId(id), Stream::new());
-        Ok(StreamId(id))
+        let stream_id = StreamId(id);
+        self.opened_mut(stream_id).insert(id);
+        self.streams.insert(stream_id, Stream::new());
+        Ok(stream_id)
     }
 
-    /// Opens the stream that a request of the peer's names. Its number is used up
-    /// by this call, whether it succeeds or hits the limit.
+    /// Drops a stream from [`Mux::open`] whose request was not sent or was
+    /// refused by the peer, without writing a frame. Its number is not used
+    /// again.
+    ///
+    /// # Errors
+    ///
+    /// `not_found` if there is no such stream; `invalid_params` if the peer
+    /// opened it or anything has happened on it.
+    pub fn drop_unopened(&mut self, id: StreamId) -> Result<(), Error> {
+        let ours = self.ours(id);
+        let Some(stream) = self.streams.get(&id) else {
+            return Err(missing(id));
+        };
+        if !ours || !stream.untouched() {
+            return Err(Error::invalid_params(format!(
+                "{id} cannot be dropped without a reset"
+            )));
+        }
+        self.streams.remove(&id);
+        self.opened_mut(id).remove(id.0);
+        Ok(())
+    }
+
+    /// Opens the stream that a request of the peer's names. Its number cannot be
+    /// accepted again, whether this call succeeds or hits `max_streams`; if it
+    /// hits `max_streams`, the stream was never opened and frames for it remain
+    /// a protocol error.
     ///
     /// # Errors
     ///
@@ -361,6 +535,7 @@ impl Mux {
         }
         self.peer_last = id.0;
         self.room()?;
+        self.opened_mut(id).insert(id.0);
         self.streams.insert(id, Stream::new());
         Ok(())
     }
@@ -374,6 +549,7 @@ impl Mux {
     /// would pass `u32::MAX`.
     pub fn grant(&mut self, id: StreamId, bytes: u32) -> Result<(), Error> {
         let stream = self.live(id)?;
+        stream.used = true;
         if !stream.recv_open {
             return Ok(());
         }
@@ -382,22 +558,23 @@ impl Mux {
             .checked_add(bytes)
             .ok_or_else(|| Error::invalid_params(format!("the window of {id} is too large")))?;
         stream.due += bytes;
+        debug_assert_eq!(stream.window, stream.allowed + stream.due + stream.held);
         Ok(())
     }
 
     /// Says that `bytes` of the data that arrived on a stream have been dealt
-    /// with, so the peer may send as many again. For a stream that is gone this
-    /// does nothing.
+    /// with, so the peer may send as many again. For a stream that was opened
+    /// and is now gone this does nothing.
     ///
     /// # Errors
     ///
     /// `invalid_params` if more is consumed than arrived; `not_found` if the
     /// stream was never opened.
     pub fn consume(&mut self, id: StreamId, bytes: usize) -> Result<(), Error> {
-        let spent = self.spent(id);
+        let was_opened = self.was_opened(id);
         let stream = match self.streams.get_mut(&id) {
             Some(stream) if !stream.reset => stream,
-            None if !spent => return Err(missing(id)),
+            None if !was_opened => return Err(missing(id)),
             _ => return Ok(()),
         };
         let left = u32::try_from(bytes)
@@ -412,7 +589,10 @@ impl Mux {
         stream.held = held;
         if stream.recv_open {
             stream.due += bytes;
+        } else {
+            stream.window = held;
         }
+        debug_assert_eq!(stream.window, stream.allowed + stream.due + stream.held);
         self.drop_if_done(id);
         Ok(())
     }
@@ -469,6 +649,7 @@ impl Mux {
             payload: &data[..taken],
         }
         .encode(out)?;
+        stream.used = true;
         stream.send_credit -= u32::try_from(taken).unwrap_or(u32::MAX);
         if boundary == Boundary::End {
             stream.send_open = false;
@@ -509,17 +690,17 @@ impl Mux {
     }
 
     /// Abandons a stream, both ways. It keeps its place among `max_streams` until
-    /// [`Mux::flush`] has given the frame that says so. For a stream that is gone
-    /// this does nothing.
+    /// [`Mux::flush`] has given the frame that says so. For a stream that was
+    /// opened and is now gone this does nothing.
     ///
     /// # Errors
     ///
     /// `not_found` if the stream was never opened.
     pub fn reset(&mut self, id: StreamId) -> Result<(), Error> {
-        let spent = self.spent(id);
+        let was_opened = self.was_opened(id);
         match self.streams.get_mut(&id) {
             Some(stream) => stream.reset = true,
-            None if !spent => return Err(missing(id)),
+            None if !was_opened => return Err(missing(id)),
             None => {}
         }
         Ok(())
@@ -528,6 +709,7 @@ impl Mux {
     /// Appends the credit and reset frames that are due: at most one of each
     /// stream.
     pub fn flush(&mut self, out: &mut Vec<u8>) {
+        let opened = &mut self.opened;
         self.streams.retain(|&id, stream| {
             let frame: Frame<&[u8]> = if stream.reset {
                 Frame::Reset { stream: id }
@@ -541,8 +723,14 @@ impl Mux {
             if written && !stream.reset {
                 stream.allowed += stream.due;
                 stream.due = 0;
+                debug_assert_eq!(stream.window, stream.allowed + stream.due + stream.held);
             }
-            !(written && stream.reset)
+            if written && stream.reset {
+                opened[(id.0 & 1) as usize].insert(id.0);
+                false
+            } else {
+                true
+            }
         });
     }
 
@@ -551,15 +739,13 @@ impl Mux {
         (id.0 % 2 == 1) == (self.side == Side::Connector)
     }
 
-    /// Whether the number has been opened, or refused, at some time.
-    fn spent(&self, id: StreamId) -> bool {
-        if id == StreamId::CONTROL {
-            false
-        } else if self.ours(id) {
-            self.next.is_none_or(|next| id.0 < next)
-        } else {
-            id.0 <= self.peer_last
-        }
+    /// Whether the stream was actually opened at some time.
+    fn was_opened(&self, id: StreamId) -> bool {
+        id != StreamId::CONTROL && self.opened[(id.0 & 1) as usize].contains(id.0)
+    }
+
+    fn opened_mut(&mut self, id: StreamId) -> &mut OpenedRanges {
+        &mut self.opened[(id.0 & 1) as usize]
     }
 
     fn live(&mut self, id: StreamId) -> Result<&mut Stream, Error> {
@@ -572,6 +758,7 @@ impl Mux {
     fn drop_if_done(&mut self, id: StreamId) {
         if self.streams.get(&id).is_some_and(Stream::done) {
             self.streams.remove(&id);
+            self.opened_mut(id).insert(id.0);
         }
     }
 
@@ -612,10 +799,11 @@ mod tests {
 
     #[test]
     fn the_numbers_run_out_instead_of_repeating() {
-        let mut mux = Mux::new(Side::Connector, &limits());
+        let mut mux = Mux::new(Side::Connector, &limits()).unwrap();
         mux.next = Some(u32::MAX);
         assert_eq!(mux.open(), Ok(StreamId(u32::MAX)));
-        assert!(mux.spent(StreamId(u32::MAX)));
+        assert!(mux.was_opened(StreamId(u32::MAX)));
+        assert!(!mux.was_opened(StreamId(1)));
         let Err(error) = mux.open() else {
             panic!("a number was used again");
         };
@@ -625,7 +813,7 @@ mod tests {
     /// A credit total past `u32::MAX` is not wrapped around.
     #[test]
     fn credit_that_does_not_fit_ends_the_connection() {
-        let mut mux = Mux::new(Side::Connector, &limits());
+        let mut mux = Mux::new(Side::Connector, &limits()).unwrap();
         let Ok(id) = mux.open() else {
             panic!("no stream");
         };
@@ -646,5 +834,81 @@ mod tests {
             panic!("the credit wrapped around");
         };
         assert_eq!(error.code(), &crate::ErrorCode::ProtocolError);
+    }
+
+    #[test]
+    fn receive_window_invariant_holds_after_the_peer_s_end() {
+        let mut a = Mux::new(Side::Connector, &limits()).unwrap();
+        let mut b = Mux::new(Side::Acceptor, &limits()).unwrap();
+        let id = a.open().unwrap();
+        b.accept(id).unwrap();
+        b.grant(id, 8).unwrap();
+        let mut wire = Vec::new();
+        b.flush(&mut wire);
+        let mut input = wire.as_slice();
+        assert!(a.receive(&mut input).unwrap().is_some());
+
+        wire.clear();
+        a.send(id, b"abc", Boundary::Complete, &mut wire).unwrap();
+        let mut input = wire.as_slice();
+        assert!(b.receive(&mut input).unwrap().is_some());
+        b.consume(id, 1).unwrap();
+        let s = &b.streams[&id];
+        assert_eq!((s.allowed, s.due, s.held, s.window), (5, 1, 2, 8));
+        assert_eq!(s.window, s.allowed + s.due + s.held);
+
+        wire.clear();
+        a.send(id, b"de", Boundary::End, &mut wire).unwrap();
+        let mut input = wire.as_slice();
+        assert!(b.receive(&mut input).unwrap().is_some());
+        let s = &b.streams[&id];
+        assert_eq!((s.allowed, s.due, s.held, s.window), (0, 0, 4, 4));
+        assert_eq!(s.window, s.allowed + s.due + s.held);
+
+        b.consume(id, 2).unwrap();
+        b.grant(id, 5).unwrap();
+        let s = &b.streams[&id];
+        assert_eq!((s.allowed, s.due, s.held, s.window), (0, 0, 2, 2));
+        assert_eq!(s.window, s.allowed + s.due + s.held);
+
+        b.consume(id, 2).unwrap();
+        let s = &b.streams[&id];
+        assert_eq!((s.allowed, s.due, s.held, s.window), (0, 0, 0, 0));
+    }
+
+    #[test]
+    fn opened_ranges_stay_bounded_across_many_streams_and_gaps() {
+        let mut mux = Mux::new(Side::Acceptor, &limits()).unwrap();
+        // 5,000 consecutive streams after skipping 1 and 3 coalesce into one range.
+        for k in 0..5_000u32 {
+            let id = StreamId(5 + 2 * k);
+            mux.accept(id).unwrap();
+            mux.reset(id).unwrap();
+            mux.flush(&mut Vec::new());
+        }
+        assert_eq!(mux.streams(), 0);
+        assert_eq!(mux.opened[1].ranges.len(), 1);
+        assert!(!mux.was_opened(StreamId(1)));
+        assert!(!mux.was_opened(StreamId(3)));
+        assert!(mux.was_opened(StreamId(5)));
+        assert!(mux.was_opened(StreamId(5 + 2 * 4_999)));
+
+        // Alternating skips and opens beyond MAX_OPENED_RANGES never exceed the cap
+        // and never admit a skipped number.
+        let base = 20_001u32;
+        let span = u32::try_from(MAX_OPENED_RANGES).unwrap() + 200;
+        for g in 0..span {
+            let opened_id = StreamId(base + 4 * g);
+            let skipped_id = StreamId(base + 4 * g + 2);
+            mux.accept(opened_id).unwrap();
+            mux.reset(opened_id).unwrap();
+            mux.flush(&mut Vec::new());
+            assert!(mux.opened[1].ranges.len() <= MAX_OPENED_RANGES);
+            assert!(!mux.was_opened(skipped_id));
+        }
+        for g in 0..span {
+            let skipped_id = StreamId(base + 4 * g + 2);
+            assert!(!mux.was_opened(skipped_id));
+        }
     }
 }

@@ -91,7 +91,7 @@ impl Peer {
         };
         Self {
             side,
-            mux: Mux::new(side, &limits),
+            mux: ok(Mux::new(side, &limits)),
             streams: BTreeMap::new(),
             control: Vec::new(),
             pattern: Pattern::new(),

@@ -6,8 +6,8 @@
 
 mod support;
 
-use seam_proto::frame::{Boundary, StreamId};
-use seam_proto::hello::Limits;
+use seam_proto::frame::{Boundary, Decoder, Frame, StreamId};
+use seam_proto::hello::{Limits, MIN_FRAME_BYTES};
 use seam_proto::mux::{Event, Mux, Side};
 use seam_proto::{ErrorCode, LimitData, LimitKind};
 use support::{deliver, flush, frame, limits, ok, raw, refused};
@@ -20,8 +20,8 @@ const MORE: u8 = 2;
 
 fn pair() -> (Mux, Mux) {
     (
-        Mux::new(Side::Connector, &limits()),
-        Mux::new(Side::Acceptor, &limits()),
+        ok(Mux::new(Side::Connector, &limits())),
+        ok(Mux::new(Side::Acceptor, &limits())),
     )
 }
 
@@ -113,9 +113,8 @@ fn max_streams_is_an_error_with_a_code_and_the_connection_stays() {
     assert_eq!(limit_of(&error), (LimitKind::Streams, 4));
     let error = refused(b.accept(StreamId(9)), &ErrorCode::LimitExceeded);
     assert_eq!(limit_of(&error), (LimitKind::Streams, 4));
-    // The refused number is used up: what still comes for it is dropped.
+    // The refused number cannot be accepted again, and was never opened.
     refused(b.accept(StreamId(9)), &ErrorCode::InvalidParams);
-    assert_eq!(deliver(&mut b, &frame(9, DATA, 0, b"late")), Ok(vec![]));
     // Room again once one is gone and the peer has been told.
     ok(a.reset(StreamId(1)));
     refused(a.open(), &ErrorCode::LimitExceeded);
@@ -128,7 +127,15 @@ fn max_streams_is_an_error_with_a_code_and_the_connection_stays() {
     assert_eq!((a.streams(), b.streams()), (3, 3));
     let id = ok(a.open());
     assert_eq!(id, StreamId(9), "a refused `open` uses no number up");
-    ok(b.accept(StreamId(11)));
+    // Peer refused `9`: `drop_unopened` drops it without writing a frame.
+    ok(a.drop_unopened(id));
+    let mut wire = Vec::new();
+    a.flush(&mut wire);
+    assert_eq!(wire, b"");
+    assert_eq!(a.streams(), 3);
+    let next = ok(a.open());
+    assert_eq!(next, StreamId(11));
+    ok(b.accept(next));
 }
 
 #[test]
@@ -216,29 +223,165 @@ fn consumed_bytes_are_credit_only_once_written() {
     );
 }
 
+fn all_four_frames(id: u32) -> [Vec<u8>; 4] {
+    [
+        frame(id, DATA, 0, b"x"),
+        frame(id, DATA, END, b""),
+        frame(id, CREDIT, 0, &[0, 0, 0, 1]),
+        frame(id, RESET, 0, b""),
+    ]
+}
+
 #[test]
 fn frames_for_a_stream_that_was_never_opened() {
-    // Data and credit end the connection; the next number, one of this side's
-    // own and one of the peer's.
-    for wire in [
-        frame(1, DATA, 0, b"x"),
-        frame(1, DATA, END, b""),
-        frame(2, DATA, 0, b"x"),
-        frame(1, CREDIT, 0, &[0, 0, 0, 1]),
-        frame(2, CREDIT, 0, &[0, 0, 0, 1]),
-    ] {
-        let (_, mut b) = pair();
+    // Data, end, credit and reset all end the connection on a stream that was
+    // never opened: the next number, one of this side's own and a higher one.
+    for id in [1, 2, 7] {
+        for wire in all_four_frames(id) {
+            let (_, mut b) = pair();
+            refused(deliver(&mut b, &wire), &ErrorCode::ProtocolError);
+        }
+    }
+
+    // Skipped numbers below the peer's highest opened stream (both while that
+    // stream is open and after it has closed) end the connection too.
+    for close_five in [false, true] {
+        for skipped in [1, 3] {
+            for wire in all_four_frames(skipped) {
+                let (_, mut b) = pair();
+                ok(b.accept(StreamId(5)));
+                if close_five {
+                    ok(b.reset(StreamId(5)));
+                    b.flush(&mut Vec::new());
+                }
+                refused(deliver(&mut b, &wire), &ErrorCode::ProtocolError);
+            }
+        }
+    }
+
+    // A stream number refused at `max_streams` was never opened either; the same
+    // holds on the opener after `drop_unopened`.
+    for wire in all_four_frames(9) {
+        let (mut a, mut b) = pair();
+        for _ in 0..4 {
+            let id = ok(a.open());
+            ok(b.accept(id));
+        }
+        refused(b.accept(StreamId(9)), &ErrorCode::LimitExceeded);
         refused(deliver(&mut b, &wire), &ErrorCode::ProtocolError);
     }
-    // A reset of nothing is nothing.
-    let (_, mut b) = pair();
-    assert_eq!(deliver(&mut b, &frame(1, RESET, 0, b"")), Ok(vec![]));
+    for wire in all_four_frames(1) {
+        let (mut a, _) = pair();
+        let id = ok(a.open());
+        assert_eq!(id, StreamId(1));
+        ok(a.drop_unopened(id));
+        refused(deliver(&mut a, &wire), &ErrorCode::ProtocolError);
+    }
+
+    let (mut a, mut b) = pair();
     refused(b.consume(StreamId(1), 0), &ErrorCode::NotFound);
     refused(b.reset(StreamId(2)), &ErrorCode::NotFound);
     refused(b.grant(StreamId(1), 1), &ErrorCode::NotFound);
+    refused(b.drop_unopened(StreamId(1)), &ErrorCode::NotFound);
     refused(
         b.send(StreamId(1), b"x", Boundary::Complete, &mut Vec::new()),
         &ErrorCode::NotFound,
+    );
+    // `drop_unopened` refuses peer streams and streams already used.
+    let id = ok(a.open());
+    ok(b.accept(id));
+    refused(b.drop_unopened(id), &ErrorCode::InvalidParams);
+    ok(a.grant(id, 4));
+    refused(a.drop_unopened(id), &ErrorCode::InvalidParams);
+}
+
+#[test]
+fn late_frames_on_closed_and_reset_streams_are_ignored() {
+    let (mut a, mut b) = pair();
+    let ended = stream(&mut a, &mut b, 8);
+    send(&mut a, &mut b, ended, b"hi", Boundary::End);
+    ok(b.consume(ended, 2));
+    send(&mut b, &mut a, ended, b"", Boundary::End);
+
+    let reset_ours = stream(&mut a, &mut b, 8);
+    ok(b.reset(reset_ours));
+    flush(&mut b, &mut a);
+
+    let reset_peer = stream(&mut a, &mut b, 8);
+    ok(a.reset(reset_peer));
+    flush(&mut a, &mut b);
+
+    assert_eq!((a.streams(), b.streams()), (0, 0));
+    for id in [ended, reset_ours, reset_peer] {
+        for wire in all_four_frames(id.0) {
+            assert_eq!(deliver(&mut a, &wire), Ok(vec![]));
+            assert_eq!(deliver(&mut b, &wire), Ok(vec![]));
+        }
+    }
+}
+
+#[test]
+fn many_opened_and_closed_streams_stay_distinct_from_skipped_ones() {
+    let (mut a, mut b) = pair();
+    // Skip 1 and 3, then open and close 1,000 streams (mixing clean end, local
+    // reset and peer reset, with occasional skipped numbers along the way).
+    let _ = ok(a.open()); // 1, never sent
+    ok(a.drop_unopened(StreamId(1)));
+    let _ = ok(a.open()); // 3, never sent
+    ok(a.drop_unopened(StreamId(3)));
+
+    let mut opened = Vec::new();
+    let mut skipped = vec![1u32, 3];
+    for step in 0..1_000u32 {
+        if step % 97 == 50 {
+            let s = ok(a.open());
+            ok(a.drop_unopened(s));
+            skipped.push(s.0);
+        }
+        let id = ok(a.open());
+        ok(b.accept(id));
+        opened.push(id.0);
+        match step % 3 {
+            0 => {
+                send(&mut a, &mut b, id, b"", Boundary::End);
+                send(&mut b, &mut a, id, b"", Boundary::End);
+            }
+            1 => {
+                ok(a.reset(id));
+                flush(&mut a, &mut b);
+            }
+            _ => {
+                ok(b.reset(id));
+                flush(&mut b, &mut a);
+            }
+        }
+    }
+    assert_eq!((a.streams(), b.streams()), (0, 0));
+
+    // Every closed or reset stream ignores late frames.
+    for &id in &opened {
+        for wire in all_four_frames(id) {
+            assert_eq!(deliver(&mut b, &wire), Ok(vec![]));
+        }
+    }
+    // Every skipped stream closes the connection on any frame.
+    for &id in &skipped {
+        for wire in all_four_frames(id) {
+            let mut probe = ok(Mux::new(Side::Acceptor, &limits()));
+            for &open_id in &[5u32, opened[500], *opened.last().unwrap()] {
+                if open_id != id {
+                    ok(probe.accept(StreamId(open_id)));
+                    ok(probe.reset(StreamId(open_id)));
+                    probe.flush(&mut Vec::new());
+                }
+            }
+            refused(deliver(&mut probe, &wire), &ErrorCode::ProtocolError);
+        }
+    }
+    // And on `b` itself after all 1,000 streams, a skipped number still cuts off.
+    refused(
+        deliver(&mut b, &frame(skipped[5], DATA, 0, b"x")),
+        &ErrorCode::ProtocolError,
     );
 }
 
@@ -537,10 +680,10 @@ fn a_control_message_that_is_too_long_is_refused_and_the_connection_stays() {
     // Too long in its last frame: nothing is skipped afterwards.
     let (_, mut b) = pair();
     ok(deliver(&mut b, &frame(0, DATA, MORE, &[1; 100])));
-    b.set_limits(&Limits {
+    ok(b.set_limits(&Limits {
         max_message_bytes: 150,
         ..limits()
-    });
+    }));
     let mut wire = frame(0, DATA, 0, &[1; 51]);
     wire.extend(frame(0, DATA, MORE, &[2; 100]));
     wire.extend(frame(0, DATA, 0, &[2; 50]));
@@ -555,10 +698,10 @@ fn a_control_message_that_is_too_long_is_refused_and_the_connection_stays() {
 fn a_lowered_limit_below_what_has_arrived() {
     let (_, mut b) = pair();
     ok(deliver(&mut b, &frame(0, DATA, MORE, &[1; 100])));
-    b.set_limits(&Limits {
+    ok(b.set_limits(&Limits {
         max_message_bytes: 50,
         ..limits()
-    });
+    }));
     let events = ok(deliver(&mut b, &frame(0, DATA, 0, b"x")));
     assert!(
         matches!(events.as_slice(), [Event::ControlTooLarge(_)]),
@@ -587,7 +730,7 @@ fn new_limits_hold_both_ways() {
         max_streams: 1,
         ..limits()
     };
-    a.set_limits(&lower);
+    ok(a.set_limits(&lower));
     assert_eq!(send(&mut a, &mut b, id, &[0; 50], Boundary::Complete).0, 10);
     refused(a.open(), &ErrorCode::LimitExceeded);
     let mut wire = Vec::new();
@@ -595,6 +738,105 @@ fn new_limits_hold_both_ways() {
     assert_eq!(wire.len(), 15 + 2 * 10);
     refused(
         deliver(&mut a, &raw(11, 0, DATA, 0, b"")),
+        &ErrorCode::ProtocolError,
+    );
+}
+
+#[test]
+fn frame_limits_below_the_minimum_are_refused_in_both_directions() {
+    assert_eq!(MIN_FRAME_BYTES, 14);
+    for bad in [0, 10, 13] {
+        let too_small = Limits {
+            max_frame_bytes: bad,
+            ..limits()
+        };
+        refused(too_small.accept(), &ErrorCode::InvalidParams);
+        refused(
+            Mux::new(Side::Connector, &too_small),
+            &ErrorCode::InvalidParams,
+        );
+        refused(
+            Mux::new(Side::Acceptor, &too_small),
+            &ErrorCode::InvalidParams,
+        );
+    }
+
+    // `set_limits` refuses 0, 10 and 13 without changing existing limits.
+    let (mut a, mut b) = pair();
+    let id = stream(&mut a, &mut b, 50);
+    let twenty = Limits {
+        max_frame_bytes: 20,
+        ..limits()
+    };
+    ok(a.set_limits(&twenty));
+    for bad in [0, 10, 13] {
+        refused(
+            a.set_limits(&Limits {
+                max_frame_bytes: bad,
+                max_streams: 0,
+                max_message_bytes: 0,
+                ..limits()
+            }),
+            &ErrorCode::InvalidParams,
+        );
+    }
+    assert_eq!(send(&mut a, &mut b, id, &[5; 25], Boundary::Complete).0, 10);
+    assert_eq!(
+        deliver(&mut a, &frame(0, DATA, 0, &[6; 10])),
+        Ok(vec![Event::Control(vec![6; 10])])
+    );
+    refused(
+        deliver(&mut a, &frame(0, DATA, 0, &[6; 11])),
+        &ErrorCode::ProtocolError,
+    );
+
+    // At the 14-byte minimum, both directions honour 14 bytes (4 bytes payload)
+    // and never emit or accept a 15-byte frame.
+    let min_limits = Limits {
+        max_frame_bytes: 14,
+        ..limits()
+    };
+    ok(min_limits.accept());
+    let mut c = ok(Mux::new(Side::Connector, &min_limits));
+    let mut d = ok(Mux::new(Side::Acceptor, &min_limits));
+    let id = ok(c.open());
+    ok(d.accept(id));
+    ok(d.grant(id, 20));
+    let mut out = Vec::new();
+    d.flush(&mut out);
+    assert_eq!(out.len(), 14, "credit frame is 14 bytes");
+    assert_eq!(
+        deliver(&mut c, &out),
+        Ok(vec![Event::Writable { stream: id }])
+    );
+
+    out.clear();
+    let taken = ok(c.send(id, b"abcdefghi", Boundary::Complete, &mut out));
+    assert_eq!(taken, 4);
+    assert_eq!(out.len(), 14, "outbound data frame never exceeds 14 bytes");
+    assert_eq!(
+        deliver(&mut d, &out),
+        Ok(vec![data(id, b"abcd", Boundary::More)])
+    );
+
+    out.clear();
+    ok(c.send_control(b"012345678", &mut out));
+    let mut check_dec = ok(Decoder::new(14));
+    let mut slice = out.as_slice();
+    let mut count = 0;
+    while let Some(decoded) = ok(check_dec.decode(&mut slice)) {
+        if let Frame::Data { payload, .. } = decoded {
+            assert!(payload.len() <= 4);
+        }
+        count += 1;
+    }
+    assert_eq!(count, 3);
+    assert_eq!(
+        deliver(&mut d, &out),
+        Ok(vec![Event::Control(b"012345678".to_vec())])
+    );
+    refused(
+        deliver(&mut d, &frame(id.0, DATA, 0, b"12345")),
         &ErrorCode::ProtocolError,
     );
 }

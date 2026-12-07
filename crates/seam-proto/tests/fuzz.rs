@@ -24,23 +24,36 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use seam_proto::frame::{Boundary, Decoder, Frame, StreamId};
+use seam_proto::frame::{Boundary, Decoder, Frame, MIN_FRAME_BYTES, StreamId};
+use seam_proto::hello::Limits;
 use seam_proto::mux::{Event, Mux, Side};
 use seam_proto::{Error, ErrorCode};
-use support::{Random, limits, ok, raw};
+use support::{Random, limits, ok, raw, refused};
 
-/// What the cases reached: a generator that stops getting deep is noticed.
+/// What the cases reached: a generator that stops getting deep, or leaves any
+/// error path behind one shared counter, is noticed.
 #[derive(Debug, Default)]
 struct Reached {
     frames: u64,
     malformed: u64,
+    bad_limits: u64,
+    min_frame_limit: u64,
     control: u64,
     too_large: u64,
     data: u64,
     ends: u64,
     writable: u64,
     resets: u64,
-    cut_off: u64,
+    late_ignored: u64,
+    mux_malformed: u64,
+    data_never_opened: u64,
+    credit_never_opened: u64,
+    reset_never_opened: u64,
+    skipped_never_opened: u64,
+    refused_never_opened: u64,
+    data_after_end: u64,
+    over_credit: u64,
+    credit_overflow: u64,
     refused_streams: u64,
     completed_streams: u64,
 }
@@ -101,8 +114,13 @@ fn damage(random: &mut Random, wire: &mut Vec<u8>) {
 }
 
 /// Decodes `wire` in pieces of at most `piece` bytes.
-fn decode(wire: &[u8], piece: usize, random: &mut Random) -> (Vec<Frame>, Option<Error>) {
-    let mut decoder = Decoder::new(limits().max_frame_bytes);
+fn decode(
+    wire: &[u8],
+    max_frame_bytes: u64,
+    piece: usize,
+    random: &mut Random,
+) -> (Vec<Frame>, Option<Error>) {
+    let mut decoder = ok(Decoder::new(max_frame_bytes));
     let mut frames = Vec::new();
     let mut rest = wire;
     while !rest.is_empty() {
@@ -123,9 +141,23 @@ fn decode(wire: &[u8], piece: usize, random: &mut Random) -> (Vec<Frame>, Option
 /// The decoder alone: no panic, the same whatever the pieces, and only the one
 /// encoding of each frame.
 fn decoder_case(random: &mut Random, reached: &mut Reached) {
+    if random.one_in(8) {
+        let bad = random.below(MIN_FRAME_BYTES as usize) as u64;
+        refused(Decoder::new(bad), &ErrorCode::InvalidParams);
+        reached.bad_limits += 1;
+    }
+    let max_frame_bytes = if random.one_in(10) {
+        reached.min_frame_limit += 1;
+        MIN_FRAME_BYTES
+    } else {
+        limits().max_frame_bytes
+    };
     let wire = shaped(random);
-    let (frames, error) = decode(&wire, usize::MAX, random);
-    assert_eq!(decode(&wire, 7, random), (frames.clone(), error.clone()));
+    let (frames, error) = decode(&wire, max_frame_bytes, usize::MAX, random);
+    assert_eq!(
+        decode(&wire, max_frame_bytes, 7, random),
+        (frames.clone(), error.clone())
+    );
     let mut again = Vec::new();
     for frame in &frames {
         ok(frame.encode(&mut again));
@@ -146,18 +178,106 @@ struct Seen {
     /// Data this side has handed over.
     delivered: u64,
     held: u64,
+    /// Credit the peer has sent to this side.
+    peer_credit: u64,
     /// The peer has sent its end.
     ended: bool,
+    /// This side has ended its direction.
+    send_ended: bool,
+    /// Either side has reset this stream.
+    reset: bool,
+}
+
+impl Seen {
+    fn gone(&self) -> bool {
+        self.reset || (self.ended && self.send_ended && self.held == 0)
+    }
+}
+
+fn well_formed_for(id: u32, kind: usize) -> Vec<u8> {
+    match kind % 4 {
+        0 => raw(1, id, 0, 0, b"x"),
+        1 => raw(0, id, 0, 1, b""),
+        2 => raw(4, id, 1, 0, &[0, 0, 0, 1]),
+        _ => raw(0, id, 2, 0, b""),
+    }
+}
+
+fn stream_in_message(message: &str) -> Option<u32> {
+    let (_, after) = message.split_once("stream ")?;
+    let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+fn record_cut_off(
+    error: &Error,
+    seen: &BTreeMap<u32, Seen>,
+    skipped: &BTreeSet<u32>,
+    refused_ids: &BTreeSet<u32>,
+    peer_high: u32,
+    reached: &mut Reached,
+) {
+    let msg = error.message();
+    if msg.ends_with(", which was never opened") {
+        let id = stream_in_message(msg).expect("stream id in never-opened error");
+        assert!(
+            !seen.contains_key(&id),
+            "stream {id} was opened, yet reported as never opened: {msg}"
+        );
+        if msg.starts_with("data on ") {
+            reached.data_never_opened += 1;
+        } else if msg.starts_with("credit for ") {
+            reached.credit_never_opened += 1;
+        } else if msg.starts_with("reset on ") {
+            reached.reset_never_opened += 1;
+        } else {
+            panic!("unexpected never-opened message: {msg}");
+        }
+        if skipped.contains(&id) && id < peer_high {
+            reached.skipped_never_opened += 1;
+        }
+        if refused_ids.contains(&id) {
+            reached.refused_never_opened += 1;
+        }
+    } else if msg.ends_with(" after its end") {
+        reached.data_after_end += 1;
+    } else if msg.contains(" which had credit for ") {
+        reached.over_credit += 1;
+    } else if msg.starts_with("more credit for ") {
+        reached.credit_overflow += 1;
+    } else {
+        reached.mux_malformed += 1;
+    }
 }
 
 /// One [`Mux`] against a peer that is mostly right: its frames name streams that
 /// exist and keep to the credit, until now and then they do not.
 fn hostile_case(random: &mut Random, reached: &mut Reached) {
     let limits = limits();
-    let mut mux = Mux::new(Side::Acceptor, &limits);
+    if random.one_in(10) {
+        let bad = Limits {
+            max_frame_bytes: random.below(MIN_FRAME_BYTES as usize) as u64,
+            ..limits
+        };
+        refused(bad.accept(), &ErrorCode::InvalidParams);
+        refused(Mux::new(Side::Acceptor, &bad), &ErrorCode::InvalidParams);
+        reached.bad_limits += 1;
+    }
+    let mut mux = ok(Mux::new(Side::Acceptor, &limits));
+    if random.one_in(10) {
+        let bad = Limits {
+            max_frame_bytes: random.below(MIN_FRAME_BYTES as usize) as u64,
+            ..limits
+        };
+        refused(mux.set_limits(&bad), &ErrorCode::InvalidParams);
+        reached.bad_limits += 1;
+    }
     let mut seen: BTreeMap<u32, Seen> = BTreeMap::new();
-    let mut peer_next = 1;
-    let mut written = Decoder::new(limits.max_frame_bytes);
+    let mut skipped: BTreeSet<u32> = BTreeSet::new();
+    let mut refused_ids: BTreeSet<u32> = BTreeSet::new();
+    let mut peer_next = 1u32;
+    let mut peer_high = 0u32;
+    let mut written = ok(Decoder::new(limits.max_frame_bytes));
     for _ in 0..random.below(400) {
         let known: Vec<u32> = seen.keys().copied().collect();
         let id = match known.len() {
@@ -169,33 +289,75 @@ fn hostile_case(random: &mut Random, reached: &mut Reached) {
         // What this side does. Any answer but a panic will do.
         match random.below(10) {
             0 => {
-                let id = if random.one_in(8) {
+                let candidate = if random.one_in(8) {
                     number(random)
+                } else if random.one_in(5) {
+                    // Deliberately skip `peer_next` and accept `peer_next + 2`.
+                    let skip = peer_next;
+                    let target = peer_next.saturating_add(2);
+                    peer_next = target.saturating_add(2);
+                    if mux.accept(StreamId(target)).is_ok() {
+                        skipped.insert(skip);
+                        peer_high = peer_high.max(target);
+                        seen.insert(target, Seen::default());
+                    } else {
+                        reached.refused_streams += 1;
+                    }
+                    continue;
                 } else {
-                    peer_next += 2;
-                    peer_next - 2
+                    let c = peer_next;
+                    peer_next = peer_next.saturating_add(2);
+                    c
                 };
-                if mux.accept(StreamId(id)).is_ok() {
-                    seen.insert(id, Seen::default());
+                match mux.accept(StreamId(candidate)) {
+                    Ok(()) => {
+                        if peer_next < candidate {
+                            skipped.insert(peer_next);
+                        }
+                        if candidate >= peer_next {
+                            peer_next = candidate.saturating_add(2);
+                        }
+                        peer_high = peer_high.max(candidate);
+                        seen.insert(candidate, Seen::default());
+                    }
+                    Err(error) => {
+                        if error.code() == &ErrorCode::LimitExceeded {
+                            refused_ids.insert(candidate);
+                            if candidate >= peer_next {
+                                peer_next = candidate.saturating_add(2);
+                            }
+                        }
+                        reached.refused_streams += 1;
+                    }
+                }
+            }
+            1 => {
+                if let Ok(opened_id) = mux.open() {
+                    if random.one_in(8) {
+                        ok(mux.drop_unopened(opened_id));
+                    } else {
+                        seen.insert(opened_id.0, Seen::default());
+                    }
                 } else {
                     reached.refused_streams += 1;
                 }
             }
-            1 => {
-                if let Ok(id) = mux.open() {
-                    seen.insert(id.0, Seen::default());
-                }
-            }
             2 => drop(mux.grant(stream, number(random) % 500)),
             3 => {
-                if let Some(seen) = seen.get_mut(&id) {
-                    let n = random.below(seen.held as usize + 2) as u64;
+                if let Some(entry) = seen.get_mut(&id) {
+                    let n = random.below(entry.held as usize + 2) as u64;
                     if mux.consume(stream, n as usize).is_ok() {
-                        seen.held = seen.held.saturating_sub(n);
+                        entry.held = entry.held.saturating_sub(n);
                     }
                 }
             }
-            4 if random.one_in(4) => drop(mux.reset(stream)),
+            4 if random.one_in(4) => {
+                if mux.reset(stream).is_ok()
+                    && let Some(entry) = seen.get_mut(&id)
+                {
+                    entry.reset = true;
+                }
+            }
             5 => {
                 let data = vec![1; random.below(300)];
                 let boundary = [Boundary::Complete, Boundary::More, Boundary::End][random.below(3)];
@@ -203,6 +365,12 @@ fn hostile_case(random: &mut Random, reached: &mut Reached) {
                 if let Ok(taken) = mux.send(stream, &data, boundary, &mut out) {
                     assert!(taken <= data.len() && taken as u64 <= u64::from(credit));
                     assert!(taken <= 100 && out.len() <= 110);
+                    if boundary == Boundary::End
+                        && taken == data.len()
+                        && let Some(entry) = seen.get_mut(&id)
+                    {
+                        entry.send_ended = true;
+                    }
                 }
             }
             6 => {
@@ -215,74 +383,180 @@ fn hostile_case(random: &mut Random, reached: &mut Reached) {
                 let mut input = out.as_slice();
                 while let Some(frame) = ok(written.decode(&mut input)) {
                     if let Frame::Credit { stream, bytes } = frame {
-                        let seen = seen.entry(stream.0).or_default();
-                        seen.credit += u64::from(bytes.get());
+                        let entry = seen.entry(stream.0).or_default();
+                        entry.credit += u64::from(bytes.get());
                     }
                 }
             }
         }
         assert!(mux.streams() as u64 <= limits.max_streams);
 
-        // What the peer sends: mostly what it may, on streams there are.
-        let wrong = random.one_in(150);
-        let state = seen.get(&id).filter(|_| !wrong);
-        let allowed = seen.get(&id).map_or(0, |seen| seen.credit - seen.delivered);
+        // What the peer sends: mostly what it may, on streams that were opened.
+        let wrong = random.one_in(90);
         let mut wire = Vec::new();
-        match random.below(10) {
-            0..4 => {
-                if state.is_some_and(|seen| !seen.ended) || wrong {
-                    let most = usize::try_from(allowed).unwrap().min(100);
-                    let over = usize::from(wrong);
-                    let len = (random.below(most + 1) + over).min(100);
-                    let end = random.one_in(12);
-                    let flags = if end { 1 } else { 2 * random.below(2) as u8 };
-                    if len > 0 || end || wrong {
-                        wire = raw(len as u32, id, 0, flags, &vec![3; len]);
+        let mut late_probe = false;
+        if wrong {
+            match random.below(9) {
+                0 => {
+                    // Over credit on an open, un-ended, un-reset stream.
+                    if let Some((&sid, entry)) = seen
+                        .iter()
+                        .find(|(_, s)| !s.ended && !s.reset && s.credit - s.delivered < 100)
+                    {
+                        let allowed = (entry.credit - entry.delivered) as usize;
+                        let len = allowed + 1;
+                        wire = raw(len as u32, sid, 0, 0, &vec![3; len]);
                     }
                 }
-            }
-            4 => {
-                let most = if wrong { u32::MAX } else { 500 };
-                let bytes = NonZeroU32::new(1 + number(random) % most);
-                if let Some(bytes) = bytes.filter(|_| state.is_some() || wrong) {
-                    let frame: Frame<&[u8]> = Frame::Credit { stream, bytes };
-                    // Refused for stream 0.
-                    drop(frame.encode(&mut wire));
+                1 => {
+                    // Data after the peer's end while the stream is still held by `mux`.
+                    if let Some((&sid, _)) = seen
+                        .iter()
+                        .find(|(_, s)| s.ended && !s.reset && (!s.send_ended || s.held > 0))
+                    {
+                        wire = raw(1, sid, 0, 0, b"z");
+                    }
                 }
-            }
-            5 if random.one_in(5) => wire = raw(0, id, 2, 0, b""),
-            6 | 7 => {
-                let long = random.one_in(8);
-                for _ in 0..if long { 11 } else { random.below(3) } {
-                    wire.extend(raw(100, 0, 0, 2, &[4; 100]));
+                2 => {
+                    // Credit overflow past `u32::MAX`.
+                    if let Some((&sid, _)) = seen.iter().find(|(_, s)| !s.gone()) {
+                        let max = NonZeroU32::new(u32::MAX).unwrap();
+                        let one = NonZeroU32::new(1).unwrap();
+                        let f1: Frame<&[u8]> = Frame::Credit {
+                            stream: StreamId(sid),
+                            bytes: max,
+                        };
+                        let f2: Frame<&[u8]> = Frame::Credit {
+                            stream: StreamId(sid),
+                            bytes: one,
+                        };
+                        ok(f1.encode(&mut wire));
+                        ok(f2.encode(&mut wire));
+                    }
                 }
-                wire.extend(raw(1, 0, 0, 0, b"4"));
+                3 => {
+                    // Skipped stream number below `peer_high`.
+                    let candidates: Vec<u32> =
+                        skipped.iter().copied().filter(|&s| s < peer_high).collect();
+                    if !candidates.is_empty() {
+                        let s = candidates[random.below(candidates.len())];
+                        wire = well_formed_for(s, random.below(4));
+                    }
+                }
+                4 => {
+                    // Stream number refused at `max_streams`.
+                    let candidates: Vec<u32> = refused_ids.iter().copied().collect();
+                    if !candidates.is_empty() {
+                        let r = candidates[random.below(candidates.len())];
+                        wire = well_formed_for(r, random.below(4));
+                    }
+                }
+                5 => {
+                    // Data or End on an unopened stream above `peer_next`.
+                    let unopened = peer_next.saturating_add(20);
+                    if !seen.contains_key(&unopened) {
+                        wire = well_formed_for(unopened, random.below(2));
+                    }
+                }
+                6 => {
+                    // Credit on an unopened stream.
+                    let unopened = peer_next.saturating_add(22);
+                    if !seen.contains_key(&unopened) {
+                        wire = well_formed_for(unopened, 2);
+                    }
+                }
+                7 => {
+                    // Reset on an unopened stream.
+                    let unopened = peer_next.saturating_add(24);
+                    if !seen.contains_key(&unopened) {
+                        wire = well_formed_for(unopened, 3);
+                    }
+                }
+                _ => wire = shaped(random),
             }
-            8 if wrong => wire = shaped(random),
-            _ => {}
+        } else {
+            let state = seen.get(&id);
+            let allowed = state.map_or(0, |s| s.credit - s.delivered);
+            match random.below(10) {
+                0..4 => {
+                    if state.is_some_and(Seen::gone) && random.one_in(4) {
+                        wire = well_formed_for(id, random.below(4));
+                        late_probe = true;
+                    } else if state.is_some_and(|s| !s.ended) {
+                        let most = usize::try_from(allowed).unwrap().min(100);
+                        let len = random.below(most + 1).min(100);
+                        let end = random.one_in(12);
+                        let flags = if end { 1 } else { 2 * random.below(2) as u8 };
+                        if len > 0 || end {
+                            wire = raw(len as u32, id, 0, flags, &vec![3; len]);
+                        }
+                    }
+                }
+                4 => {
+                    let bytes = NonZeroU32::new(1 + number(random) % 500);
+                    if let Some(bytes) = bytes.filter(|&bytes| {
+                        state.is_some_and(|s| {
+                            s.peer_credit + u64::from(bytes.get()) <= u64::from(u32::MAX)
+                        })
+                    }) {
+                        let frame: Frame<&[u8]> = Frame::Credit { stream, bytes };
+                        if frame.encode(&mut wire).is_ok()
+                            && let Some(entry) = seen.get_mut(&id)
+                        {
+                            if entry.gone() {
+                                late_probe = true;
+                            } else {
+                                entry.peer_credit += u64::from(bytes.get());
+                            }
+                        }
+                    }
+                }
+                5 if random.one_in(5) && state.is_some() => {
+                    wire = raw(0, id, 2, 0, b"");
+                    if state.is_some_and(Seen::gone) {
+                        late_probe = true;
+                    }
+                }
+                6 | 7 => {
+                    let long = random.one_in(8);
+                    for _ in 0..if long { 11 } else { random.below(3) } {
+                        wire.extend(raw(100, 0, 0, 2, &[4; 100]));
+                    }
+                    wire.extend(raw(1, 0, 0, 0, b"4"));
+                }
+                _ => {}
+            }
         }
         if random.one_in(300) {
             damage(random, &mut wire);
+            late_probe = false;
         }
         let mut rest = wire.as_slice();
+        let mut produced_event = false;
         while !rest.is_empty() {
             let (mut input, after) = rest.split_at(1 + random.below(rest.len()));
             rest = after;
             loop {
                 match mux.receive(&mut input) {
-                    Ok(Some(event)) => on_hostile(event, &mut seen, reached),
+                    Ok(Some(event)) => {
+                        produced_event = true;
+                        on_hostile(event, &mut seen, reached);
+                    }
                     Ok(None) => break,
                     Err(error) => {
                         assert_eq!(error.code(), &ErrorCode::ProtocolError);
+                        record_cut_off(&error, &seen, &skipped, &refused_ids, peer_high, reached);
                         let mut more = &[0u8; 20][..];
                         assert_eq!(mux.receive(&mut more), Err(error));
-                        reached.cut_off += 1;
                         return;
                     }
                 }
                 assert!(mux.streams() as u64 <= limits.max_streams);
             }
             assert!(input.is_empty());
+        }
+        if late_probe && !produced_event {
+            reached.late_ignored += 1;
         }
     }
 }
@@ -318,7 +592,8 @@ fn on_hostile(event: Event, seen: &mut BTreeMap<u32, Seen>, reached: &mut Reache
             reached.writable += 1;
         }
         Event::Reset { stream } => {
-            assert!(seen.contains_key(&stream.0));
+            let entry = seen.get_mut(&stream.0).expect("reset of no stream");
+            entry.reset = true;
             reached.resets += 1;
         }
     }
@@ -406,7 +681,7 @@ impl Pair {
                             }
                         }
                         _ => {
-                            ok(node.mux.reset(id));
+                            ok(node.mux.drop_unopened(id));
                             node.streams.remove(&id);
                             self.abandoned.insert(id);
                         }
@@ -510,8 +785,17 @@ impl Pair {
 /// Two sides that keep the rules never see an error, every byte arrives in
 /// order, and whatever the order of events so far, all of it can be finished.
 fn pair_case(random: &mut Random, reached: &mut Reached) {
+    let pair_limits = if random.one_in(12) {
+        reached.min_frame_limit += 1;
+        Limits {
+            max_frame_bytes: MIN_FRAME_BYTES,
+            ..limits()
+        }
+    } else {
+        limits()
+    };
     let node = |side| Node {
-        mux: Mux::new(side, &limits()),
+        mux: ok(Mux::new(side, &pair_limits)),
         streams: BTreeMap::new(),
         wire: Vec::new(),
     };
@@ -534,7 +818,9 @@ fn pair_case(random: &mut Random, reached: &mut Reached) {
                     pair.consume(side, id, n);
                 }
             }
-            (5, Some(id)) if random.one_in(8) => {
+            (5, Some(id))
+                if random.one_in(8) && pair.nodes[side].streams.get(&id) == Some(&true) =>
+            {
                 ok(pair.nodes[side].mux.reset(id));
                 pair.nodes[side].streams.remove(&id);
                 pair.abandoned.insert(id);
@@ -593,6 +879,7 @@ fn case(seed: u64, reached: &mut Reached) {
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         decoder_case(&mut random, reached);
         hostile_case(&mut random, reached);
+        hostile_case(&mut random, reached);
         pair_case(&mut random, reached);
     }));
     if let Err(panic) = outcome {
@@ -604,20 +891,46 @@ fn case(seed: u64, reached: &mut Reached) {
 /// Every path of the targets must have been taken.
 fn all_reached(reached: &Reached, cases: u64) {
     println!("{cases} cases: {reached:?}");
-    for (name, count) in [
-        ("frames", reached.frames),
-        ("malformed", reached.malformed),
-        ("control", reached.control),
-        ("too_large", reached.too_large),
-        ("data", reached.data),
-        ("ends", reached.ends),
-        ("writable", reached.writable),
-        ("resets", reached.resets),
-        ("cut_off", reached.cut_off),
-        ("refused_streams", reached.refused_streams),
-        ("completed_streams", reached.completed_streams),
+    for (name, count, floor) in [
+        ("frames", reached.frames, cases / 20),
+        ("malformed", reached.malformed, cases / 20),
+        ("bad_limits", reached.bad_limits, cases / 20),
+        ("min_frame_limit", reached.min_frame_limit, cases / 20),
+        ("control", reached.control, cases / 20),
+        ("too_large", reached.too_large, cases / 20),
+        ("data", reached.data, cases / 20),
+        ("ends", reached.ends, cases / 20),
+        ("writable", reached.writable, cases / 20),
+        ("resets", reached.resets, cases / 20),
+        ("late_ignored", reached.late_ignored, cases / 20),
+        ("mux_malformed", reached.mux_malformed, cases / 60),
+        ("data_never_opened", reached.data_never_opened, cases / 60),
+        (
+            "credit_never_opened",
+            reached.credit_never_opened,
+            cases / 60,
+        ),
+        ("reset_never_opened", reached.reset_never_opened, cases / 60),
+        (
+            "skipped_never_opened",
+            reached.skipped_never_opened,
+            cases / 60,
+        ),
+        (
+            "refused_never_opened",
+            reached.refused_never_opened,
+            cases / 60,
+        ),
+        ("data_after_end", reached.data_after_end, cases / 60),
+        ("over_credit", reached.over_credit, cases / 60),
+        ("credit_overflow", reached.credit_overflow, cases / 60),
+        ("refused_streams", reached.refused_streams, cases / 20),
+        ("completed_streams", reached.completed_streams, cases / 20),
     ] {
-        assert!(count > cases / 20, "{name} was reached {count} times");
+        assert!(
+            count > floor,
+            "{name} was reached {count} times (wanted > {floor})"
+        );
     }
 }
 

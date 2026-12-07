@@ -8,7 +8,7 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 |---|---|---|
 | Pair with a node by QR code; reconnect by itself | A full member of the mesh: relay, hole punching, no other VPN app needed | A node running on the phone |
 | The overview as the home screen: machines, sessions, agents, "needs you" first | Terminal panes with a key bar; the pane wall | Editing code on the phone |
-| The approval inbox: whole command or diff, Allow / Deny / a reply | Push notifications when the app is closed (M5, owner N18) | A Play Store release |
+| The approval inbox: whole command or diff, Allow / Deny / a reply | Push notifications when the app is closed (`R11`, `R11b`: M5, owner N18) | A Play Store release |
 | Agent panes: read the conversation, send a message, steer, interrupt, `/` and `@` | Attachments from the phone: a photo, a file, a share from another app | |
 | The team tree and task board, read only; then the board, tickets, threads with posting, and the question sheet (`R5a`, `R5b`) | Widgets, a quick-reply from the notification | |
 | A notification while the app holds a connection | iOS (a plan of its own if wanted) | |
@@ -47,14 +47,15 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 | R3 | The approval sheet: whole command or diff, Allow / Deny / reply, first valid answer wins (M4) | mobile, client | R2 | answered from the phone, every other client sees it resolve; a stale answer is refused |
 | R4 | Agent pane: items drawn, composer with `/` and `@`, steer, queue, interrupt, drafts (M4) | mobile, client | R2, 26/U6 | the composer table of 26 passes as a scripted test on the touch front-end |
 | R5 | Team tree and task board, read only (M4) | mobile, client | R2 | same content as the terminal's views |
-| R5a (M4; from [31](31-work-and-context.md)) | Board, ticket and thread with posting | mobile, client | `31/A3`, `31/A4`, R3, R5 | the phone's board, ticket and thread views match the terminal's for the same node, and a post from the phone appears on the board |
-| R5b (M4; from [31](31-work-and-context.md)) | The question sheet with options, the recommendation first and its reason | mobile, client | `31/A3`, `31/A4`, R3, R5 | a question with options and a recommendation is answered from the phone; the agent receives one answer; the same question answered on another client first shows `already answered` |
+| R5a (M4; from [31](31-work-and-context.md)) | Board, ticket and thread with posting | mobile, client | `31/A3`, `31/A4`, `31/A8`, R3, R5 | the phone's board, ticket and thread views match the terminal's for the same node, and a post from the phone appears on the board |
+| R5b (M4; from [31](31-work-and-context.md)) | The one question sheet for every `ask` (a ticket's, an artifact's, a taskless one): options, the recommendation first and its reason | mobile, client | `31/A4`, `14/A12`, R3, R5 | a question with options and a recommendation is answered from the phone; the agent receives one answer; the same question answered on another client first shows `already answered` |
 | R6 | Notifications while connected; the foreground service for a watched session (M4) | mobile | R3 | a new approval raises a notification within two seconds; Allow from it works |
 | R7 | Lifecycle: killed and restored, rotation, bad network, the back gesture (M4) | mobile | R4 | the app comes back to the same pane and draft after being killed |
 | R8 | Usability pass with the owner on their phone (M4, end of the two weeks) | mobile | R2 to R7 | the owner runs a team for a day from the phone and the desktop only |
 | R9 | Mesh membership on the phone (M5) | mobile, net | R1, 20/N9 | reaches a node on another network through our relay with no other VPN app |
 | R10 | Terminal panes with a key bar; the pane wall (M6, shared with the desktop) | mobile, client | R4, 22/D2a | a full-screen program is usable with the key bar |
-| R11 (M5, owner N18) | Push when the app is closed (moved from M8): the route, a server of ours to Google's or an open alternative, decided with the coordinator | mobile, coord | R6, R9 | with the app closed, a new approval raises a notification on the paired phone (an emulator with the push route faked in CI); a revoked phone gets none; the notification text carries no command or diff |
+| R11 (M5, owner N18) | Push when the app is closed (moved from M8): decide the route (a server of ours to Google's, or an open alternative) and build the coordinator's side | mobile, coord | R6, R9, `20/N6`, `20/N7` | the route is decided and written in `docs/decisions/`; an emulator with the push route faked in CI receives a push from the coordinator for a new approval and for a new board question; a revoked phone gets none; the payload carries no command, diff or question text |
+| R11b (M5; from [31](31-work-and-context.md)) | The app's side of push: register, show a notification with the app closed, open the question sheet at that question | mobile, client | R11, R5b | with the app closed, a new approval and a new board question each raise a notification on the paired phone; tapping the second opens `R5b` on it; the text carries no command, diff or question text |
 | R11a (M8) | Attachments from the phone: a photo, a file, a share from another app | mobile, client | R4, 27/K8 | a photo shared from another app arrives as an attachment on the agent's next message |
 
 ## Tests
@@ -72,4 +73,4 @@ View models are tested without a phone, as for the desktop. The touch front-end 
 | Text input on Android is the hard part of any Rust toolkit | it is the first thing `R0` tests; if no candidate passes, the composer falls back to the system's own text field through bindings, and N4 is asked with that in it |
 | Two weeks is short | the first version is the left column of the scope table and nothing else; terminal panes, push and attachments are later packages |
 | A phone that can approve is a new way in | the phone's rights are chosen at pairing, shown in the nodes view and revocable from any client; approving can require the phone's own unlock |
-| The app competes with M5 to M7 for attention | after R8 it continues only with the packages that ride on the mesh and the desktop work (R9, R10) |
+| The app competes with M5 to M7 for attention | after R8 it continues only with the packages that ride on the mesh and the desktop work (R9, R10) and with push (R11, R11b, M5) |

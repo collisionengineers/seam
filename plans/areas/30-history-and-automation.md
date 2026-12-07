@@ -14,7 +14,7 @@ A person can look back at a session, undo a turn's file changes or start a new a
 
 ### Rewind and fork
 
-**Look back.** In M3 a native thread can show committed items up to a selected item or time, including the recorded agent state and author. Resolve wall time to a journal sequence with the node incarnation and journal order intact. Page from the existing item index and recheck current grants and redactions on every page. Uncommitted deltas are outside the retained view. Area [23](23-interface-and-observability.md#recording-and-replay) owns pane replay (`23/V7`) and the session and team timeline (`23/V10`, M8). V7 counts retained emulator checkpoints in the 50 MB per-pane recording budget and keeps the O11 age limit of 14 days. V10 correlates pane epoch/offset and journal sequence, and labels missing ranges and cross-node ordering uncertainty. Scrubbing is read-only.
+**Look back.** In M3b a native thread can show committed items up to a selected item or time, including the recorded agent state and author. Resolve wall time to a journal sequence with the node incarnation and journal order intact. Page from the existing item index and recheck current grants and redactions on every page. Uncommitted deltas are outside the retained view. Area [23](23-interface-and-observability.md#recording-and-replay) owns pane replay (`23/V7`) and the session and team timeline (`23/V10`, M8). V7 counts retained emulator checkpoints in the 50 MB per-pane recording budget and keeps the O11 age limit of 14 days. V10 correlates pane epoch/offset and journal sequence, and labels missing ranges and cross-node ordering uncertainty. Scrubbing is read-only.
 
 **Capture classes.** Label each effect and the turn preview with its actual coverage. File history is off unless a person enables it for a node profile, pending N14 in [05](../05-decisions.md#open-now). Standalone `seam exec` writes as usual with capture off and reports “not recorded”. The native file tools do not wait on the history spike or store. Enable undo after the capture path passes its tests.
 
@@ -89,7 +89,7 @@ Every firing adds its rule to the cause chain, inherited through mail, delivery,
 
 ## Work packages
 
-Each row is one issue with a one-to-three-day slice. The rollout order is exact undo and thread history in M3, safe rule dispatch in M6, coarse checkpoints and speculative worktrees in M7, and depth in M8. Area 23 supplies replay and session timeline packages.
+Each row is one issue with a one-to-three-day slice. The rollout order is exact undo and thread history in M3b, safe rule dispatch in M6, coarse checkpoints and speculative worktrees in M7, and depth in M8. Area 23 supplies replay and session timeline packages.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|

@@ -35,14 +35,14 @@ Each file has the same sections: scope (version 1, later, never), design, what i
 | [13](areas/13-terminal-client.md) | The terminal client: drawing, keys, copy mode, agent panes, views | client, tui | M1, M2 | partner |
 | [14](areas/14-agent-core.md) | The native agent: threads, the loop, tools (`ask` and `todo` included), context, `seam exec` | agent, tools | M2 | lead |
 | [15](areas/15-models.md) | Model providers, catalogue, login custody, usage and quota, scheduling, images to the model | llm, node, store | M0, M2 to M4 (M3a images, M3b logins), M8 conditional | partner |
-| [16](areas/16-config-and-extensions.md) | Configuration layers, profiles, skills, hooks, the extension host and SDK, MCP profile settings | config, ext, ext-sdk | M2 (config, hooks), M3b (extensions, MCP settings handoff) | partner |
+| [16](areas/16-config-and-extensions.md) | Configuration layers, profiles, skills, hooks, the extension host and SDK, MCP profile settings | config, ext, ext-sdk | M2 (config, hooks), M3b (extension host and SDK, MCP settings handoff), M4 (first-party extensions) | partner |
 | [17](areas/17-safety.md) | Capabilities, the broker, rules, modes, sandbox, approvals, budgets, audit | safety, sys | M0 (types), M2 (broker, baseline sandbox, before the first real tool), M4 (network rules) | lead |
 | [18](areas/18-orchestration.md) | Teams: everything tmux-controller does today, native; tasks live on boards | team | M3a, M4 | astra |
 | [19](areas/19-guest-agents.md) | Other vendors' agent CLIs as guests; the plugin, the legacy MCP manifests and vendor bridges | guest | M4 (probes from M1), M8 optional | astra |
 | [20](areas/20-mesh-network.md) | The private network: identity, coordinator, relay, links, forwards, mail between nodes | net, coord | M5 | terra |
 | [21](areas/21-ssh.md) | ssh: the `ssh` program as a pipe, our server in the node, our client for plain machines | ssh | M5, M7 | terra |
 | [22](areas/22-desktop-app.md) | The Windows desktop app | desktop, client | M6 | lead |
-| [23](areas/23-interface-and-observability.md) | What a person sees: views, "needs you", presence, recording, timeline, search | client, node | M3, M8 | lead |
+| [23](areas/23-interface-and-observability.md) | What a person sees: views, "needs you", presence, recording, timeline, search | client, node | M1 to M3a, M8 | lead |
 | [24](areas/24-windows.md) | The full node on Windows (after version 1) and the rules that keep it cheap | sys | after v1 | lead |
 | [25](areas/25-migration.md) | Moving from tmux-controller 0.2.0: side by side, import, cutover, rollback | all | M4 | astra |
 | [26](areas/26-interaction-design.md) | How a person uses it: the composer (`/`, `@`, `!`), mouse, the menu, the overview, layouts, connecting, settings; one spec for terminal and desktop | client, tui, desktop | M1 to M6 | lead |

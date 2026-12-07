@@ -13,6 +13,7 @@ use crate::{
 
 const VERSION: &str = "1";
 const KEYED_VERSION: &str = "2";
+const UNSUPPORTED_VERSION: &str = "unsupported version";
 const CHECKSUM: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 const MAX_JSON_BYTES: usize = 4 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 20 + MAX_JSON_BYTES + 1;
@@ -68,9 +69,22 @@ fn payload_fits(value: &Value, depth: usize) -> bool {
 }
 
 fn decode(line: &[u8]) -> Result<Record, &'static str> {
-    let line = line.strip_suffix(b"\n").ok_or("incomplete line")?;
-    let mut parts = line.splitn(4, |byte| *byte == b' ');
+    let complete = line.strip_suffix(b"\n");
+    let mut parts = complete.unwrap_or(line).splitn(4, |byte| *byte == b' ');
     let version = parts.next().ok_or("missing format version")?;
+    let keyed = version == KEYED_VERSION.as_bytes();
+    if !keyed && version != VERSION.as_bytes() {
+        // Refuse unknown decimal versions even if the rest of the line is torn.
+        return Err(match version {
+            b"0" => UNSUPPORTED_VERSION,
+            [b'1'..=b'9', rest @ ..] if rest.iter().all(u8::is_ascii_digit) => UNSUPPORTED_VERSION,
+            _ => "invalid format version",
+        });
+    }
+    if complete.is_none() {
+        return Err("incomplete line");
+    }
+
     let len = parse_hex(parts.next().ok_or("missing length")?).ok_or("invalid length")?;
     let expected_checksum =
         parse_hex(parts.next().ok_or("missing checksum")?).ok_or("invalid checksum")?;
@@ -78,10 +92,6 @@ fn decode(line: &[u8]) -> Result<Record, &'static str> {
 
     if json.len() != len as usize || json.len() > MAX_JSON_BYTES {
         return Err("record length mismatch");
-    }
-    let keyed = version == KEYED_VERSION.as_bytes();
-    if !keyed && version != VERSION.as_bytes() {
-        return Err("unsupported format version");
     }
     if checksum(json, keyed) != expected_checksum {
         return Err("record checksum mismatch");
@@ -116,6 +126,7 @@ fn parse_hex(bytes: &[u8]) -> Option<u32> {
 /// # Errors
 ///
 /// Returns an I/O or format error if the entire journal could not be verified.
+/// [`Error::UnsupportedVersion`] leaves the verified prefix available to reads.
 pub fn scan(directory: &Path, visit: impl FnMut(Record)) -> Result<(), Error> {
     inspect(directory, visit).map(|_| ())
 }
@@ -167,10 +178,19 @@ fn inspect(directory: &Path, mut visit: impl FnMut(Record)) -> Result<Option<Pos
                     verify(&record, seq)?;
                     Ok(record)
                 })
-                .map_err(|reason| Error::InvalidRecord {
-                    segment: number,
-                    offset: bytes,
-                    reason,
+                .map_err(|reason| {
+                    if reason == UNSUPPORTED_VERSION {
+                        Error::UnsupportedVersion {
+                            segment: number,
+                            offset: bytes,
+                        }
+                    } else {
+                        Error::InvalidRecord {
+                            segment: number,
+                            offset: bytes,
+                            reason,
+                        }
+                    }
                 })?;
             seq = record.seq;
             bytes += read as u64;
@@ -344,7 +364,7 @@ mod tests {
 
             prop_assert!(records.starts_with(&recovered));
             prop_assert!(recovered.starts_with(&records[..complete]));
-            let stopped_at_format_error = matches!(result, Err(Error::InvalidRecord { .. }));
+            let stopped_at_format_error = matches!(result, Err(Error::InvalidRecord { .. } | Error::UnsupportedVersion { .. }));
             prop_assert!(result.is_ok() || stopped_at_format_error);
         }
     }
@@ -459,10 +479,61 @@ mod tests {
     fn framing_rejects_wrong_version_and_length_with_a_valid_checksum() {
         let mut line = encode(&record(1, json!(null))).unwrap();
         line[0] = b'3';
-        assert_eq!(decode(&line), Err("unsupported format version"));
+        assert_eq!(decode(&line), Err(UNSUPPORTED_VERSION));
         line[0] = b'1';
         line[2..10].copy_from_slice(b"00000000");
         assert_eq!(decode(&line), Err("record length mismatch"));
+    }
+
+    #[test]
+    fn unsupported_format_exposes_only_the_verified_prefix_and_leaves_files_intact() {
+        let directory = tempdir().unwrap();
+        let first = record(1, json!(null));
+        let known = encode(&first).unwrap();
+        let path = directory.path().join(segment_name(1));
+        let offset = known.len() as u64;
+
+        for newer in [
+            b"3 00000004 00000000 null\n".as_slice(), // Checksum fails under the current format.
+            b"3 00000004 not-a-crc null\n",
+            b"12 invalid-length",
+            b"3\n",
+            b"3",
+            b"0 invalid-length invalid-checksum invalid-json\n",
+            b"99999999999999999999999999999999 ",
+        ] {
+            let bytes = [known.as_slice(), newer].concat();
+            fs::write(&path, &bytes).unwrap();
+            let mut recovered = Vec::new();
+            assert!(matches!(
+                scan(directory.path(), |record| recovered.push(record)),
+                Err(Error::UnsupportedVersion { segment: 1, offset: failed }) if failed == offset
+            ));
+            assert_eq!(recovered.as_slice(), std::slice::from_ref(&first));
+            assert!(matches!(
+                crate::Committer::open(directory.path(), 2),
+                Err(Error::UnsupportedVersion { segment: 1, offset: failed }) if failed == offset
+            ));
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn framing_rejects_malformed_versions_before_other_fields() {
+        for line in [b"v2 bad bad bad\n".as_slice(), b"03 bad", b"\n"] {
+            assert_eq!(decode(line), Err("invalid format version"));
+        }
+        for line in [b"1".as_slice(), b"2"] {
+            assert_eq!(decode(line), Err("incomplete line"));
+        }
+    }
+
+    fn fixture_line(version: &str, json: &[u8]) -> Vec<u8> {
+        let checksum = checksum(json, version == KEYED_VERSION);
+        let mut line = format!("{version} {:08x} {checksum:08x} ", json.len()).into_bytes();
+        line.extend_from_slice(json);
+        line.push(b'\n');
+        line
     }
 
     #[test]
@@ -487,19 +558,13 @@ mod tests {
         damaged[0] = b'1';
         assert_eq!(decode(&damaged), Err("record checksum mismatch"));
 
-        let version_one_with_call = serde_json::to_vec(&keyed).unwrap();
-        let version_one_checksum = CHECKSUM.checksum(&version_one_with_call);
-        let mut mislabeled = format!(
-            "1 {:08x} {version_one_checksum:08x} ",
-            version_one_with_call.len()
-        )
-        .into_bytes();
-        mislabeled.extend_from_slice(&version_one_with_call);
-        mislabeled.push(b'\n');
-        assert_eq!(
-            decode(&mislabeled),
-            Err("record version does not match call metadata")
-        );
+        for (version, record) in [("1", &keyed), ("2", &unkeyed)] {
+            let mislabeled = fixture_line(version, &serde_json::to_vec(record).unwrap());
+            assert_eq!(
+                decode(&mislabeled),
+                Err("record version does not match call metadata")
+            );
+        }
 
         fs::write(
             directory.path().join(segment_name(1)),
@@ -509,6 +574,59 @@ mod tests {
         let mut recovered = Vec::new();
         scan(directory.path(), |record| recovered.push(record)).unwrap();
         assert_eq!(recovered, [unkeyed, keyed]);
+    }
+
+    #[test]
+    fn checksummed_keyed_records_reject_each_empty_identity_field() {
+        let original = concat!(
+            r#"{"seq":1,"incarnation":5,"time":1000,"events":[{"seq":1,"time":1000,"#,
+            r#""object":"thread-1","kind":"change","payload":null}],"call":{"key":"k","#,
+            r#""principal":"p","method":"m","fingerprint":"f","result":null}}"#,
+        );
+        for field in ["key", "principal", "method", "fingerprint"] {
+            let mut raw: Value = serde_json::from_str(original).unwrap();
+            raw["call"][field] = json!("");
+            let line = fixture_line("2", &serde_json::to_vec(&raw).unwrap());
+            assert_eq!(
+                decode(&line),
+                Err("keyed call identity must be nonempty"),
+                "{field}"
+            );
+        }
+    }
+
+    #[test]
+    fn version_one_and_two_wire_bytes_stay_compatible() {
+        // Version 1 was written by 0c65f15. Version 2 uses CRC-32C over "2" + JSON.
+        let v1 = concat!(
+            "1 00000089 fb550b9f ",
+            r#"{"seq":1,"incarnation":5,"time":1000,"events":[{"seq":1,"time":1000,"#,
+            r#""object":"thread-1","kind":"change","payload":{"a":[1,2,null,"x"]}}]}"#,
+            "\n",
+        );
+        let v2 = concat!(
+            "2 00000117 29cd596f ",
+            r#"{"seq":2,"incarnation":5,"time":1000,"events":[{"seq":2,"time":1000,"#,
+            r#""object":"thread-1","kind":"change","payload":{"b":true}}],"call":{"key":"request-1","#,
+            r#""principal":"alice","method":"task/claim","fingerprint":"sha256:abc","#,
+            r#""result":{"n":3.7416573867739413,"receipt":17,"z":null}}}"#,
+            "\n",
+        );
+        let unkeyed = record(1, json!({"a": [1, 2, null, "x"]}));
+        let mut keyed = record(2, json!({"b": true}));
+        keyed.call = Some(KeyedCall {
+            scope: CallKey {
+                key: "request-1".to_owned(),
+                principal: "alice".to_owned(),
+                method: "task/claim".to_owned(),
+            },
+            fingerprint: "sha256:abc".to_owned(),
+            result: json!({"n": 3.7416573867739413, "receipt": 17, "z": null}),
+        });
+        for (line, record) in [(v1.as_bytes(), unkeyed), (v2.as_bytes(), keyed)] {
+            assert_eq!(decode(line).unwrap(), record);
+            assert_eq!(encode(&record).unwrap(), line);
+        }
     }
 
     #[test]

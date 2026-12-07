@@ -10,7 +10,7 @@ use std::{
 use futures_channel::oneshot;
 
 use crate::{
-    CallKey, CommitResult, Error, Event, Proposal, Record,
+    CallKey, CommitResult, Error, Event, KEY_RETENTION, Proposal, Record,
     calls::{CallTable, RetainedCall},
     journal::{self, Journal},
 };
@@ -61,7 +61,7 @@ pub struct Committer {
 }
 
 impl Committer {
-    /// Opens an existing journal directory and rebuilds revisions and retained keys.
+    /// Opens an existing journal directory with the default key retention window.
     ///
     /// The caller must keep the node's exclusive home lock for this committer's
     /// entire lifetime. The supplied incarnation is written to every new record.
@@ -73,16 +73,45 @@ impl Committer {
     /// Returns an error if the clock is invalid, the journal cannot be read or
     /// verified, or the active segment or directory cannot be opened and synced.
     pub fn open(directory: &Path, incarnation: u64) -> Result<(Self, Proposer), Error> {
-        Self::open_at(directory, incarnation, unix_millis().ok_or(Error::Clock)?)
+        Self::open_with_key_retention(directory, incarnation, KEY_RETENTION.as_secs())
     }
 
-    fn open_at(directory: &Path, incarnation: u64, time: u64) -> Result<(Self, Proposer), Error> {
+    /// Opens the journal and rebuilds revisions and retained keys before accepting proposals.
+    ///
+    /// Use the same value for `hello.key_retention_seconds`. It applies both to
+    /// keys recovered at open and to new commits. As with [`Self::open`], keep
+    /// the node's exclusive home lock while this committer owns the journal.
+    /// This method performs blocking I/O.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the clock is invalid, the journal cannot be read or
+    /// verified, or the active segment or directory cannot be opened and synced.
+    pub fn open_with_key_retention(
+        directory: &Path,
+        incarnation: u64,
+        key_retention_seconds: u64,
+    ) -> Result<(Self, Proposer), Error> {
+        Self::open_at(
+            directory,
+            incarnation,
+            unix_millis().ok_or(Error::Clock)?,
+            key_retention_seconds,
+        )
+    }
+
+    fn open_at(
+        directory: &Path,
+        incarnation: u64,
+        time: u64,
+        key_retention_seconds: u64,
+    ) -> Result<(Self, Proposer), Error> {
         let mut state = State {
             incarnation,
             seq: 0,
             time,
             revisions: HashMap::new(),
-            calls: CallTable::default(),
+            calls: CallTable::new(key_retention_seconds),
         };
         let journal = Journal::open(directory, |record| state.replay(record))?;
         let (sender, inbox) = mpsc::channel();
@@ -149,17 +178,17 @@ impl State {
 
     fn stage(&self, batch: &mut Batch, proposal: Proposal) -> Result<CommitResult, Error> {
         if let Some(call) = &proposal.call {
+            if !call.has_identity() {
+                return Err(Error::InvalidProposal(
+                    "keyed call identity must be nonempty",
+                ));
+            }
             if let Some(retained) = batch
                 .calls
                 .get(&call.scope)
                 .or_else(|| self.calls.get(&call.scope))
             {
                 return retained.retry(&call.fingerprint);
-            }
-            if !call.has_identity() {
-                return Err(Error::InvalidProposal(
-                    "keyed call identity must be nonempty",
-                ));
             }
         }
 
@@ -222,7 +251,7 @@ impl State {
         if let Some(call) = &record.call {
             batch.calls.insert(
                 call.scope.clone(),
-                RetainedCall::new(call, reply.clone(), time),
+                self.calls.retained(call, reply.clone(), time),
             );
         }
         batch.seq = seq;

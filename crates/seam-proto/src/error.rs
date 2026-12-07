@@ -42,8 +42,8 @@ open_enum! {
         Conflict = "conflict",
         /// The idempotency key was already used with other parameters.
         KeyReused = "key_reused",
-        /// A retry came after the receiver stopped remembering the operation, so
-        /// whether it took effect is not known.
+        /// A mesh retry with a verifiable age arrived after the receiver's
+        /// deduplication window. The original outcome is unknown.
         DedupeWindowExpired = "dedupe_window_expired",
         /// A limit stated in `hello` was exceeded. The connection stays.
         LimitExceeded = "limit_exceeded",

@@ -10,13 +10,14 @@ use std::{
 use futures_channel::oneshot;
 
 use crate::{
-    Error, Event, Proposal, Record,
+    CallKey, CommitResult, Error, Event, KEY_RETENTION, Proposal, Record,
+    calls::{CallTable, RetainedCall},
     journal::{self, Journal},
 };
 
 const BATCH_LIMIT: usize = 64;
 
-type Reply = oneshot::Sender<Result<u64, Error>>;
+type Reply = oneshot::Sender<Result<CommitResult, Error>>;
 
 struct Submission {
     proposal: Proposal,
@@ -32,14 +33,19 @@ pub struct Proposer {
 impl Proposer {
     /// Enqueues a proposal and returns its asynchronous reply.
     ///
-    /// The future yields the committed journal sequence after sync and publication.
+    /// The future yields the original journal sequence and stored result after
+    /// the commit has synced and been published.
     /// Dropping the future does not cancel a queued proposal.
     ///
     /// # Errors
     ///
-    /// The reply yields a conflict if a named revision changed, an error if
-    /// the proposal cannot be recorded, or `store_fault` if the committer stopped.
-    pub fn submit(&self, proposal: Proposal) -> impl Future<Output = Result<u64, Error>> + use<> {
+    /// Returns `key_reused` if a retained key has a different fingerprint,
+    /// `conflict` if a named revision changed for a new call, or `store_fault`
+    /// if the committer stopped. A proposal that cannot be recorded also fails.
+    pub fn submit(
+        &self,
+        proposal: Proposal,
+    ) -> impl Future<Output = Result<CommitResult, Error>> + use<> {
         let (reply, result) = oneshot::channel();
         // If the committer has stopped, dropping the undelivered sender closes the reply.
         let _ = self.sender.send(Submission { proposal, reply });
@@ -55,7 +61,7 @@ pub struct Committer {
 }
 
 impl Committer {
-    /// Opens an existing journal directory and rebuilds revisions from its records.
+    /// Opens an existing journal directory with the default key retention window.
     ///
     /// The caller must keep the node's exclusive home lock for this committer's
     /// entire lifetime. The supplied incarnation is written to every new record.
@@ -64,15 +70,50 @@ impl Committer {
     ///
     /// # Errors
     ///
-    /// Returns an error if the directory cannot be read, the journal is invalid, or
-    /// the active segment or directory cannot be opened and synced.
+    /// Returns an error if the clock is invalid, the journal cannot be read or
+    /// verified, or the active segment or directory cannot be opened and synced.
     pub fn open(directory: &Path, incarnation: u64) -> Result<(Self, Proposer), Error> {
+        Self::open_with_key_retention(directory, incarnation, KEY_RETENTION.as_secs())
+    }
+
+    /// Opens the journal and rebuilds revisions and retained keys before accepting proposals.
+    ///
+    /// Use the same value for `hello.key_retention_seconds`. It applies both to
+    /// keys recovered at open and to new commits. As with [`Self::open`], keep
+    /// the node's exclusive home lock while this committer owns the journal.
+    /// This method performs blocking I/O.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the clock is invalid, the journal cannot be read or
+    /// verified, or the active segment or directory cannot be opened and synced.
+    pub fn open_with_key_retention(
+        directory: &Path,
+        incarnation: u64,
+        key_retention_seconds: u64,
+    ) -> Result<(Self, Proposer), Error> {
+        Self::open_at(
+            directory,
+            incarnation,
+            unix_millis().ok_or(Error::Clock)?,
+            key_retention_seconds,
+        )
+    }
+
+    fn open_at(
+        directory: &Path,
+        incarnation: u64,
+        time: u64,
+        key_retention_seconds: u64,
+    ) -> Result<(Self, Proposer), Error> {
         let mut state = State {
             incarnation,
             seq: 0,
+            time,
             revisions: HashMap::new(),
+            calls: CallTable::new(key_retention_seconds),
         };
-        let journal = Journal::open(directory, |record| state.replay(&record))?;
+        let journal = Journal::open(directory, |record| state.replay(record))?;
         let (sender, inbox) = mpsc::channel();
         Ok((
             Self {
@@ -103,6 +144,7 @@ impl Committer {
         run_batches(
             state,
             inbox,
+            unix_millis,
             |records| journal.append_and_sync(records.iter().map(|record| record.line.as_slice())),
             publish,
         )
@@ -112,18 +154,44 @@ impl Committer {
 struct State {
     incarnation: u64,
     seq: u64,
+    time: u64,
     revisions: HashMap<String, u64>,
+    calls: CallTable,
 }
 
 impl State {
-    fn replay(&mut self, record: &Record) {
+    fn replay(&mut self, record: Record) {
         self.seq = record.seq;
-        for object in changed_objects(record) {
+        for object in changed_objects(&record) {
             *self.revisions.entry(object.to_owned()).or_default() += 1;
+        }
+        self.advance_time(record.time);
+        if let Some(call) = record.call {
+            self.calls.replay(call, record.seq, record.time, self.time);
         }
     }
 
-    fn stage(&self, batch: &mut Batch, proposal: Proposal) -> Result<u64, Error> {
+    fn advance_time(&mut self, time: u64) {
+        self.time = self.time.max(time);
+        self.calls.expire(self.time);
+    }
+
+    fn stage(&self, batch: &mut Batch, proposal: Proposal) -> Result<CommitResult, Error> {
+        if let Some(call) = &proposal.call {
+            if !call.has_identity() {
+                return Err(Error::InvalidProposal(
+                    "keyed call identity must be nonempty",
+                ));
+            }
+            if let Some(retained) = batch
+                .calls
+                .get(&call.scope)
+                .or_else(|| self.calls.get(&call.scope))
+            {
+                return retained.retry(&call.fingerprint);
+            }
+        }
+
         // The staged revision for an object takes precedence over the durable revision.
         for (object, expected) in &proposal.expects {
             let current = self.revision(batch, object);
@@ -152,11 +220,7 @@ impl State {
         }
 
         let seq = batch.seq.checked_add(1).ok_or(Error::SequenceExhausted)?;
-        let time = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|time| u64::try_from(time.as_millis()).ok())
-            .ok_or(Error::Clock)?;
+        let time = self.time;
         let record = Record {
             seq,
             incarnation: self.incarnation,
@@ -172,16 +236,27 @@ impl State {
                     payload: event.payload,
                 })
                 .collect(),
+            call: proposal.call,
         };
         let line = journal::encode(&record)?;
+        let reply = CommitResult {
+            seq,
+            result: record.call.as_ref().map(|call| call.result.clone()),
+        };
 
         for object in changed_objects(&record) {
             let next = self.revision(batch, object) + 1;
             batch.revisions.insert(object.to_owned(), next);
         }
+        if let Some(call) = &record.call {
+            batch.calls.insert(
+                call.scope.clone(),
+                self.calls.retained(call, reply.clone(), time),
+            );
+        }
         batch.seq = seq;
         batch.records.push(StagedRecord { record, line });
-        Ok(seq)
+        Ok(reply)
     }
 
     fn revision(&self, batch: &Batch, object: &str) -> u64 {
@@ -192,6 +267,11 @@ impl State {
             .copied()
             .unwrap_or(0)
     }
+}
+
+fn unix_millis() -> Option<u64> {
+    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    u64::try_from(elapsed.as_millis()).ok()
 }
 
 fn changed_objects(record: &Record) -> HashSet<&str> {
@@ -211,16 +291,22 @@ struct StagedRecord {
 struct Batch {
     seq: u64,
     revisions: HashMap<String, u64>,
+    calls: HashMap<CallKey, RetainedCall>,
     records: Vec<StagedRecord>,
 }
 
 fn run_batches(
     mut state: State,
     inbox: Receiver<Submission>,
+    mut clock: impl FnMut() -> Option<u64>,
     mut append_and_sync: impl FnMut(&[StagedRecord]) -> io::Result<()>,
     mut publish: impl FnMut(&Record),
 ) -> Result<(), Error> {
     while let Ok(first) = inbox.recv() {
+        let time = clock();
+        if let Some(time) = time {
+            state.advance_time(time);
+        }
         let mut batch = Batch {
             seq: state.seq,
             ..Batch::default()
@@ -229,7 +315,10 @@ fn run_batches(
         for Submission { proposal, reply } in
             std::iter::once(first).chain(inbox.try_iter().take(BATCH_LIMIT - 1))
         {
-            replies.push((reply, state.stage(&mut batch, proposal)));
+            let result = time
+                .ok_or(Error::Clock)
+                .and_then(|_| state.stage(&mut batch, proposal));
+            replies.push((reply, result));
         }
 
         if !batch.records.is_empty() {
@@ -241,6 +330,9 @@ fn run_batches(
             }
             state.seq = batch.seq;
             state.revisions.extend(batch.revisions);
+            for (key, call) in batch.calls {
+                state.calls.insert(key, call);
+            }
             for entry in &batch.records {
                 publish(&entry.record);
             }
@@ -251,6 +343,9 @@ fn run_batches(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod idempotency_tests;
 
 #[cfg(test)]
 mod tests {
@@ -268,7 +363,7 @@ mod tests {
     use super::*;
     use crate::Change;
 
-    fn proposal(object: &str, expected: u64, winner: usize) -> Proposal {
+    pub(super) fn proposal(object: &str, expected: u64, winner: usize) -> Proposal {
         Proposal {
             expects: [(object.to_owned(), expected)].into(),
             events: vec![Change {
@@ -276,10 +371,13 @@ mod tests {
                 kind: "claim".to_owned(),
                 payload: json!(winner),
             }],
+            call: None,
         }
     }
 
-    fn ready(future: impl Future<Output = Result<u64, Error>>) -> Result<u64, Error> {
+    pub(super) fn ready(
+        future: impl Future<Output = Result<CommitResult, Error>>,
+    ) -> Result<CommitResult, Error> {
         let Poll::Ready(result) = pin!(future).poll(&mut Context::from_waker(Waker::noop())) else {
             panic!("committer returned without replying");
         };
@@ -322,6 +420,7 @@ mod tests {
         run_batches(
             state,
             inbox,
+            unix_millis,
             |records| {
                 batches.push(records.len());
                 journal.append_and_sync(records.iter().map(|record| record.line.as_slice()))
@@ -338,17 +437,18 @@ mod tests {
         assert_eq!(batches, expected_batches);
         assert_eq!(published.len(), PAIRS);
         for (index, (left, right)) in left.into_iter().zip(right).enumerate() {
-            let (winner, seq, error) = match (ready(left), ready(right)) {
-                (Ok(seq), Err(error)) => (1, seq, error),
-                (Err(error), Ok(seq)) => (2, seq, error),
+            let (winner, committed, error) = match (ready(left), ready(right)) {
+                (Ok(committed), Err(error)) => (1, committed, error),
+                (Err(error), Ok(committed)) => (2, committed, error),
                 pair => panic!("expected one winner for pair {index}, got {pair:?}"),
             };
             let object = format!("task-{index}");
             assert!(
                 matches!(error, Error::Conflict { object: failed, current: 1 } if failed == object)
             );
-            assert_eq!(seq, index as u64 + 1);
-            assert_eq!(published[index].seq, seq);
+            assert_eq!(committed.seq, index as u64 + 1);
+            assert_eq!(published[index].seq, committed.seq);
+            assert_eq!(committed.result, None);
             assert_eq!(published[index].events[0].object, object);
             assert_eq!(published[index].events[0].payload, json!(winner));
         }
@@ -383,6 +483,7 @@ mod tests {
         run_batches(
             committer.state,
             committer.inbox,
+            unix_millis,
             |batch| {
                 check_pending();
                 assert!(batch.iter().map(|entry| entry.record.seq).eq([1, 2]));
@@ -398,12 +499,12 @@ mod tests {
         .unwrap();
 
         assert_eq!(published, [1, 2]);
-        assert_eq!(ready(first.into_inner()).unwrap(), 1);
+        assert_eq!(ready(first.into_inner()).unwrap().seq, 1);
         assert!(matches!(
             ready(stale.into_inner()),
             Err(Error::Conflict { current: 1, .. })
         ));
-        assert_eq!(ready(second.into_inner()).unwrap(), 2);
+        assert_eq!(ready(second.into_inner()).unwrap().seq, 2);
     }
 
     #[test]
@@ -417,6 +518,7 @@ mod tests {
         let failure = run_batches(
             committer.state,
             committer.inbox,
+            unix_millis,
             |_| Err(io::Error::other("test sync failed")),
             |_| panic!("published a commit after a sync error"),
         );
@@ -457,7 +559,7 @@ mod tests {
             ready(bad_depth),
             Err(Error::InvalidProposal("payload nesting exceeds 120 levels"))
         ));
-        assert_eq!(ready(valid).unwrap(), 1);
+        assert_eq!(ready(valid).unwrap().seq, 1);
         assert_eq!(published.len(), 1);
 
         let mut recovered = Vec::new();
@@ -499,7 +601,7 @@ mod tests {
         committer
             .run(|record| acknowledged.push(record.clone()))
             .unwrap();
-        assert_eq!(ready(first).unwrap(), 1);
+        assert_eq!(ready(first).unwrap().seq, 1);
 
         let mut torn = acknowledged[0].clone();
         torn.seq = 2;
@@ -535,7 +637,7 @@ mod tests {
         committer
             .run(|record| acknowledged.push(record.clone()))
             .unwrap();
-        assert_eq!(ready(next).unwrap(), 2);
+        assert_eq!(ready(next).unwrap().seq, 2);
 
         let _reopened = Committer::open(directory.path(), 3).unwrap();
         let mut recovered = Vec::new();
@@ -555,7 +657,7 @@ mod tests {
         let original = proposer.submit(multi);
         drop(proposer);
         committer.run(|_| {}).unwrap();
-        assert_eq!(ready(original).unwrap(), 1);
+        assert_eq!(ready(original).unwrap().seq, 1);
 
         let (committer, proposer) = Committer::open(directory.path(), 4).unwrap();
         let stale_turn = proposer.submit(proposal("turn", 0, 2));
@@ -579,7 +681,7 @@ mod tests {
             ));
         }
         assert!(matches!(ready(invalid), Err(Error::InvalidProposal(_))));
-        assert_eq!(ready(next).unwrap(), 2);
+        assert_eq!(ready(next).unwrap().seq, 2);
         assert_eq!(published.len(), 1);
         assert_eq!(published[0].incarnation, 4);
 

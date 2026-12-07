@@ -19,11 +19,22 @@ use serde::{Deserialize, Deserializer, Serialize};
 /// - `C:\a\b`: a drive letter (upper case), a separator, segments separated by `\`;
 /// - `\\server\share\a\b`: a share, segments separated by `\`.
 ///
-/// On input, `/` and `\` both separate segments of a drive or share root, and only `/` those of a
-/// `/` root (there `\` is a character of a name); `.` segments and empty segments are dropped, so
-/// `/a/./b//` is `/a/b`, and `c:/a` is `C:\a`; a trailing separator is dropped. Refused: empty;
-/// not anchored (`a`, `C:a`, `\a`: these depend on where the process is); any `..` segment (what
-/// it names depends on links: resolve it first); and device paths (`\\?\`, `\\.\`).
+/// On input, `/` and `\` both separate the components of a drive or share root, and only `/`
+/// those of a `/` root (there `\` is a character of a name); `.` components and empty ones are
+/// dropped, so `/a/./b//` is `/a/b`, and `c:/a` is `C:\a`; a trailing separator is dropped. The
+/// server and the share are components like the rest: `..` is refused there too, and an empty or
+/// `.` one leaves no server or no share.
+///
+/// Refused: empty; not anchored (`a`, `C:a`, `\a`, `\\server`: these depend on where the process
+/// is); any `..` component (what it names depends on links: resolve it first); and device paths.
+/// That last rule is applied to the normal form, so that a root encodes to what it decodes from:
+/// `\\?\` and `\\.\` are refused however they are spelled, since every spelling of them begins
+/// with the server `?` or `.` (`\\?/C:` would be written `\\?\C:\`, which is no root).
+///
+/// Windows rewrites some names when it opens them: `work.` and `work ` lose their last character,
+/// `CON` is the console, `file:stream` is an alternate data stream. Here they are spellings like
+/// any other, kept as written and distinct from what they would become, so a cut can only narrow
+/// them. What they open is decided beneath the parent's handle, with no such rewriting (17/F3).
 ///
 /// A spelling is never a grant. Whether a root may be opened is decided by the broker, which
 /// holds a directory handle for each root of the parent and derives a child's root handles from
@@ -34,12 +45,13 @@ use serde::{Deserialize, Deserializer, Serialize};
 pub struct Root(String);
 
 impl Root {
-    /// The root at `spelling`, normalised.
+    /// The root at `spelling`, normalised: whatever is accepted encodes to a form that decodes to
+    /// the same root.
     ///
     /// # Errors
     ///
-    /// [`InvalidRoot`] when the spelling is not a root: empty, not anchored, with a `..` segment,
-    /// or a device path.
+    /// [`InvalidRoot`] when the spelling is not a root: empty, not anchored, with a `..`
+    /// component, or a device path.
     pub fn new(spelling: &str) -> Result<Root, InvalidRoot> {
         let (anchor, segments) = parse(spelling)?;
         Ok(Root(render(&anchor, &segments)))
@@ -68,7 +80,7 @@ pub enum InvalidRoot {
     NotAnchored,
     /// A `..` segment.
     ParentDir,
-    /// `\\?\` or `\\.\`.
+    /// A device path: `\\?\` or `\\.\`, however spelled (`\\?/`).
     Verbatim,
 }
 
@@ -117,25 +129,37 @@ fn either(c: char) -> bool {
     c == '/' || c == '\\'
 }
 
-/// A spelling into its anchor and its clean segments, or why it is not a root.
+/// A spelling into its anchor and its clean segments, or why it is not a root. Both separators
+/// split a drive or share root, so a spelling is read as the normal form it becomes.
 fn parse(spelling: &str) -> Result<(Anchor, Vec<&str>), InvalidRoot> {
     if spelling.is_empty() {
         return Err(InvalidRoot::Empty);
     }
     let bytes = spelling.as_bytes();
     if let Some(after) = spelling.strip_prefix("\\\\") {
-        if after.starts_with("?\\") || after.starts_with(".\\") {
+        let mut components = after.split(either);
+        let server = components.next().unwrap_or_default();
+        let share = components.next().unwrap_or_default();
+        // The device namespaces are refused on the normal form. That begins with the server, so
+        // `\\?/C:` and `\\?\\C:` are both `\\?\\C:\`, whatever separator follows the prefix. It
+        // comes first, so that `\\.\\` is a device path and not a share that is missing.
+        if is_namespace(server) {
             return Err(InvalidRoot::Verbatim);
         }
-        let mut parts = after.split(either);
-        let server = non_empty(parts.next())?;
-        let share = non_empty(parts.next())?;
+        // The server and the share are components like the rest: `..` is a parent, and an empty
+        // or `.` one leaves no server or no share.
+        if server == ".." || share == ".." {
+            return Err(InvalidRoot::ParentDir);
+        }
+        if server.is_empty() || share.is_empty() || share == "." {
+            return Err(InvalidRoot::NotAnchored);
+        }
         return clean(
             Anchor::Share {
                 server: server.to_owned(),
                 share: share.to_owned(),
             },
-            parts,
+            components,
         );
     }
     let (anchor, rest, unix): (Anchor, &str, bool) = if bytes[0] == b'/' {
@@ -160,9 +184,10 @@ fn parse(spelling: &str) -> Result<(Anchor, Vec<&str>), InvalidRoot> {
     }
 }
 
-fn non_empty(part: Option<&str>) -> Result<&str, InvalidRoot> {
-    part.filter(|part| !part.is_empty())
-        .ok_or(InvalidRoot::NotAnchored)
+/// Whether a share's server is a namespace rather than a machine: `?` is the verbatim one and `.`
+/// the device one.
+fn is_namespace(server: &str) -> bool {
+    matches!(server, "?" | ".")
 }
 
 fn clean<'a>(
@@ -353,12 +378,25 @@ mod tests {
             "\\.\\a",
             "\\server",
             "\\server\\share\\..\\x",
+            // The device namespaces, with either separator after the prefix: refused as what
+            // they are written as (`\\?\C:\`), which the decoder refuses.
+            "\\\\?/C:/work",
+            "\\\\?\\",
+            "\\\\?/",
+            "\\\\?",
+            "\\\\./PhysicalDrive0/x",
+            "\\\\./pipe/x",
+            "\\\\.\\",
+            "\\\\./",
+            // The server and the share are components: `..` and `.` are refused there too.
+            "\\\\..\\share\\x",
+            "\\\\server\\.\\x",
+            "\\\\..\\",
         ] {
             assert!(Root::new(bad).is_err(), "{bad}");
-            assert!(
-                serde_json::from_str::<Root>(format!("\"{bad}\"").as_str()).is_err(),
-                "{bad}"
-            );
+            // On the wire too: the text is quoted properly, so this is the root's refusal.
+            let wire = serde_json::to_string(bad).unwrap();
+            assert!(serde_json::from_str::<Root>(&wire).is_err(), "{bad}");
         }
         // `..` is refused as a whole segment only.
         for fine in ["/", "/a/..b", "/a/b...", "/..."] {
@@ -375,9 +413,89 @@ mod tests {
             Root::new("\\\\server\\share\\..\\x").unwrap_err(),
             InvalidRoot::ParentDir
         );
+        // A device path is refused on the normal form, and before anything else is looked at.
+        for verbatim in [
+            "\\\\?/C:/work",
+            "\\\\./PhysicalDrive0/x",
+            "\\\\./pipe/x",
+            "\\\\?\\",
+            "\\\\.\\",
+        ] {
+            assert_eq!(
+                Root::new(verbatim).unwrap_err(),
+                InvalidRoot::Verbatim,
+                "{verbatim}"
+            );
+        }
+        assert_eq!(
+            Root::new("\\\\..\\share\\x").unwrap_err(),
+            InvalidRoot::ParentDir
+        );
+        assert_eq!(
+            Root::new("\\\\server\\.\\x").unwrap_err(),
+            InvalidRoot::NotAnchored
+        );
         // A root is a string: there is no way in with bytes that are not UTF-8.
         assert!(serde_json::from_str::<Root>("5").is_err());
         assert!(serde_json::from_str::<Root>("{}").is_err());
+    }
+
+    #[test]
+    fn the_normal_form_is_a_fixed_point() {
+        // Whatever is accepted decodes from its own wire form to the same root, so a set that
+        // carries it can always be loaded back. The separators may be mixed on the way in.
+        for given in [
+            "c:/a/./b//",
+            "C:/a//b\\c",
+            "\\\\server\\share/a/b",
+            "\\\\Server/Share\\a/",
+            "C:\\",
+            "/",
+        ] {
+            let root = root(given);
+            let wire = serde_json::to_string(&root).unwrap();
+            assert_eq!(Root::new(root.as_str()).as_ref(), Ok(&root), "{given:?}");
+            assert_eq!(
+                serde_json::from_str::<Root>(&wire).unwrap(),
+                root,
+                "{given:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn windows_rewrites_are_spellings_like_any_other() {
+        // Win32 rewrites these when it opens them (a trailing dot or space, `...`, `CON`, an
+        // alternate data stream). Here they are kept as written and are not the names they would
+        // become, so a cut can only narrow them. Their meaning is the opener's, beneath the
+        // parent's handle (17/F3).
+        for given in [
+            "C:\\work.\\x",
+            "C:\\work \\x",
+            "C:\\work\\...\\x",
+            "C:\\work\\.. \\x",
+            "C:\\work\\CON\\x",
+            "C:\\work\\file:stream",
+        ] {
+            let odd = root(given);
+            assert_eq!(odd.as_str(), given, "{given:?}");
+            for plain in ["C:\\work\\x", "C:\\x"] {
+                let plain = root(plain);
+                assert!(
+                    !plain.lexically_contains(&odd) && !odd.lexically_contains(&plain),
+                    "{given:?} is not {plain:?}"
+                );
+            }
+            let wire = serde_json::to_string(&odd).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Root>(&wire).unwrap(),
+                odd,
+                "{given:?}"
+            );
+        }
+        // A trailing dot or space is not the name it would become.
+        assert!(!root("C:\\work").lexically_contains(&root("C:\\work.\\x")));
+        assert!(!root("C:\\work").lexically_contains(&root("C:\\work \\x")));
     }
 
     #[test]

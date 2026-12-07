@@ -57,6 +57,61 @@ const SAMPLES: [&str; 22] = [
     "\\\\server\\share\\",
     "\\\\server\\share\\a\\b\\c",
 ];
+/// What Windows rewrites when it opens a name: a trailing dot or space, `...`, `CON`, an
+/// alternate data stream. F1 keeps them as spellings like any other: accepted, and in a cut only
+/// ever narrowing (their meaning is 17/F3's).
+const WIN32_REWRITES: [&str; 6] = [
+    "C:\\work.\\x",
+    "C:\\work \\x",
+    "C:\\work\\...\\x",
+    "C:\\work\\.. \\x",
+    "C:\\work\\CON\\x",
+    "C:\\work\\file:stream",
+];
+/// Anchors as generated: the three kinds of root written right and wrong, with the separators
+/// mixed and the two device namespaces.
+const ANCHORS: [&str; 22] = [
+    "",
+    "/",
+    "//",
+    "a/",
+    "./",
+    "C:",
+    "C:\\",
+    "c:/",
+    "D:/",
+    "\\",
+    "\\a",
+    "\\\\",
+    "\\\\server",
+    "\\\\server\\share",
+    "\\\\server/share",
+    "\\\\s\\s\\",
+    "\\\\?",
+    "\\\\?/",
+    "\\\\.",
+    "\\\\./",
+    "\\\\..\\s",
+    "\\\\s\\.",
+];
+/// Components as generated: names, the dropped (`.` and empty) and the refused (`..`), and what
+/// Win32 rewrites.
+const COMPONENTS: [&str; 13] = [
+    "a",
+    "b",
+    "",
+    ".",
+    "..",
+    "...",
+    "?",
+    "C:",
+    "x.",
+    "x ",
+    "CON",
+    "file:stream",
+    "a\\b",
+];
+const SEPARATORS: [&str; 2] = ["/", "\\"];
 
 const NAMES: [&str; 6] = ["read", "write", "shell", "search", "ask", "todo"];
 const MCP: [&str; 4] = ["docs", "git", "nope", "org"];
@@ -97,8 +152,41 @@ fn any_roots() -> impl Strategy<Value = Roots> {
     (
         roots(UNIX_ROOTS.as_slice()),
         roots(WINDOWS_ROOTS.as_slice()),
+        roots(WIN32_REWRITES.as_slice()),
     )
-        .prop_map(|(a, b)| a.iter().cloned().chain(b.iter().cloned()).collect())
+        .prop_map(|(a, b, c)| {
+            a.iter()
+                .cloned()
+                .chain(b.iter().cloned())
+                .chain(c.iter().cloned())
+                .collect()
+        })
+}
+
+/// A spelling with the separators mixed: an anchor, then 0 to 4 components, each behind zero or
+/// one separator of either kind (`\\?` + `/` + `C:` is `\\?/C:`), with or without a trailing one.
+/// Every way of writing a root, and of failing to.
+fn spelled() -> impl Strategy<Value = String> {
+    (
+        from(ANCHORS.as_slice()),
+        prop::collection::vec(
+            (
+                prop::collection::vec(from(SEPARATORS.as_slice()), 0..1),
+                from(COMPONENTS.as_slice()),
+            ),
+            0..4,
+        ),
+        prop::collection::vec(from(SEPARATORS.as_slice()), 0..1),
+    )
+        .prop_map(|(anchor, components, trailing)| {
+            let mut spelling = anchor;
+            for (separators, component) in components {
+                spelling.push_str(&separators.concat());
+                spelling.push_str(&component);
+            }
+            spelling.push_str(&trailing.concat());
+            spelling
+        })
 }
 
 fn hosts() -> impl Strategy<Value = Hosts> {
@@ -848,12 +936,13 @@ proptest! {
         prop_assert!(ba.rules.iter().all(|r| ab.rules.contains(r)));
     }
 
-    /// A path is allowed only if both allow it, by spelling, on either kind of root.
+    /// A path is allowed only if both allow it, by spelling, on either kind of root, and on the
+    /// spellings Windows rewrites.
     #[test]
     fn a_path_is_allowed_only_if_both_allow_it(
         requested in capabilities(),
         parent in capabilities(),
-        sample in from(SAMPLES.as_slice()),
+        sample in from(SAMPLES.as_slice()).prop_union(from(WIN32_REWRITES.as_slice())),
     ) {
         let cut = requested.cut_from(&parent);
         let path = Root::new(&sample).unwrap();
@@ -902,6 +991,30 @@ proptest! {
         for target in requested.mcp.union(&parent.mcp) {
             let covered = |set: &BTreeSet<McpTarget>| set.iter().any(|g| target_within(target, g));
             prop_assert_eq!(covered(&cut.mcp), covered(&requested.mcp) && covered(&parent.mcp));
+        }
+    }
+
+    /// Whatever is accepted encodes to a form that decodes to the same root: alone, on the wire,
+    /// in a set and through a cut, for every anchor and component with the separators mixed.
+    /// The final review found `\\?/C:/work`: accepted, written as `\\?\C:\work`, which the decoder
+    /// refused, so a cut that kept it could not be loaded back.
+    #[test]
+    fn whatever_encodes_also_decodes(spelling in spelled()) {
+        if let Ok(root) = Root::new(&spelling) {
+            let again = Root::new(root.as_str());
+            prop_assert_eq!(again.as_ref(), Ok(&root), "{}", spelling);
+            let wire = serde_json::to_string(&root).unwrap();
+            let shown = |text: &str| serde_json::from_str::<Root>(text).map_err(|err| err.to_string());
+            prop_assert_eq!(shown(&wire), Ok(root.clone()), "{}", spelling);
+            let fs = Fs {
+                read: Roots::from([root.clone()]),
+                write: Roots::new(),
+            };
+            let cut = fs.cut_from(&fs);
+            prop_assert_eq!(cut.clone(), fs, "{}", spelling);
+            let wire = serde_json::to_string(&cut).unwrap();
+            let shown = |text: &str| serde_json::from_str::<Fs>(text).map_err(|err| err.to_string());
+            prop_assert_eq!(shown(&wire), Ok(cut), "{}", spelling);
         }
     }
 
@@ -1132,6 +1245,52 @@ fn the_wire_assumes_nothing() {
     assert!(
         serde_json::from_str::<Matcher>("{\"mcp\":{\"server\":\"docs\",\"tool\":\"x\"}}").is_err()
     );
+}
+
+/// Windows rewrites a trailing dot or space, `...`, `CON` and an alternate data stream when it
+/// opens a name. F1 keeps them as spellings like any other: accepted and kept as written, distinct
+/// from what they would become, so a cut by the rewritten form is empty and never the reverse. What
+/// they open is 17/F3's, beneath the parent's handle (the final review's note).
+#[test]
+fn win32_rewrites_are_accepted_and_only_narrow() {
+    let files = |spelling: &str| Fs {
+        read: Roots::from([Root::new(spelling).unwrap_or_else(|err| panic!("{err}"))]),
+        write: Roots::new(),
+    };
+    let work = files("C:\\work");
+    let work_x = files("C:\\work\\x");
+    for given in WIN32_REWRITES {
+        let odd = files(given);
+        let root = odd.read.iter().next().unwrap();
+        assert_eq!(root.as_str(), given, "kept as written");
+        assert_eq!(
+            serde_json::from_str::<Fs>(&serde_json::to_string(&odd).unwrap()).unwrap(),
+            odd
+        );
+        // Not the name it would become: a cut with `C:\work\x` is empty either way round.
+        assert!(odd.cut_from(&work_x).read.is_empty(), "{given}");
+        assert!(work_x.cut_from(&odd).read.is_empty(), "{given}");
+        // Under `C:\work` by spelling, as any other root: the cut keeps it when it is under, and
+        // nothing when it is not; either way only what both allow.
+        let expected = if work.read.lexical_allows(root) {
+            odd.read.clone()
+        } else {
+            Roots::new()
+        };
+        assert_eq!(odd.cut_from(&work).read, expected, "{given}");
+        assert_eq!(work.cut_from(&odd).read, expected, "{given}");
+    }
+    assert_eq!(
+        files("C:\\work\\...")
+            .cut_from(&work)
+            .read
+            .iter()
+            .next()
+            .unwrap()
+            .as_str(),
+        "C:\\work\\..."
+    );
+    assert!(files("C:\\work.").cut_from(&work).read.is_empty());
 }
 
 fn crate_fixture() -> Capabilities {

@@ -61,9 +61,9 @@ pub struct KeyedCall {
     pub scope: CallKey,
     /// Stable digest of the canonical request, supplied by the node.
     ///
-    /// It must cover the expected revisions and the request inputs that
-    /// determine the proposed events. The store compares the supplied
-    /// fingerprints and cannot verify what they cover.
+    /// Digest only the method and parameters the caller sent, including any
+    /// caller-supplied `expect`. Exclude values the node reads or generates
+    /// while serving the call, such as observed revisions, timestamps, and IDs.
     pub fingerprint: String,
     /// Proposed result on submission and authoritative result after commit.
     pub result: Value,
@@ -106,10 +106,11 @@ pub struct Record {
 /// The durable changes to make if the expected revisions still match.
 #[derive(Debug)]
 pub struct Proposal {
-    /// Revisions read while deciding the change, including every object it changes.
+    /// Revisions used to decide the change, including every object it changes.
     ///
     /// An object with no committed changes has revision zero. Each commit affecting it
-    /// increases its revision by one.
+    /// increases its revision by one. These expectations validate new calls.
+    /// Any `expect` sent by the caller is fingerprinted as a request parameter.
     pub expects: std::collections::BTreeMap<String, u64>,
     /// One or more changes to commit atomically, in order.
     pub events: Vec<Change>,

@@ -95,9 +95,14 @@ fn empty_keyed_identity_is_rejected_and_journal_reopens() {
 fn rejected_keyed_call_does_not_reserve_the_key() {
     let directory = tempdir().unwrap();
     let (committer, proposer) = Committer::open(directory.path(), 1).unwrap();
-    let stale = proposer.submit(keyed(1, "stale revisions", json!(0)));
-    let corrected = proposer.submit(keyed(0, "corrected revisions", json!(1)));
-    let replay = proposer.submit(keyed(0, "corrected revisions", json!(2)));
+    let stale = proposer.submit(keyed(
+        1,
+        r#"task/claim {"task":"task","expect":1}"#,
+        json!(0),
+    ));
+    let corrected_request = r#"task/claim {"task":"task","expect":0}"#;
+    let corrected = proposer.submit(keyed(0, corrected_request, json!(1)));
+    let replay = proposer.submit(keyed(0, corrected_request, json!(2)));
     drop(proposer);
     let mut published = Vec::new();
     committer
@@ -122,8 +127,51 @@ fn rejected_keyed_call_does_not_reserve_the_key() {
     assert_eq!(recovered.len(), 1);
     assert_eq!(
         recovered[0].call.as_ref().unwrap().fingerprint,
-        "corrected revisions"
+        corrected_request
     );
+}
+
+#[test]
+fn identical_request_replays_after_lost_reply_and_revision_change() {
+    let directory = tempdir().unwrap();
+    let (committer, proposer) = Committer::open(directory.path(), 1).unwrap();
+    // Use the canonical request as the opaque fingerprint in this store test.
+    let request = r#"task/claim {"task":"task"}"#;
+    let original = json!({"receipt": "first"});
+    drop(proposer.submit(keyed(0, request, original.clone())));
+    fill_batch(&proposer, 1);
+    let advance = proposer.submit(proposal("task", 1, 2));
+    drop(proposer);
+    let mut published = Vec::new();
+    committer
+        .run(|record| published.push(record.clone()))
+        .unwrap();
+    assert_eq!(ready(advance).unwrap().seq, 2);
+    assert_eq!(published[0].call.as_ref().unwrap().result, original);
+
+    let (committer, proposer) = Committer::open(directory.path(), 2).unwrap();
+    let retry = proposer.submit(keyed(2, request, json!({"receipt": "second"})));
+    let changed_request = r#"task/claim {"task":"task","expect":2}"#;
+    let changed = proposer.submit(keyed(2, changed_request, Value::Null));
+    drop(proposer);
+    committer
+        .run(|_| panic!("published a retry of a retained key"))
+        .unwrap();
+
+    assert_eq!(
+        ready(retry).unwrap(),
+        CommitResult {
+            seq: 1,
+            result: Some(original),
+        }
+    );
+    assert_eq!(
+        ready(changed).unwrap_err().protocol_code(),
+        Some(ErrorCode::KeyReused)
+    );
+    let mut recovered = Vec::new();
+    journal::scan(directory.path(), |record| recovered.push(record)).unwrap();
+    assert_eq!(recovered, published);
 }
 
 #[test]

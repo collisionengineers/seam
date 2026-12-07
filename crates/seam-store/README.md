@@ -13,9 +13,10 @@ object and kind. Each object advances one revision per commit that changes it,
 including commits with multiple events for that object.
 
 An ordinary RPC key is scoped to the authenticated principal and method. The
-node supplies that identity and a digest of the canonical request. The digest
-must cover the expected revisions and the request inputs that determine the
-proposed events. The store compares the digests and cannot verify what they cover.
+node supplies that identity and a digest of the canonical method and parameters
+as sent by the caller, including any caller-supplied `expect`. The digest
+excludes values the node reads or generates while serving the call, such as
+observed revisions, timestamps, and IDs.
 A retained key with the same fingerprint returns the original sequence and
 stored result, including a JSON null, without appending. A different fingerprint
 returns `key_reused`. Both checks see commits staged in the current batch.
@@ -36,7 +37,8 @@ Mesh settlement, pinning, and
 Memory for the interim key table grows with the number and size of live entries.
 Reviewer runs with a million retained keys and small results used about
 1.5–1.6 GB peak RSS, including the revisions and replay state. Retained results
-with larger payloads use more memory. S5 takes over the key table and its limits.
+with larger payloads use more memory. Until S5 provides a bounded key table in
+`redb`, only `seam-store` can create keys.
 
 The journal uses numbered files starting at `00000001.tmcj`. A version 1 line
 consists of the ASCII version, eight hex digits for the JSON byte length, eight

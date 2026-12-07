@@ -91,6 +91,7 @@ One step is by hand: installing rustup (`xtask` needs cargo to exist). After tha
 12 GB with several agents running is tight for Rust release builds with link-time optimisation. Rules: dev builds use mold, `debug = "line-tables-only"` and split debug info; `[profile.release]` uses thin LTO and `codegen-units = 16`; a `dist` profile (fat LTO, one codegen unit, stripped) is built only for releases and only one at a time; `sccache` is on; cargo `jobs` is capped in `.cargo/config.toml` when `xtask doctor` sees less than 16 GB. Heavy builds can go to another node once the mesh exists. Until then a build lock in `xtask` limits how many `xtask` builds run at once (the number is measured in M0: [04](04-roadmap.md), "Build capacity"; what the lock does and does not admit is in [Build capacity](#build-capacity-02b1)), dependencies are built once per toolchain and shared through `sccache`, and the jobs cap follows the machine's memory; a memory limit on one runaway link step is the control group of `17/F7` on Seam's own commands from M2, not part of the `xtask` lock.
 
 ### Build capacity (02/B1)
+**Awaiting capacity measurements on WSL and the `rowan` Linux machine.**
 
 `02/B1` is issue [#35](https://github.com/collisionengineers/seam/issues/35) and is M0 work. It is narrowed to what `xtask` can do without `seam-sys`:
 

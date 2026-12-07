@@ -64,6 +64,7 @@ In a fresh worktree, run `cargo xtask setup` first. Every `cargo xtask` run is `
 changing dependencies, update `Cargo.lock` (`cargo check`) and commit it.
 
 ## The machine is shared
+**Awaiting #35 measurements on both machines.**
 
 At most 4 build jobs (`CARGO_BUILD_JOBS=4`) and one cargo command at a time, until
 [#35](https://github.com/collisionengineers/seam/issues/35) measures a better number.

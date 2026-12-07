@@ -17,7 +17,7 @@ What this area can do that the separate tool could not (see `../00-vision.md`), 
 
 ## Work packages
 
-Ordered. Each package is sized for one agent in one worktree for one to three days, touches a stated set of crates, and has a check that proves it is done. A package names the packages it needs first.
+Ordered. Each package is sized for one agent in one worktree for one to three days, touches a stated set of crates, and has a check that proves it is done. Mark its milestone and list it in the roadmap using the [package table format](../README.md#package-tables-and-milestone-lists).
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|

@@ -4,6 +4,7 @@ mod check;
 mod doctor;
 mod fuzz;
 mod parse;
+mod plans;
 mod setup;
 mod system;
 mod tools;

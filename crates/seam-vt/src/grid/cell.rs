@@ -80,7 +80,8 @@ impl CellEntry {
         )
     }
 
-    /// The base scalar. A wide continuation has no scalar of its own.
+    /// The base scalar, or a space for an unwritten cell. A wide continuation
+    /// has no scalar of its own.
     #[must_use]
     pub fn scalar(self) -> Option<char> {
         if self.is_continuation() {
@@ -131,6 +132,8 @@ pub struct ExtCell {
     /// Hyperlink ID.
     pub link: Option<NonZeroU32>,
     /// The full glyph text, including the inline base scalar, for a cluster.
+    /// The grid keeps at most 31 UTF-8 bytes, matching tmux 3.8 and bounding
+    /// storage and the work of measuring a cluster after each suffix.
     pub text: Option<Box<str>>,
 }
 

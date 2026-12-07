@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use unicode_width::UnicodeWidthStr;
 
-use super::{CellEntry, ExtCell, Style};
+use super::{CellEntry, ExtCell, MAX_CLUSTER_BYTES, Style};
 
 /// A shell integration mark stored with a grid line.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -156,18 +156,18 @@ impl Line {
         let Some(scalar) = base.scalar() else {
             return false;
         };
-        let mut text = String::with_capacity(scalar.len_utf8() + suffix.len());
-        if let Some(cluster) = self.extension(anchor).and_then(|ext| ext.text.as_deref()) {
-            text.push_str(cluster);
-        } else {
-            text.push(scalar);
-        }
-        text.push_str(suffix);
-        let width = text.width();
-        let Ok(width @ (1 | 2)) = u16::try_from(width) else {
+        let mut scalar_bytes = [0; 4];
+        let cluster = self.extension(anchor).and_then(|ext| ext.text.as_deref());
+        let original = cluster.unwrap_or_else(|| scalar.encode_utf8(&mut scalar_bytes));
+        let len = original.len() + suffix.len();
+        if len > MAX_CLUSTER_BYTES {
             return false;
-        };
-        if width > cols - anchor {
+        }
+        let mut text = String::with_capacity(len);
+        text.push_str(original);
+        text.push_str(suffix);
+        let width = 1 + u16::from(self.entry(anchor + 1).is_continuation());
+        if text.width() != usize::from(width) {
             return false;
         }
         self.put(anchor, cols, width, scalar, &text, self.style(anchor))
@@ -216,6 +216,10 @@ impl Line {
             self.cells[usize::from(col) + 1] = CellEntry::CONTINUATION;
         }
         if extended {
+            if self.extd.len() == self.extd.capacity() {
+                let capacity = (self.extd.capacity() * 2).max(4).min(usize::from(cols));
+                self.extd.reserve_exact(capacity - self.extd.len());
+            }
             let index = self.extd.partition_point(|ext| ext.slot < col);
             let cluster = cluster.then(|| Box::<str>::from(text));
             self.extd.insert(index, ExtCell::new(col, style, cluster));
@@ -232,28 +236,27 @@ impl Line {
         };
         true
     }
+}
 
-    pub(super) fn append_text(
-        &self,
-        cells: impl Iterator<Item = CellEntry>,
-        newline: bool,
-        text: &mut String,
-    ) {
-        let mut extended = self.extd.iter();
-        for entry in cells {
-            let Some(scalar) = entry.scalar() else {
-                continue;
-            };
-            if entry.is_extended()
-                && let Some(cluster) = extended.next().and_then(|ext| ext.text.as_deref())
-            {
-                text.push_str(cluster);
-            } else {
-                text.push(scalar);
-            }
+pub(super) fn append_text<'a>(
+    cells: impl Iterator<Item = CellEntry>,
+    mut clusters: impl Iterator<Item = Option<&'a str>>,
+    newline: bool,
+    text: &mut String,
+) {
+    for entry in cells {
+        let Some(scalar) = entry.scalar() else {
+            continue;
+        };
+        if entry.is_extended()
+            && let Some(cluster) = clusters.next().flatten()
+        {
+            text.push_str(cluster);
+        } else {
+            text.push(scalar);
         }
-        if newline && !self.wrapped {
-            text.push('\n');
-        }
+    }
+    if newline {
+        text.push('\n');
     }
 }

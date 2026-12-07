@@ -6,41 +6,53 @@ and base types as they arrive. It must never depend on node or platform crates, 
 I/O or read a clock.
 
 Grid property and regression tests live in `tests/grid.rs`. Footprint measurements
-live in `src/grid/memory.rs`.
+live in `src/grid/memory.rs` and run in the default suite.
 
 ## History footprint
 
-M1 uses 64-row LZ4 pages for cold cell words. The visible rows, the most recent
-screenful of history and any rows waiting to fill a page keep their eight-byte
-packed cells. A read decodes one page at a time. Per-line metadata and sparse
-extended cells stay typed and can be dropped immediately on trim.
+M1 uses 64-row LZ4 pages for cold cell words, extension fields and cluster text.
+Byte planes group matching fields so LZ4 can compress them even when adjacent
+glyphs differ. Cold rows retain a compact typed record with their lengths and
+wrap flag, plus timestamps or marks when present. The visible rows, the most
+recent screenful of history and any rows waiting to fill a page stay unpacked.
 
-These figures cover a grid with **10,000 history rows**, 80 columns and 24
-visible rows. They were computed from type sizes and allocated capacities in a
-dev test build on x86-64 GNU/Linux, Rust 1.100.1. They include the grid value,
-allocated deque and vector slots, boxed cluster text and compressed blocks.
-They exclude allocator bookkeeping, fragmentation and temporary compression
-and read buffers. One page expands to at most 40,960 bytes of cell words at
-80 columns.
+A cold `Grid::line` lookup costs one page decode. Use `Grid::lines` for cell
+ranges and `Grid::text` for text ranges. Both decode each selected page once.
+A partial trim drops the evicted rows' metadata and advances the decode
+offsets. The shared block can retain up to 63 evicted rows' bytes until the
+rest of the page is trimmed.
 
-| Workload | Uncompressed | Paged | Difference from 4,000,000 bytes |
+The table covers 10,000 history rows, 80 columns and 24 visible rows in a dev
+test build on x86-64 GNU/Linux, Rust 1.100.1. Paged totals include the grid
+value, allocated deque and vector slots, boxed cluster text and compressed
+blocks. The uncompressed floor counts the same rows with a full `Line` and
+exactly enough uncompressed storage for the occupied cells and extensions.
+The figures exclude allocator bookkeeping, fragmentation and temporary
+compression and read buffers. A page's staging buffer at 80 columns is at
+most 286,720 bytes, including extensions and 31-byte cluster text.
+
+| Workload | Uncompressed floor | Paged | Difference from 4,000,000 bytes |
 |---|---:|---:|---:|
-| Shell output, first 10,000 physical rows from `git grep -n --no-color '^' 8409f3f -- plans` | 6,704,584 B | 2,243,109 B | 1,756,891 B under |
-| Dense stress case, 10,000 full rows of seeded printable ASCII | 7,397,864 B | 3,252,509 B | 747,491 B under |
+| Styled shell fixture | 10,416,608 B | 559,712 B | 3,440,288 B under |
+| Dense ASCII | 7,216,752 B | 1,145,825 B | 2,854,175 B under |
+| Dense ASCII with varying indexed foreground | 7,216,752 B | 2,738,812 B | 1,261,188 B under |
+| Dense ASCII with constant RGB background | 39,290,352 B | 1,403,534 B | 2,596,466 B under |
+| Dense ASCII with varying RGB foreground | 39,290,352 B | 3,792,801 B | 207,199 B under |
+| 40 occupied columns with constant RGB foreground | 20,046,192 B | 916,395 B | 3,083,605 B under |
+| Dense ASCII with independently varying RGB in both channels | 39,290,352 B | 6,187,789 B | 2,187,789 B over |
 
-The uncompressed measurements missed the 4 MB issue budget by 2,704,584 and
-3,397,864 bytes. That triggered cold history compression. The measured shell
-output also fits the separate 3 MB ordinary-shell target in
-[02](../../plans/02-repo-and-toolchain.md#performance-budgets).
-The dense stress case exceeds that target by 252,509 bytes. These workloads
-use default styles. A history dominated by extended cells or incompressible
-packed words can use more memory.
+The uncompressed shell and dense workloads exceed 4 MB, so M1 compresses cold
+history including its extensions. The styled shell fixture also fits the 3 MB
+ordinary-shell target in [02](../../plans/02-repo-and-toolchain.md#performance-budgets).
+It cycles hand-made prompt, build diagnostic, directory listing and status
+rows from `tests/fixtures/shell-history.txt`, with indexed and RGB styles and
+a wide filename. The dense workloads use seeded ranges of text and colour to
+test how the memory cost changes with colour variation. Independently varying
+RGB in both channels needs about 4.8 MB for the colour bytes alone at 800,000
+cells. The measured budget applies to the stated workloads.
 
-Run both measurements from a checkout that includes the base commit:
+Run the measurements from any checkout:
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo test --locked -p seam-vt footprint -- --include-ignored --nocapture
+flock /tmp/seam-cargo.lock env CARGO_BUILD_JOBS=4 cargo test --locked -p seam-vt footprint -- --nocapture
 ```
-
-The shell workload is opt-in because it reads tracked content from a fixed
-commit. The dense workload runs by default and needs only the crate.

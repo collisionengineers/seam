@@ -59,8 +59,11 @@ proptest! {
                     col -= 1;
                 }
                 if let Some(base) = &mut cells[col] {
-                    base.push('\u{301}');
-                    prop_assert!(changed);
+                    let fits = base.len() + '\u{301}'.len_utf8() <= 31;
+                    if fits {
+                        base.push('\u{301}');
+                    }
+                    prop_assert_eq!(changed, fits);
                 } else {
                     prop_assert!(!changed);
                 }
@@ -263,7 +266,7 @@ fn cold_pages_preserve_the_grid_across_partial_and_whole_page_trims() {
         };
         assert!(grid.put(0, 1, glyph, style));
         assert!(grid.put(0, 5, " ", PLAIN));
-        if number % 8 == 7 {
+        if number % 8 == 6 {
             assert!(grid.set_wrapped(0, true));
         }
         expected.push((
@@ -328,7 +331,7 @@ fn packed_fields_round_trip_without_spilling() {
 }
 
 #[test]
-fn rejects_controls_and_a_width_changing_suffix_at_the_margin() {
+fn rejects_controls_and_width_changing_suffixes() {
     let mut grid = Grid::new(3, 1, 0);
     assert!(grid.put(0, 2, "❤", PLAIN));
     let frame = grid.frame();
@@ -338,7 +341,199 @@ fn rejects_controls_and_a_width_changing_suffix_at_the_margin() {
     assert_eq!(grid.text(0..1), "  ❤");
     assert_eq!(grid.frame(), frame);
     assert!(grid.put(0, 0, "❤", PLAIN));
-    assert!(grid.put(0, 0, "\u{fe0f}", PLAIN));
+    assert!(!grid.put(0, 0, "\u{fe0f}", PLAIN));
+    assert_eq!(grid.text(0..1), "❤ ❤");
+    // A complete wide cluster still fits as a single write.
+    assert!(grid.put(0, 0, "❤️", PLAIN));
     assert!(grid.visible(0).unwrap().cells()[1].is_continuation());
     assert_eq!(grid.text(0..1), "❤️❤");
+}
+
+#[test]
+fn combining_marks_stop_at_the_cell_limit() {
+    use std::time::{Duration, Instant};
+
+    let mut grid = Grid::new(80, 1, 0);
+    let mark = "\u{301}";
+    assert!(grid.put(0, 0, "e", PLAIN));
+    let start = Instant::now();
+    for n in 0..60_000 {
+        assert_eq!(grid.put(0, 0, mark, PLAIN), n < 15);
+    }
+    assert!(start.elapsed() < Duration::from_secs(2));
+    assert_eq!(grid.frame(), 16);
+    let expected = format!("e{}", mark.repeat(15));
+    assert_eq!(grid.text(0..1), expected);
+    assert_eq!(
+        grid.visible(0).unwrap().extended()[0].text.as_deref(),
+        Some(expected.as_str())
+    );
+}
+
+#[test]
+fn put_drops_overlong_clusters_and_suffixes() {
+    use std::time::{Duration, Instant};
+
+    let mut grid = Grid::new(2, 1, 0);
+    let marks = "\u{301}".repeat(2_000_000);
+    let cluster = format!("e{marks}");
+    let at_cap = format!("e{}", "\u{301}".repeat(15));
+    assert!(grid.put(0, 0, &at_cap, PLAIN));
+    let frame = grid.frame();
+    let start = Instant::now();
+    assert!(!grid.put(0, 0, &cluster, PLAIN));
+    assert!(!grid.put(0, 0, &marks, PLAIN));
+    assert!(start.elapsed() < Duration::from_secs(2));
+    assert_eq!(grid.frame(), frame);
+    assert_eq!(grid.text(0..1), at_cap);
+}
+
+#[test]
+fn width_changing_suffix_preserves_a_neighbour() {
+    let mut grid = Grid::new(4, 1, 0);
+    assert!(grid.put(0, 0, "❤", PLAIN));
+    assert!(grid.put(0, 1, "x", PLAIN));
+    let frame = grid.frame();
+    assert!(!grid.put(0, 0, "\u{fe0f}", PLAIN));
+    assert_eq!(grid.text(0..1), "❤x");
+    assert_eq!(grid.frame(), frame);
+}
+
+#[test]
+fn spilled_style_masks_attributes_before_comparing() {
+    let mut grid = Grid::new(1, 1, 0);
+    let style = Style {
+        fg: Colour::Rgb([1, 2, 3]),
+        attrs: u16::MAX,
+        ..PLAIN
+    };
+    assert!(grid.put(0, 0, "a", style));
+    assert_eq!(grid.visible(0).unwrap().style(0).attrs, 0x1fff);
+    let frame = grid.frame();
+    assert!(!grid.put(0, 0, "a", style));
+    assert_eq!(grid.frame(), frame);
+}
+
+#[test]
+fn history_keeps_newlines_at_page_seams() {
+    let mut grid = Grid::new(2, 2, 500);
+    let mut expected = Vec::new();
+    for byte in (b'a'..=b'z').cycle().take(200) {
+        let glyph = char::from(byte).to_string();
+        assert!(grid.put(0, 0, &glyph, PLAIN));
+        expected.push(glyph);
+        assert!(grid.scroll(0..2, 1));
+    }
+    assert_eq!(grid.text(0..200), expected.join("\n"));
+}
+
+#[test]
+fn history_archives_at_a_full_64_row_chunk_past_the_hot_screenful() {
+    use std::borrow::Cow;
+
+    let mut grid = Grid::new(2, 3, 500);
+    for _ in 0..66 {
+        assert!(grid.scroll(0..3, 1));
+    }
+    assert!(matches!(grid.line(0), Some(Cow::Borrowed(_))));
+    assert!(grid.scroll(0..3, 1));
+    assert!(matches!(grid.line(63), Some(Cow::Owned(_))));
+    assert!(matches!(grid.line(64), Some(Cow::Borrowed(_))));
+    assert_eq!(grid.text(63..66), "\n\n");
+    assert_eq!(grid.lines(63..66).collect::<Vec<_>>().len(), 3);
+    assert!(grid.trim(62));
+    assert_eq!(grid.base(), 5);
+    assert!(grid.line(4).is_none());
+    assert_eq!(grid.text(0..68).matches('\n').count(), 62);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
+    #[test]
+    fn cold_history_matches_saved_rows_and_ranges(
+        rows in 2..5u16,
+        seeds in prop::collection::vec(any::<u8>(), 1..20),
+        operations in prop::collection::vec((any::<bool>(), any::<u8>(), 0..300usize), 10..45),
+    ) {
+        use std::borrow::Cow;
+        use seam_vt::grid::Line;
+
+        let mut grid = Grid::new(8, rows, 400);
+        let mut limit = 400;
+        let mut base = 0;
+        let mut history = std::collections::VecDeque::new();
+        let mut frame = 0;
+        let blank = (Line::default(), String::new());
+        let warmup = seeds.iter().copied().cycle().take(196).map(|seed| (false, seed, 1));
+        let regrow = [(true, 0, 180), (true, 0, 400)].into_iter()
+            .chain(seeds.iter().copied().cycle().take(70).map(|seed| (false, seed, 1)));
+        for (step, (trim, seed, value)) in warmup.chain(regrow).chain(operations).enumerate() {
+            if trim {
+                prop_assert_eq!(grid.trim(value), value != limit);
+                frame += u64::from(value != limit);
+                limit = value;
+            } else {
+                let glyph = ["界", "e\u{301}", "👩‍💻", " ", "❤"][usize::from(seed) % 5];
+                let style = Style {
+                    fg: Colour::Rgb([seed, 11, 22]),
+                    bg: Colour::Indexed(seed),
+                    ul: Colour::Rgb([33, seed, 44]),
+                    link: NonZeroU32::new(u32::from(seed)),
+                    attrs: u16::from(seed),
+                };
+                let wrapped = seed % 5 == 0;
+                prop_assert!(grid.put(0, 1, glyph, style));
+                prop_assert_eq!(grid.set_wrapped(0, wrapped), wrapped);
+                let line = grid.visible(0).unwrap();
+                prop_assert_eq!(line.style(1), style);
+                prop_assert_eq!(line.wrapped(), wrapped);
+                prop_assert!(line.used() <= grid.cols());
+                history.push_back((line.clone(), format!(" {glyph}")));
+                let shift = u16::try_from(value).unwrap().clamp(1, rows);
+                history.extend(std::iter::repeat_n(blank.clone(), usize::from(shift - 1)));
+                prop_assert!(grid.scroll(0..rows, i32::from(shift)));
+                frame += 2 + u64::from(wrapped);
+            }
+
+            let discarded = history.len().saturating_sub(limit);
+            history.drain(..discarded);
+            base += u64::try_from(discarded).unwrap();
+            let end = base + u64::try_from(history.len()).unwrap() + u64::from(rows);
+            prop_assert_eq!(grid.base(), base);
+            prop_assert_eq!(grid.hsize(), history.len());
+            prop_assert_eq!(grid.hlimit(), limit);
+            prop_assert_eq!(grid.retained(), base..end);
+            prop_assert_eq!(grid.frame(), frame);
+            if step == 195 || step == 267 {
+                let cold = grid.line(base);
+                prop_assert!(matches!(cold, Some(Cow::Owned(_))));
+                let cold = cold.unwrap();
+                prop_assert_eq!(cold.as_ref(), &history[0].0);
+            }
+            if step < 195 {
+                continue;
+            }
+
+            let expected: Vec<_> = history.iter().chain(std::iter::repeat_n(&blank, usize::from(rows))).collect();
+            let actual: Vec<_> = grid.lines(0..u64::MAX).collect();
+            prop_assert!(actual.iter().map(Cow::as_ref).eq(expected.iter().map(|entry| &entry.0)));
+            let span = u64::from(seed) * 2 + 1;
+            let from = base.saturating_sub(4) + u64::try_from(value).unwrap() / 2;
+            for range in [0..u64::MAX, from..from + span] {
+                let start = usize::try_from(range.start.clamp(base, end) - base).unwrap();
+                let stop = usize::try_from(range.end.clamp(base, end) - base).unwrap();
+                let slice = &expected[start..stop];
+                let mut text = String::new();
+                for (index, (line, contents)) in slice.iter().enumerate() {
+                    text.push_str(contents);
+                    if index + 1 < slice.len() && !line.wrapped() {
+                        text.push('\n');
+                    }
+                }
+                prop_assert_eq!(grid.text(range.clone()), text);
+                prop_assert!(grid.lines(range).map(Cow::into_owned).eq(slice.iter().map(|entry| entry.0.clone())));
+            }
+        }
+    }
 }

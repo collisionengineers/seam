@@ -12,7 +12,10 @@ use std::collections::VecDeque;
 use std::ops::Range;
 
 use cold::{ColdPage, PAGE_ROWS};
+use line::append_text;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+const MAX_CLUSTER_BYTES: usize = 31;
 
 /// A terminal grid containing retained history followed by the visible rows.
 #[derive(Clone, Debug)]
@@ -85,18 +88,27 @@ impl Grid {
         self.base..self.base + self.hsize as u64 + u64::from(self.rows)
     }
 
-    /// Look up a retained row by its absolute number. A cold row is decoded
-    /// from its page and returned owned.
+    /// Look up a retained row by its absolute number. A cold lookup decodes
+    /// the whole page and returns the row owned. Use [`Grid::lines`] for a
+    /// range of rows.
     #[must_use]
     pub fn line(&self, absolute: u64) -> Option<Cow<'_, Line>> {
-        let index = usize::try_from(absolute.checked_sub(self.base)?).ok()?;
-        match index.checked_sub(self.cold_size()) {
-            Some(hot) => self.lines.get(hot).map(Cow::Borrowed),
-            None => {
-                let (page, offset) = self.cold_line(index)?;
-                page.line(offset).map(Cow::Owned)
-            }
-        }
+        self.lines(absolute..absolute.saturating_add(1)).next()
+    }
+
+    /// Iterate over the retained rows in an absolute range, in order. Hot
+    /// rows are borrowed. Cold rows are returned owned, decoding each page
+    /// once and keeping at most one decoded page at a time.
+    pub fn lines(&self, range: Range<u64>) -> impl Iterator<Item = Cow<'_, Line>> {
+        let range = self.clip_range(range);
+        let cold = self.cold_size();
+        self.cold_ranges(range.clone())
+            .flat_map(|(page, range)| page.lines(range).map(Cow::Owned))
+            .chain(
+                self.lines
+                    .range(range.start.saturating_sub(cold)..range.end.saturating_sub(cold))
+                    .map(Cow::Borrowed),
+            )
     }
 
     /// Look up a visible row by its zero-based screen row.
@@ -108,13 +120,21 @@ impl Grid {
     /// Store one glyph at a visible row and column. Supply a complete
     /// grapheme cluster when its scalars form a single glyph. A zero-width
     /// suffix extends the glyph covering the target column, preserving its
-    /// style. An empty target ignores a suffix.
+    /// style and width. An empty target ignores a suffix. The grid drops a
+    /// suffix that would change the glyph width, even when there is room.
+    ///
+    /// A glyph can store at most 31 UTF-8 bytes, matching tmux 3.8 and
+    /// bounding width measurement and storage. An overlong input or a suffix
+    /// that would exceed the limit is dropped whole and leaves the grid intact.
     ///
     /// A wide glyph that would cross the margin is refused so the caller can
     /// apply its wrap policy. Replacing either half clears the whole old
     /// glyph. The return value reports whether anything changed.
     pub fn put(&mut self, row: u16, col: u16, text: &str, style: Style) -> bool {
         if row >= self.rows || col >= self.cols || self.frame == u64::MAX {
+            return false;
+        }
+        if text.len() > MAX_CLUSTER_BYTES {
             return false;
         }
         let mut chars = text.chars();
@@ -234,7 +254,7 @@ impl Grid {
                 self.lines.drain(..remaining);
                 break;
             };
-            let count = page.lines.len();
+            let count = page.rows.len();
             if remaining < count {
                 page.discard(remaining);
                 break;
@@ -249,16 +269,36 @@ impl Grid {
     fn cold_size(&self) -> usize {
         // Only the first page may have had rows trimmed.
         self.cold.front().map_or(0, |page| {
-            page.lines.len() + (self.cold.len() - 1) * PAGE_ROWS
+            page.rows.len() + (self.cold.len() - 1) * PAGE_ROWS
         })
     }
 
-    fn cold_line(&self, index: usize) -> Option<(&ColdPage, usize)> {
-        let first = self.cold.front()?;
-        match index.checked_sub(first.lines.len()) {
-            Some(rest) => Some((self.cold.get(1 + rest / PAGE_ROWS)?, rest % PAGE_ROWS)),
-            None => Some((first, index)),
-        }
+    fn cold_ranges(&self, range: Range<usize>) -> impl Iterator<Item = (&ColdPage, Range<usize>)> {
+        let mut remaining = range.end.min(self.cold_size()).saturating_sub(range.start);
+        let first = self.cold.front().map_or(0, |page| page.rows.len());
+        let (skip, mut offset) = match range.start.checked_sub(first) {
+            Some(rest) => (1 + rest / PAGE_ROWS, rest % PAGE_ROWS),
+            None => (0, range.start),
+        };
+        self.cold.iter().skip(skip).map_while(move |page| {
+            if remaining == 0 {
+                return None;
+            }
+            let count = remaining.min(page.rows.len() - offset);
+            let slice = offset..offset + count;
+            remaining -= count;
+            offset = 0;
+            Some((page, slice))
+        })
+    }
+
+    fn clip_range(&self, range: Range<u64>) -> Range<usize> {
+        let retained = self.retained();
+        let end = range.end.clamp(retained.start, retained.end);
+        let start = range.start.clamp(retained.start, end);
+        // The clipped range is within the number of allocated rows.
+        usize::try_from(start - self.base).unwrap_or_default()
+            ..usize::try_from(end - self.base).unwrap_or_default()
     }
 
     fn hot_history(&self) -> usize {
@@ -268,8 +308,7 @@ impl Grid {
     fn archive(&mut self) {
         let old = self.hot_history().saturating_sub(usize::from(self.rows));
         for _ in 0..old / PAGE_ROWS {
-            self.cold
-                .push_back(ColdPage::new(self.lines.drain(..PAGE_ROWS)));
+            self.cold.push_back(ColdPage::new(&mut self.lines));
         }
     }
 
@@ -278,34 +317,22 @@ impl Grid {
     /// A soft-wrapped row joins the next selected row without a newline.
     #[must_use]
     pub fn text(&self, range: Range<u64>) -> String {
-        let retained = self.retained();
-        let start = range.start.max(retained.start);
-        let end = range.end.min(retained.end);
+        let range = self.clip_range(range);
         let mut text = String::new();
-        if start >= end {
-            return text;
-        }
-        // The clipped range is within the number of allocated rows.
-        let mut index = usize::try_from(start - self.base).unwrap_or_default();
-        let end = usize::try_from(end - self.base).unwrap_or_default();
+        let mut remaining = range.len();
         let cold = self.cold_size();
-        while index < end.min(cold) {
-            let Some((page, offset)) = self.cold_line(index) else {
-                return text;
-            };
-            let count = (end - index).min(page.lines.len() - offset);
-            index += count;
-            page.append_text(offset..offset + count, index < end, &mut text);
+        for (page, slice) in self.cold_ranges(range.clone()) {
+            remaining -= slice.len();
+            page.append_text(slice, remaining != 0, &mut text);
         }
-        let count = end - index;
-        for (row, line) in self
-            .lines
-            .iter()
-            .skip(index.saturating_sub(cold))
-            .take(count)
-            .enumerate()
-        {
-            line.append_text(line.cells.iter().copied(), row + 1 < count, &mut text);
+        let hot = range.start.saturating_sub(cold)..range.end.saturating_sub(cold);
+        for (row, line) in self.lines.range(hot).enumerate() {
+            append_text(
+                line.cells.iter().copied(),
+                line.extd.iter().map(|ext| ext.text.as_deref()),
+                !line.wrapped && row + 1 < remaining,
+                &mut text,
+            );
         }
         text
     }
@@ -313,3 +340,32 @@ impl Grid {
 
 #[cfg(test)]
 mod memory;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn range_reads_decode_each_intersected_page_once() {
+        let mut grid = Grid::new(3, 1, 200);
+        for _ in 0..194 {
+            assert!(grid.put(0, 0, "界", Style::default()));
+            assert!(grid.scroll(0..1, 1));
+        }
+        assert!(grid.trim(172)); // Evict 22 rows of the first page.
+        cold::PAGE_DECODES.set(0);
+        let mut lines = grid.lines(50..195);
+        assert_eq!(cold::PAGE_DECODES.get(), 0);
+        assert_eq!(lines.next().unwrap().used(), 2);
+        assert_eq!(cold::PAGE_DECODES.get(), 1);
+        assert_eq!(lines.count(), 144);
+        assert_eq!(cold::PAGE_DECODES.get(), 3);
+        assert_eq!(grid.lines(193..u64::MAX).count(), 2);
+        assert_eq!(
+            grid.lines(std::ops::Range { start: 22, end: 10 }).count(),
+            0
+        );
+        assert_eq!(grid.lines(u64::MAX..u64::MAX).count(), 0);
+        assert_eq!(cold::PAGE_DECODES.get(), 3);
+    }
+}

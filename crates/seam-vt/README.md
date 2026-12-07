@@ -31,7 +31,8 @@ contract with the screen:
   screen combines that with the cell before the cursor, as tmux does. A cluster up to 64 bytes
   arrives whole although the grid keeps 31, so the screen can put a placeholder where the grid
   refused it; beyond 64 bytes the cluster is cut and what follows begins a new one.
-- `Execute` is a C0 control, from anywhere but inside the data of a DCS. `DEL` is ignored.
+- `Execute` is a C0 control, from anywhere but inside the data of a DCS. `DEL` is ignored in text
+  and inside a sequence; inside a string it is data.
 - `Csi` and `Dcs` carry `Params`: each parameter with its subparameters (`38:2:1:2:3` is one
   parameter), a parameter left out is `0`, a value above 65535 is `65535`. `Dcs` carries the
   final byte of its introducer apart from the string. Inside a DCS every byte is data, `ESC`

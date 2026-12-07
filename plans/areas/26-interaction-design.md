@@ -110,7 +110,7 @@ This area decides *behaviour*. [areas/13](13-terminal-client.md) draws it in a t
 |---|---|
 | Conversation | `/new`, `/clear`, `/resume`, `/fork`, `/tree`, `/compact`, `/context`, `/export`, `/import`, `/copy`, `/rename`, `/attach` (a file or image onto the message, a ticket or a post) |
 | Agent | `/model`, `/effort`, `/mode`, `/profile`, `/skills`, `/mcp`, `/tools`, `/init`, `/remember` (adds a line to the project's instruction file after showing it; there is no hidden memory in version 1), `/review`, `/diff` |
-| Team | `/team`, `/agents`, `/spawn`, `/tasks` (the board), `/task` (`add`, `idea`, `claim`, `tick`, `accept`, …), `/post` (a post on the board thread or a ticket's thread), `/mail`, `/inbox` (approvals and questions), `/run` (workflows), `/jobs` |
+| Team | `/team`, `/agents`, `/spawn` (with its worktree option), `/tasks` (the board), `/task` (`add`, `idea`, `claim`, `tick`, `accept`, …), `/post` (a post on the board thread or a ticket's thread), `/mail`, `/inbox` (approvals and questions), `/run` (workflows), `/jobs`, `/worktrees` (the checkouts of this node, what is safe to remove and why, the preview of a release, a cleanup or a discard; [23](23-interface-and-observability.md#the-views), `18/W5`) |
 | Screen | `/split`, `/tab`, `/zoom`, `/float`, `/layout`, `/overview`, `/close` |
 | Machines | `/connect`, `/nodes`, `/pair`, `/ssh` |
 | This program | `/settings`, `/keys`, `/theme`, `/status`, `/usage`, `/doctor`, `/help`, `/detach`, `/quit` |

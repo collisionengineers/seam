@@ -67,6 +67,7 @@ In this order inside the milestone, because nothing that acts for a model may co
 3. Agent panes and the composer in the terminal client (`13`, `26/U6` to `U9`, `U13`): `/` commands, `@` mentions, modes, the queue; command hooks (`16/C6`, `C7`).
 4. Take-back after a crash through the holder (`11/S12`).
 5. Finish the existing `15/L13` Gemini route after the three text families. The MCP wire spike can use fixtures. The catalogue, shared login foundation and production MCP client belong to the M3 agent track.
+6. `14/A12`: `ask` with one or many questions, answers saved per person and sent once, so an agent can ask a person and the turn waits. The artifacts of [32](areas/32-artifacts.md) are built on it in M3.
 
 **Usable as:** a coding agent that outlives its terminal. Start `seam` in a project, give it work, close the terminal, reattach from another, watch it from two clients, answer its approvals. A first desktop preview over a local connection can follow here (`22/D1` to `D5`).
 
@@ -74,8 +75,9 @@ In this order inside the milestone, because nothing that acts for a model may co
 
 ### M3 · Native teams
 
-Teams and the tree, spawn with or without panes, fork, mail, wait, tasks, reports and roll-up, jobs and swarms, limits down the tree, budgets by reservation (`17/F9`), approval routing through the team (`18/T1` to `T8`), view panes and "needs you" (`23`), the overview and team layouts (`26/U10`, `U11`); how agents work together: attachments, branch hand-over, the shared folder, edit awareness and reading a teammate's pane (`27/K1` to `K8`, `K11`). On the agent track, in parallel: the extension host and SDK, extensions as sandboxed processes, the model-written-extension spike (`16/C8` to `C10`), and the MCP profile handoff and pickers (`16/C11`).
+Teams and the tree, spawn with or without panes, fork, mail, wait, tasks, reports and roll-up, jobs and swarms, limits down the tree, budgets by reservation (`17/F9`), approval routing through the team (`18/T1` to `T8`), view panes and "needs you" (`23`), the overview and team layouts (`26/U10`, `U11`); how agents work together: attachments, branch hand-over, the shared folder, edit awareness and reading a teammate's pane (`27/K1` to `K8`, `K11`, `K13`). On the agent track, in parallel: the extension host and SDK, extensions as sandboxed processes, the model-written-extension spike (`16/C8` to `C10`), and the MCP profile handoff and pickers (`16/C11`).
 
+- `32/A1a`, `32/A1b`, `32/A2a`, `32/A2b`, `32/A3a`, `32/A3b` and `32/A4` give what an agent publishes for a person (a page, a report, an image, a note) a card, questions answered in Seam and sent once, *Paste answers* for a block copied from the page, and a read-only preview in the system browser ([32](areas/32-artifacts.md)). They need `14/A12` from M2, and nothing from M4 or later.
 - `15/L15`, `15/L15a`, `15/L15b`, `15/L15c`, `15/L16`, `15/L17`, `15/L17a`, `15/L17b`, `15/L18`, `15/L18a`, `15/L18b` deliver catalogue routes and the login foundation for the MCP and provider clients that first need them here.
 - `15/L20` uses the team budget gate and usage view for account quotas. `15/L22` proves OpenRouter's documented PKCE flow and a real request using the resulting account key.
 - After G3 on the M3 agent track, `29/MC8`, `29/MC8a`, `29/MC8b`, `29/MC8c`, `29/MC8d`, `29/MC8e`, `29/MC8f`, `29/MC8g`, `29/MC8h`, `29/MC9`, `29/MC10`, `29/MC10a`, `29/MC11`, `29/MC11a`, `29/MC11b`, `29/MC11c`, `29/MC11d`, `29/MC16` make native threads MCP consumers. Finish C11 with the existing composer picker contracts. Durable team wake receipts allow Events delivery in this milestone.
@@ -83,7 +85,7 @@ Teams and the tree, spawn with or without panes, fork, mail, wait, tasks, report
 
 **Usable as:** a lead with native workers. One agent plans, spawns three workers that share its context, collects their reports, has a reviewer on another model check the result. Fifty agents on one machine.
 
-**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. Add a catalogue that boots offline and rejects a bad update, and a refresh intent that recovers without spending a stale token. The live OpenRouter sign-in and stream, shared account quota, five-revision client conformance, task restart and event cursor recovery pass. Undo captured file-tool edits after a crash and refuse an outside edit. Read a retained native thread page with current redactions and no live effects.
+**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. Add a catalogue that boots offline and rejects a bad update, and a refresh intent that recovers without spending a stale token. The live OpenRouter sign-in and stream, shared account quota, five-revision client conformance, task restart and event cursor recovery pass. Undo captured file-tool edits after a crash and refuse an outside edit. Read a retained native thread page with current redactions and no live effects. Artifacts (`32/A4`): with no team and no board, an agent publishes a 78-question page; a person answers from two clients, pastes a block and sends once; the asker is woken once; the page opens read-only.
 
 ### M4 · Guests and cutover
 
@@ -93,6 +95,7 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 - `29/MC2`, `29/MC2a`, `29/MC2b`, `29/MC2c`, `29/MC3`, `29/MC4`, `29/MC5`, `29/MC5a`, `29/MC5b`, `29/MC6`, `29/MC6a`, `29/MC6b`, `29/MC7`, `29/MC12`, `29/MC12a` give guests the legacy tools and the full negotiated server, with both OAuth discovery patterns tested on loopback. Standard MCP tasks follow the same dynamic run.
 - `29/MC13`, `29/MC14`, `29/MC14a`, `29/MC14c`, `29/MC15`, `29/MC16a`, `29/MC17`, `29/MC17a` add App serving and client text fallback, Events and Skills, and the richer Seam operations after the underlying team packages.
 - `19/G15`, `19/G16`, `19/G16a`, `19/G16b`, `19/G16c`, `19/G16d` qualify Codex subscription, opencode structured and fallback tiers alongside the pinned guest adapters.
+- `28/R12` puts an artifact's questions on the phone as a native sheet, saved as you tap and sent once ([32](areas/32-artifacts.md)).
 - `15/L19`, `15/L23`, `15/L24`, `19/G18`, `19/G19` implement subscription switches and prepare public SIWC and the official Copilot guest. Fake-issuer or fake-driver tests can run before owner decisions. Live use is individually gated.
 
 **Usable as:** a replacement for tmux-controller for local work. A Claude Code lead runs a team of Claude, Codex, pi, opencode and agy teammates on the Rust node, with the same tool calls it makes today.
@@ -107,6 +110,7 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 
 M5a static peers and direct links, remote panes and agents, reattach; M5b coordinator, relay, pairing, mail outbox, named ports, node update; M5c hole punching (`20`); `seam node add` through the `ssh` program and plain-sshd panes through it (`21/S1` to `S8`); remote teams (`18/T15a` to `T15c`); cloud jobs at both providers (`18/T17a`, `T17b`); the connect view and its commands (`26/U12`); the nodes view (`23/V9`). `seam-ssh` is created here as the narrow adapter around the `ssh` program; its own wire layer is M7. M5a (static peers, direct authenticated links on addresses that already work) does not wait for gate G2; M5b and M5c do.
 
+- `20/N17` adds the artifacts-only pairing grant, so a PC that can run the `seam` program answers and opens artifacts as any client does, and `32/A5` adds read-only shares through the operator's own proxy for a PC that can run nothing, both M5b ([32](areas/32-artifacts.md)).
 - `29/MC12b` uses the paired TLS forward after `10/P5a`. `29/MC12d` uses the mesh named port after M5b. `29/MC12c`, `29/MC14b` and `29/MC16b` qualify the opt-in HTTPS listener and webhooks once N11 and the remote boundary are settled.
 
 **Usable as:** every machine with a node is one system. A window mixes panes from three machines; a lead spawns a worker on the build server; a laptop on another network reaches home through the relay.
@@ -119,6 +123,7 @@ M5a static peers and direct links, remote panes and agents, reattach; M5b coordi
 
 The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, the inbox and other views, the pane wall, notifications, mesh connection, installer and update.
 
+- `22/D13` puts the artifact card, the question panel beside the page and *Open* in the desktop app ([32](areas/32-artifacts.md)).
 - `29/MC15b`, `29/MC15c`, `29/MC15d` bring App availability, text and elicitation to the desktop and measure the omissions for N13. `29/MC15a` and `29/MC15e` can build the browser host and message channel only if N13 approves the exception.
 - `30/H21`, `30/H21a`, `30/H21b`, `30/H22`, `30/H23`, `30/H24`, `30/H25`, `30/H25a`, `30/H26`, `30/H27`, `30/H28`, `30/H29` and `30/H35` add rules once the shared registry, approval notices, terminal replay and both overviews are available.
 

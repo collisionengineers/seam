@@ -23,6 +23,8 @@ Today these are five separate tools held together from the outside: an agent CLI
 | **mesh** | Our private network: every node and every desktop app is a member, with its own key. |
 | **link** | The connection between two nodes: direct when possible, through a relay when not. |
 | **client** | A program a person uses: the terminal client (`seam`), the desktop app, the command line. Clients hold no state that matters. |
+| **artifact** | A page, report, image or note that an agent publishes for a person. The node keeps it in numbered versions; its questions are one `ask`, answered in Seam. |
+| **share** | A read-only link to one artifact, minted by a person and signed by the node, for a PC that cannot run Seam. It lasts seven days and can be revoked. |
 
 ## Principles
 
@@ -36,6 +38,7 @@ Today these are five separate tools held together from the outside: an agent CLI
 8. **All Rust.** Every line we write. Dependencies are pure Rust wherever a sound one exists ([05](05-decisions.md) lists the exceptions to decide).
 9. **Guests stay welcome.** Other vendors' CLIs keep working in panes and in teams. Our own agent is the best citizen, not the only one.
 10. **Each milestone is usable by itself**, and we use it ourselves from the first one.
+11. **Questions are data, and answers are not grants.** A question is a typed object that every client draws and answers itself. A page an agent made is a document that is only shown. What counts as the person's answer is shown to them by Seam and kept in Seam, and it informs the agent: it never approves, grants or runs anything.
 
 ## What becomes possible when the layers are one
 

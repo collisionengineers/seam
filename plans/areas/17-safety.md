@@ -135,7 +135,7 @@ Routing, in order, stopping at the first that decides:
 Rules for the hard cases:
 
 - **Nobody eligible is attached:** it stays pending and durable. The agent's state is `waiting_approval`; its lead is told once. A profile sets a time limit and what happens then (default: nothing; alternative: deny and continue). A push notice goes to the desktop app when it exists.
-- **Outward actions and mode changes** are `fresh human` checkpoints: only a person, at the time, with the request shown; a remembered grant does not satisfy them.
+- **Outward actions and mode changes** are `fresh human` checkpoints: only a person, at the time, with the request shown; a remembered grant does not satisfy them. Minting a share of an artifact ([32](32-artifacts.md)) is an outward action: *Allow* is once-only, no "for this session" rule is offered for it, and the address goes to the person who allowed it and never to the agent.
 - **A disconnect is never an answer.**
 - **"For this session" grants** are rules added to the agent's set with their origin recorded; they never exceed the parent's set and are listed in the agent's pane.
 
@@ -151,6 +151,7 @@ Per agent and per subtree: tokens, cost, wall time, child processes, memory. Cou
 - **Secrets** ([areas/11](11-node-and-store.md)) are used by the node on an agent's behalf (a model key, a git credential through a helper). They never appear in a thread, an environment or a log.
 
 - **File history exclusions.** Before retaining a file image, reject paths outside the original roots and paths matching the shared secret deny patterns, including `.env`, private key files, credential directories and node state. Apply the node's configured path and content redaction rules (including recognized private-key blocks and token patterns) before retention. Exclude the whole matching image rather than save a restorable partial file. Pattern coverage cannot identify every secret, so keep the audited path purge available in [30](30-history-and-automation.md).
+- **Artifact publish.** The same secret patterns and the deny list apply when an agent publishes an artifact ([32](32-artifacts.md), `32/A1a`): the node reads the files through directory handles, and a hit refuses the publish and names the file and the pattern. The patterns do not know every secret and do not see encoded data; the plan says so.
 - **Historical workspace rights.** `workspace.history.read` is a grant on a named thread's folder. It narrows the read scope of both the stored manifest and its contents. A person restoring files also needs a current source read and destination write grant. The broker uses directory handles and refuses escaping links and changed identities at effect time.
 
 ### Audit

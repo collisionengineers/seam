@@ -12,6 +12,7 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 | Agent panes: read the conversation, send a message, steer, interrupt, `/` and `@` | Attachments from the phone: a photo, a file, a share from another app | |
 | The team tree and task board, read only | Widgets, a quick-reply from the notification | |
 | A notification while the app holds a connection | iOS (a plan of its own if wanted) | |
+| The question sheet for an artifact's questions: saved as you tap, sent once (`R12`, [32](32-artifacts.md)); the page itself opens on a PC, not in the app | | |
 
 ## Design
 
@@ -53,6 +54,7 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 | R9 | Mesh membership on the phone (M5) | mobile, net | R1, 20/N9 | reaches a node on another network through our relay with no other VPN app |
 | R10 | Terminal panes with a key bar; the pane wall (M6, shared with the desktop) | mobile, client | R4, 22/D2a | a full-screen program is usable with the key bar |
 | R11 | Push when the app is closed; attachments from the phone (after the coordinator exists) | mobile, coord | R6, R9 | decided at M5 |
+| R12 | The question sheet: an artifact's card and each of its questions with options and a note, saved as you tap, sent once ([32](32-artifacts.md); M4) | mobile, client | R3, `32/A1b`, `32/A2a` | on the touch front-end under the scripted driver: 30 taps save 30 answers, counted on a second client at once; one Send delivers one item; a second device's later Send gets `already answered`; the app killed after 10 saved answers comes back with the 10 saved |
 
 ## Tests
 

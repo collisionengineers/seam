@@ -127,7 +127,7 @@ One Cargo workspace. This is the target; a crate is created when its track start
 |---|---|---|---|
 | `seam-base` | IDs, addresses, errors, time, paths, the layout arithmetic (one pure function used by node and clients) | — | M0 |
 | `seam-proto` | protocol types, shared action descriptors, framing, schema generation, dispatch skeleton | base | M0 |
-| `seam-sys` | OS layer: PTY, processes, cgroups, sockets, sandbox primitives, holder | base | M0 |
+| `seam-sys` | OS layer: PTY, processes, cgroups, sockets, sandbox primitives, holder, opening a URL in the system browser | base | M0 |
 | `seam-store` | journal, projections, snapshots, recordings | base, proto | M0 |
 | `seam-vt` | escape parser, grid, history, screen state, diffing | base, proto (key and cell types only; no I/O) | M0 |
 | `seam-mux` | sessions, windows, panes, layouts, pane programs, command blocks | vt, sys | M1 |
@@ -138,6 +138,7 @@ One Cargo workspace. This is the target; a crate is created when its track start
 | `seam-client` | connection, mirrors of node state, view models, menus and action bindings for both UIs | proto | M0 |
 | `seam-config` | configuration types, layers, origins, schema | base | M2 |
 | `seam-tui` | terminal client | client, vt | M1 |
+| `seam-preview` | the read-only preview of an artifact: a loopback HTTP server that gives one version of one artifact to the system browser, with a fixed header set. Client side, used by `seam-tui` and `seam-desktop`, never by the node. It ships no HTML or script of its own ([areas/32](areas/32-artifacts.md)) | proto, sys | M3 |
 | `seam` | the binary and every command | node, tui | M0 |
 | `seam-safety` | capabilities, rules, broker implementation, approvals, budgets, audit | proto, sys | M0 (capability type), M2 |
 | `seam-team` | teams, mail, tasks, jobs, workflows, profiles, team tools | agent, safety | M3 |

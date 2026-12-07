@@ -47,6 +47,10 @@ Added on 2026-12-06, when the build started:
 30. **Build it all**: "As there are no further decisions, proceed to full implementation. Implement full plans end to end." Agents run without permission prompts on the build machine (the owner's answer of 2026-12-06).
 31. "add rewind-and-fork, speculative runs and reactive rules to the plan".
 
+Added on 2026-12-07:
+
+33. **Artifacts for the operator, and answers coming back**: "agents can create these artifacts and share them for the operator either within the desktop app or on any pc. And the answers to any questions can go into the agent or on the agents shared space." It must be "easy and user friendly". The artifacts the owner showed are HTML pages with questions in them; planned in [areas/32](areas/32-artifacts.md).
+
 ## Where things are
 
 | Path (from `tmc-harness/`) | What |

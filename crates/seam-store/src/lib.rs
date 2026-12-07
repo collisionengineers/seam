@@ -20,7 +20,10 @@ pub use blobs::{BlobId, Blobs};
 pub use calls::KEY_RETENTION;
 pub use committer::{Committer, Proposer};
 pub use journal::scan;
-pub use recovery::{Damage, Opened, ReadOnly, Repaired, Report, Unreadable, examine, open, repair};
+pub use recovery::{
+    Damage, Opened, ReadOnly, Repaired, Report, Unreadable, examine, open, open_with_key_retention,
+    repair, run_repair,
+};
 
 /// A proposed change to one object.
 #[derive(Debug, Clone, PartialEq)]

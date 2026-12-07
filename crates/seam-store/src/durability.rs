@@ -6,19 +6,22 @@ use std::{
     collections::BTreeMap,
     fs,
     future::Future,
+    io,
     path::PathBuf,
     pin::pin,
+    sync::Barrier,
     task::{Context, Poll, Waker},
+    thread,
 };
 
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 
 use crate::{
-    BlobId, Blobs, Change, Committer, Damage, Error, Opened, Proposal, Proposer, Record,
-    Unreadable, examine, files,
-    files::sim::{Disk, Fault, Operation, Trace},
-    journal, open, repair, scan,
+    BlobId, Blobs, Change, CommitResult, Committer, Damage, Error, Opened, Proposal, Proposer,
+    Record, Unreadable, examine, files,
+    files::sim::{Cut, Disk, Fault, Operation, Trace},
+    journal, open, repair, run_repair, scan,
 };
 
 const FAULTS: [Fault; 4] = [Fault::Fail, Fault::Tear, Fault::Kill, Fault::Crash];
@@ -26,22 +29,31 @@ const FAULTS: [Fault; 4] = [Fault::Fail, Fault::Tear, Fault::Kill, Fault::Crash]
 const SEGMENT_BYTES: u64 = 420;
 
 /// How the next process finds the disk.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ending {
     /// Only the process stopped: everything visible is still there.
     Restart,
     PowerCut,
-    /// A power cut with half of the waiting bytes written.
+    /// A power cut with the earliest half of waiting bytes and directory ops written.
     TornPowerCut,
+    /// A power cut with the latest half of waiting bytes and directory ops written,
+    /// leaving earlier unsynced file ranges unpersisted (zeros before EOF).
+    ReorderedPowerCut,
 }
 
-const ENDINGS: [Ending; 3] = [Ending::Restart, Ending::PowerCut, Ending::TornPowerCut];
+const ENDINGS: [Ending; 4] = [
+    Ending::Restart,
+    Ending::PowerCut,
+    Ending::TornPowerCut,
+    Ending::ReorderedPowerCut,
+];
 
 fn end(disk: &mut Disk, ending: Ending) {
     match ending {
         Ending::Restart => {}
-        Ending::PowerCut => disk.power_cut(false),
-        Ending::TornPowerCut => disk.power_cut(true),
+        Ending::PowerCut => disk.cut(Cut::Clean),
+        Ending::TornPowerCut => disk.cut(Cut::Prefix),
+        Ending::ReorderedPowerCut => disk.cut(Cut::Reordered),
     }
 }
 
@@ -119,13 +131,13 @@ impl Ledger {
     }
 }
 
-type Reply = Box<dyn Future<Output = Result<u64, Error>>>;
+type Reply = Box<dyn Future<Output = Result<CommitResult, Error>>>;
 
-fn ready(reply: impl Future<Output = Result<u64, Error>>) -> Result<u64, Error> {
+fn ready(reply: impl Future<Output = Result<CommitResult, Error>>) -> Result<u64, Error> {
     let Poll::Ready(result) = pin!(reply).poll(&mut Context::from_waker(Waker::noop())) else {
         panic!("committer returned without replying");
     };
-    result
+    result.map(|reply| reply.seq)
 }
 
 fn proposal(object: String, payload: Value) -> Proposal {
@@ -136,6 +148,7 @@ fn proposal(object: String, payload: Value) -> Proposal {
             kind: "made".to_owned(),
             payload,
         }],
+        call: None,
     }
 }
 
@@ -241,9 +254,20 @@ fn recovery(home: &Home, ledger: &mut Ledger) -> bool {
 }
 
 /// Starts again without faults and checks every promise, before and after one
-/// more power cut.
-fn settle(home: &Home, disk: &mut Disk, ledger: &mut Ledger) {
+/// more power cut. Under reordered persistence, an unacknowledged out-of-order
+/// tail may legitimately start read-only on the verified prefix; if so, every
+/// promised commit must already be in that prefix and `repair` must restore
+/// writability cleanly.
+fn settle(home: &Home, disk: &mut Disk, ledger: &mut Ledger, allow_read_only_repair: bool) {
     disk.run(None, || {
+        if allow_read_only_repair && let Opened::ReadOnly(store) = open(&home.journal(), 1).unwrap()
+        {
+            let mut prefix = Vec::new();
+            store.scan(|record| prefix.push(record)).unwrap();
+            ledger.check(home, &prefix);
+            let repaired = repair(&home.journal()).unwrap();
+            assert!(repaired.is_some(), "read-only store had nothing to repair");
+        }
         assert!(recovery(home, ledger));
         ledger.check(home, &home.records());
     });
@@ -331,7 +355,12 @@ fn no_promise_is_lost_at_any_fault_point() {
                     assert_stopped(&trace, at);
                 }
                 end(&mut disk, ending);
-                settle(&home, &mut disk, &mut ledger);
+                settle(
+                    &home,
+                    &mut disk,
+                    &mut ledger,
+                    ending == Ending::ReorderedPowerCut,
+                );
             }
         }
     }
@@ -348,8 +377,8 @@ fn no_promise_is_lost_when_the_recovery_is_hit_too() {
     let points = clean_trace(workload).len();
     for at in 0..points {
         for fault in FAULTS {
-            // The other endings of the first fault leave a subset of what a
-            // restart or a torn cut leaves.
+            // The other in-order endings of the first fault leave a subset of
+            // what a restart or a torn cut leaves.
             for ending in [Ending::Restart, Ending::TornPowerCut] {
                 let first = || {
                     let home = Home::new();
@@ -376,7 +405,7 @@ fn no_promise_is_lost_when_the_recovery_is_hit_too() {
                                 assert_stopped(&trace, second_at);
                             }
                             end(&mut disk, second_ending);
-                            settle(&home, &mut disk, &mut ledger);
+                            settle(&home, &mut disk, &mut ledger, false);
                         }
                     }
                 }
@@ -473,7 +502,7 @@ fn journal_of(home: &Home, count: u64) -> Vec<Vec<u8>> {
 
 #[test]
 fn every_cut_of_the_last_record_is_cut_off_before_writing_goes_on() {
-    use Operation::{SyncDirectory, SyncFile, Truncate};
+    use Operation::{Rewrite, SyncDirectory, SyncFile, Truncate};
 
     let home = Home::new();
     let lines = journal_of(&home, 4);
@@ -482,20 +511,31 @@ fn every_cut_of_the_last_record_is_cut_off_before_writing_goes_on() {
     assert_eq!(whole, lines[2..].concat());
     let kept = lines[2].len();
     for cut in kept + 1..whole.len() {
-        fs::write(&path, &whole[..cut]).unwrap();
-        assert!(examine(&home.journal()).unwrap().is_none(), "cut {cut}");
-        let trace = files::capture(|| {
-            assert!(matches!(
-                open(&home.journal(), 2).unwrap(),
-                Opened::Writable(..)
-            ));
-        });
-        assert_eq!(
-            trace.iter().map(|entry| entry.0).collect::<Vec<_>>(),
-            [Truncate, SyncFile, SyncDirectory],
-            "cut {cut}"
-        );
-        assert_eq!(fs::read(&path).unwrap(), whole[..kept], "cut {cut}");
+        for nul_pad in [0usize, 1, 512 - (cut % 512)] {
+            let mut candidate = whole[..cut].to_vec();
+            candidate.extend(std::iter::repeat_n(0u8, nul_pad));
+            fs::write(&path, &candidate).unwrap();
+            assert!(
+                examine(&home.journal()).unwrap().is_none(),
+                "cut {cut}, pad {nul_pad}"
+            );
+            let trace = files::capture(|| {
+                assert!(matches!(
+                    open(&home.journal(), 2).unwrap(),
+                    Opened::Writable(..)
+                ));
+            });
+            assert_eq!(
+                trace.iter().map(|entry| entry.0).collect::<Vec<_>>(),
+                [Truncate, Rewrite, SyncFile, SyncDirectory],
+                "cut {cut}, pad {nul_pad}"
+            );
+            assert_eq!(
+                fs::read(&path).unwrap(),
+                whole[..kept],
+                "cut {cut}, pad {nul_pad}"
+            );
+        }
     }
     // Zeros where a record was to be, as a power cut can leave them.
     fs::write(&path, [&whole[..], &[0; 100]].concat()).unwrap();
@@ -569,20 +609,76 @@ fn what_cannot_be_a_torn_record_is_damage_even_at_the_end() {
     let whole = fs::read(&path).unwrap();
     let end = whole.len();
 
-    // Complete but for the line end, and wrong.
+    // Complete but for the line end, and wrong (also when followed by NULs).
     let mut wrong = whole[..end - 1].to_vec();
     wrong[end - 3] ^= 1;
-    // A body longer than the longest there is, declared and cut short.
-    let huge = b"1 7fffffff 00000000 {".to_vec();
-    // More than a line can hold, without a line end.
-    let endless = vec![b'x'; journal::MAX_LINE_BYTES + 2];
-    for (tail, prefix) in [
-        (wrong, &records[..2]),
-        ([&whole[..], &huge].concat(), &records[..]),
-        ([&whole[..], &endless].concat(), &records[..]),
+    let mut wrong_padded = wrong.clone();
+    wrong_padded.extend_from_slice(&[0u8; 64]);
+
+    // Impossible or unsupported prefixes at EOF: must start read-only and be
+    // reported by `examine`, never silently cut.
+    for (label, tail, prefix) in [
+        ("wrong checksum without lf", wrong, &records[..2]),
+        (
+            "wrong checksum padded with nuls",
+            wrong_padded,
+            &records[..2],
+        ),
+        (
+            "declared length above limit",
+            [&whole[..], b"1 7fffffff 00000000 {"].concat(),
+            &records[..],
+        ),
+        (
+            "partial length prefix above limit",
+            [&whole[..], b"1 005"].concat(),
+            &records[..],
+        ),
+        (
+            "impossible hex digit in length",
+            [&whole[..], b"1 z0000000 00000000 {"].concat(),
+            &records[..],
+        ),
+        (
+            "impossible hex digit in checksum",
+            [&whole[..], b"1 00000086 zzzzzzzz {"].concat(),
+            &records[..],
+        ),
+        (
+            "lone unsupported version",
+            [&whole[..], b"9"].concat(),
+            &records[..],
+        ),
+        (
+            "lone version three",
+            [&whole[..], b"3"].concat(),
+            &records[..],
+        ),
+        (
+            "arbitrary text header",
+            [&whole[..], b"not a record"].concat(),
+            &records[..],
+        ),
+        (
+            "body not starting with brace",
+            [&whole[..], b"1 00000086 00000000 not-json"].concat(),
+            &records[..],
+        ),
+        (
+            "leading nuls before partial header",
+            [&whole[..], &[0, 0, 0][..], b"1 00000086 "].concat(),
+            &records[..],
+        ),
+        (
+            "overlong line without lf",
+            [&whole[..], &vec![b'x'; journal::MAX_LINE_BYTES + 2]].concat(),
+            &records[..],
+        ),
     ] {
         fs::write(&path, &tail).unwrap();
-        assert_read_only(&home, prefix, "tail");
+        assert_read_only(&home, prefix, label);
+        let report = examine(&home.journal()).unwrap();
+        assert!(report.is_some(), "{label}: examine failed to report tail");
     }
 
     // A torn record in a segment that has a successor.
@@ -650,7 +746,7 @@ fn examine_shows_exactly_what_is_unreadable_and_changes_nothing() {
     assert_eq!(report.stranded, [3, 4, 5, 6]);
     assert_eq!(
         report.unreadable,
-        [Unreadable {
+        [Unreadable::Record {
             segment: 1,
             offset: first_length as u64,
             length: (second.len() - first_length) as u64,
@@ -671,19 +767,39 @@ fn examine_shows_exactly_what_is_unreadable_and_changes_nothing() {
     assert_eq!(
         report.unreadable[1..],
         [
-            Unreadable {
-                segment: 2,
-                offset: 0,
-                length: 0,
-                reason: "segment missing",
-            },
-            Unreadable {
+            Unreadable::MissingSegments { first: 2, last: 2 },
+            Unreadable::Record {
                 segment: 3,
                 offset: 0,
                 length: length as u64,
                 reason: "unsupported format version",
             },
         ]
+    );
+}
+
+#[test]
+fn examine_reports_multi_segment_gap_in_full() {
+    let home = Home::new();
+    let lines = journal_of(&home, 4);
+    fs::remove_file(home.segment(2)).unwrap();
+    fs::write(home.segment(5), [&lines[2][..], &lines[3][..]].concat()).unwrap();
+    let before = contents(&home);
+    let mut report = None;
+    let trace = files::capture(|| report = examine(&home.journal()).unwrap());
+    assert!(trace.is_empty());
+    assert_eq!(contents(&home), before);
+    let report = report.unwrap();
+    assert_eq!(report.last_verified, 2);
+    assert_eq!(report.stranded, [3, 4]);
+    assert_eq!(
+        report.unreadable,
+        [Unreadable::MissingSegments { first: 2, last: 4 }]
+    );
+    assert!(
+        report
+            .to_string()
+            .contains("segments 00000002..=00000004: segments missing")
     );
 }
 
@@ -697,7 +813,7 @@ fn examine_lists_a_readable_record_that_is_in_the_wrong_place() {
     assert_eq!(report.stranded, [4]);
     assert_eq!(
         report.unreadable,
-        [Unreadable {
+        [Unreadable::Record {
             segment: 2,
             offset: 0,
             length: lines[2].len() as u64,
@@ -742,7 +858,13 @@ fn repair_ends_the_journal_at_the_verified_prefix_and_keeps_the_rest() {
             }
         );
         assert!(repaired.set_aside.iter().all(|path| path.exists()));
-        assert!(repair(&home.journal()).unwrap().is_none());
+        let second_trace = files::capture(|| {
+            assert!(repair(&home.journal()).unwrap().is_none());
+        });
+        assert!(
+            second_trace.is_empty(),
+            "{harm:?}: second repair wrote {second_trace:?}"
+        );
         assert!(life(&home, &mut Ledger::default(), &[(1, false)]));
         assert_eq!(home.records().len(), prefix.len() + 1);
     }
@@ -777,9 +899,44 @@ fn repair_survives_a_fault_at_every_one_of_its_writes_and_syncs() {
                         }
                         None => assert_eq!(home.records(), prefix, "{context}"),
                     }
+
+                    // Check whether a power cut right now would still show damage:
+                    // if so, the retried `repair` MUST report `Some(Repaired)`.
+                    let was_still_damaged_on_platter = {
+                        let (probe_home, _) = harmed(harm);
+                        let mut probe_disk = probe_home.disk();
+                        probe_disk.run(Some((at, fault)), || {
+                            let _ = repair(&probe_home.journal());
+                        });
+                        end(&mut probe_disk, ending);
+                        probe_disk.power_cut(false);
+                        examine(&probe_home.journal()).unwrap().is_some()
+                    };
+
+                    let mut retried = None;
+                    disk.run(None, || {
+                        retried = Some(repair(&home.journal()).unwrap());
+                    });
+                    let retried = retried.unwrap();
+                    if was_still_damaged_on_platter {
+                        assert!(
+                            retried.is_some(),
+                            "{context}: retried repair returned None while platter still had damage"
+                        );
+                    }
+
+                    // Power cut BEFORE opening any committer: the retried repair
+                    // itself must already be durable.
+                    disk.power_cut(false);
+                    assert!(
+                        examine(&home.journal()).unwrap().is_none(),
+                        "{context}: damage returned after power cut following retried repair"
+                    );
+                    assert_eq!(home.records(), prefix, "{context}");
+                    assert_nothing_destroyed(&home, &before, &context);
+
                     let mut ledger = Ledger::default();
                     disk.run(None, || {
-                        repair(&home.journal()).unwrap();
                         assert!(life(&home, &mut ledger, &[(2, false), (2, false)]));
                     });
                     disk.power_cut(false);
@@ -810,5 +967,533 @@ fn assert_nothing_destroyed_after_commits(
             }),
             "{context}: {name} is gone"
         );
+    }
+}
+
+#[test]
+fn acknowledged_commit_survives_after_uncleaned_failed_sync_and_restart() {
+    let home = Home::new();
+    let lines = journal_of(&home, 2);
+    fs::write(home.segment(1), &lines[0]).unwrap();
+    let mut disk = home.disk();
+    disk.run(Some((1, Fault::Fail)), || {
+        let mut file = crate::files::AppendFile::open(&home.segment(1)).unwrap();
+        file.append(&lines[1]).unwrap();
+        assert!(file.sync().is_err());
+        // Stop immediately after the failed sync, before any cleanup truncate.
+    });
+    disk.run(None, || {
+        let (writer, proposer) = Committer::open(&home.journal(), 2).unwrap();
+        let reply = proposer.submit(proposal("after-fault".into(), json!(3)));
+        drop(proposer);
+        writer.run(|_| {}).unwrap();
+        assert_eq!(ready(reply).unwrap(), 3);
+    });
+    disk.power_cut(false);
+    let mut after = Vec::new();
+    scan(&home.journal(), |record| after.push(record.seq)).unwrap();
+    assert_eq!(after, [1, 2, 3]);
+}
+
+#[test]
+fn blob_sync_failure_blocks_staged_batch_publication_and_reply() {
+    // 1. Direct boundary probe: blob sync fails after staging and before append.
+    {
+        let home = Home::new();
+        let (writer, proposer) = Committer::open(&home.journal(), 1).unwrap();
+        let blobs = writer.blobs(&home.blobs());
+        let reply = proposer.submit(proposal("pending".into(), json!(1)));
+        drop(proposer);
+        let Committer {
+            mut journal,
+            state,
+            inbox,
+        } = writer;
+        let mut disk = home.disk();
+        let mut published = Vec::new();
+        let result = crate::committer::run_batches(
+            state,
+            inbox,
+            crate::committer::unix_millis,
+            |batch| {
+                let trace = disk.run(Some((2, Fault::Fail)), || {
+                    assert!(matches!(blobs.put(b"content"), Err(Error::Io(_))));
+                });
+                assert_eq!(trace[2].0, Operation::SyncFile);
+                let after_fault = disk.run(None, || {
+                    let _ =
+                        journal.append_and_sync(batch.iter().map(|entry| entry.line.as_slice()));
+                });
+                assert!(
+                    after_fault.is_empty(),
+                    "journal wrote after blob fault: {after_fault:?}"
+                );
+                journal.append_and_sync(batch.iter().map(|entry| entry.line.as_slice()))
+            },
+            |record| published.push(record.seq),
+        );
+        assert!(matches!(result, Err(Error::StoreFault)));
+        assert!(published.is_empty());
+        assert!(matches!(ready(reply), Err(Error::StoreFault)));
+    }
+
+    // 2. Concurrent barrier race: committer enters `append_and_sync`, pauses
+    // while another thread's `blobs.put` fails its sync, then finishes I/O.
+    // Neither publication nor a successful reply may escape.
+    {
+        let home = Home::new();
+        let (writer, proposer) = Committer::open(&home.journal(), 1).unwrap();
+        let blobs = writer.blobs(&home.blobs());
+        let reply = proposer.submit(proposal("concurrent".into(), json!(1)));
+        drop(proposer);
+        let Committer {
+            mut journal,
+            state,
+            inbox,
+        } = writer;
+        let entered = Barrier::new(2);
+        let faulted = Barrier::new(2);
+        let mut published = Vec::new();
+
+        thread::scope(|scope| {
+            let blob_worker = scope.spawn(|| {
+                entered.wait();
+                let mut disk = home.disk();
+                disk.run(Some((2, Fault::Fail)), || {
+                    assert!(matches!(blobs.put(b"concurrent-blob"), Err(Error::Io(_))));
+                });
+                faulted.wait();
+            });
+
+            let result = crate::committer::run_batches(
+                state,
+                inbox,
+                crate::committer::unix_millis,
+                |batch| {
+                    entered.wait();
+                    faulted.wait();
+                    // Even if the underlying append had already returned `Ok(())`
+                    // concurrently with the blob fault, publication must be blocked.
+                    let _ =
+                        journal.append_and_sync(batch.iter().map(|entry| entry.line.as_slice()));
+                    Ok(())
+                },
+                |record| published.push(record.seq),
+            );
+            blob_worker.join().unwrap();
+            assert!(matches!(result, Err(Error::StoreFault)));
+        });
+
+        assert!(published.is_empty());
+        assert!(matches!(ready(reply), Err(Error::StoreFault)));
+    }
+}
+
+#[test]
+fn repair_refuses_unsupported_format_version_directly_and_after_earlier_damage() {
+    // 1. Direct unsupported format version (v3 and v9, complete and unterminated).
+    for version in *b"39" {
+        for unterminated in [false, true] {
+            let home = Home::new();
+            let lines = journal_of(&home, 4);
+            let records = home.records();
+            let mut newer = lines[3].clone();
+            newer[0] = version;
+            if unterminated {
+                newer.truncate(newer.len() - 10);
+            }
+            fs::write(home.segment(2), [&lines[2][..], &newer[..]].concat()).unwrap();
+            let before = contents(&home);
+
+            let damage = assert_read_only(&home, &records[..3], "unsupported");
+            assert_eq!(damage.reason, "unsupported format version");
+
+            let mut examined = None;
+            let examine_trace =
+                files::capture(|| examined = Some(examine(&home.journal()).unwrap()));
+            assert!(examine_trace.is_empty());
+            let report = examined.unwrap().unwrap();
+            assert_eq!(report.last_verified, 3);
+
+            let mut repaired = None;
+            let repair_trace = files::capture(|| repaired = Some(repair(&home.journal())));
+            assert!(repair_trace.is_empty());
+            assert!(matches!(
+                repaired.unwrap(),
+                Err(Error::UnsupportedVersion { segment: 2, .. })
+            ));
+            assert_eq!(contents(&home), before);
+        }
+    }
+
+    // 2. Unsupported format version encountered AFTER earlier damage (bad
+    // checksum in segment 1, or missing segment 2).
+    for harm in [Harm::BadChecksum, Harm::MissingSegment] {
+        let (home, _) = harmed(harm);
+        let mut third = fs::read(home.segment(3)).unwrap();
+        third[0] = b'3';
+        fs::write(home.segment(3), third).unwrap();
+        let before = contents(&home);
+
+        let report = examine(&home.journal()).unwrap().unwrap();
+        assert!(report.unreadable.iter().any(|item| matches!(
+            item,
+            Unreadable::Record {
+                segment: 3,
+                reason: "unsupported format version",
+                ..
+            }
+        )));
+
+        let mut repaired = None;
+        let trace = files::capture(|| repaired = Some(repair(&home.journal())));
+        assert!(trace.is_empty(), "{harm:?}: wrote {trace:?}");
+        assert!(matches!(
+            repaired.unwrap(),
+            Err(Error::UnsupportedVersion {
+                segment: 3,
+                offset: 0,
+            })
+        ));
+        assert_eq!(contents(&home), before);
+    }
+}
+
+#[test]
+fn retried_repair_reports_damage_until_changes_are_durable() {
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    let sync_file_index = {
+        let (probe, _) = harmed(Harm::BadChecksum);
+        let trace = probe.disk().run(None, || {
+            repair(&probe.journal()).unwrap();
+        });
+        trace
+            .iter()
+            .rposition(|(op, _)| *op == Operation::SyncFile)
+            .unwrap()
+    };
+
+    let mut disk = home.disk();
+    disk.run(Some((sync_file_index, Fault::Fail)), || {
+        assert!(repair(&home.journal()).is_err());
+    });
+    let mut retried = None;
+    disk.run(None, || {
+        retried = Some(repair(&home.journal()).unwrap());
+    });
+    assert!(
+        retried.unwrap().is_some(),
+        "retried repair returned None while segment cut was not yet durable"
+    );
+    disk.power_cut(false);
+    assert!(examine(&home.journal()).unwrap().is_none());
+    assert_eq!(home.records(), prefix);
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_leaves_files_unchanged_when_damaged_segment_or_directory_is_read_only() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // Unprivileged check (skip permission assertion only if running as uid 0
+    // where mode 0444 does not block root writes).
+    let probe = tempdir().unwrap();
+    let probe_file = probe.path().join("probe");
+    fs::write(&probe_file, b"x").unwrap();
+    fs::set_permissions(&probe_file, fs::Permissions::from_mode(0o444)).unwrap();
+    let enforced = fs::OpenOptions::new()
+        .write(true)
+        .open(&probe_file)
+        .is_err();
+    fs::set_permissions(&probe_file, fs::Permissions::from_mode(0o644)).unwrap();
+    if !enforced {
+        return;
+    }
+
+    // 1. Damaged segment is 0444 in a writable directory with later segments.
+    let (home, _) = harmed(Harm::BadChecksum);
+    let seg1 = home.segment(1);
+    fs::set_permissions(&seg1, fs::Permissions::from_mode(0o444)).unwrap();
+    let before = contents(&home);
+    assert!(examine(&home.journal()).unwrap().is_some());
+    assert_eq!(contents(&home), before);
+
+    let mut res = None;
+    let trace = files::capture(|| res = Some(repair(&home.journal())));
+    fs::set_permissions(&seg1, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(matches!(
+        res.unwrap(),
+        Err(Error::Io(err)) if err.kind() == io::ErrorKind::PermissionDenied
+    ));
+    assert!(
+        trace.is_empty(),
+        "repair touched files before checking permissions: {trace:?}"
+    );
+    assert_eq!(contents(&home), before);
+
+    // 2. Directory itself is 0555 on a missing-segment repair.
+    let (home, _) = harmed(Harm::MissingSegment);
+    let dir = home.journal();
+    let before = contents(&home);
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+    let res = repair(&dir);
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(matches!(
+        res,
+        Err(Error::Io(err)) if err.kind() == io::ErrorKind::PermissionDenied
+    ));
+    assert_eq!(contents(&home), before);
+}
+
+#[test]
+fn torn_record_followed_by_nul_padding_is_cut_as_torn_tail() {
+    let home = Home::new();
+    let lines = journal_of(&home, 4);
+    let path = home.segment(2);
+    let kept = &lines[2];
+    let next = &lines[3];
+
+    for cut_len in [30usize, next.len() - 3] {
+        let mut padded = kept.clone();
+        padded.extend_from_slice(&next[..cut_len]);
+        let pad = 512 - (padded.len() % 512);
+        padded.extend(std::iter::repeat_n(0u8, pad));
+        fs::write(&path, &padded).unwrap();
+
+        assert!(examine(&home.journal()).unwrap().is_none());
+        let trace = files::capture(|| {
+            assert!(matches!(
+                open(&home.journal(), 2).unwrap(),
+                Opened::Writable(..)
+            ));
+        });
+        assert_eq!(
+            trace.iter().map(|entry| entry.0).collect::<Vec<_>>(),
+            [
+                Operation::Truncate,
+                Operation::Rewrite,
+                Operation::SyncFile,
+                Operation::SyncDirectory,
+            ]
+        );
+        assert_eq!(fs::read(&path).unwrap(), *kept);
+    }
+}
+
+#[test]
+fn simulated_disk_models_short_writes_reordered_writes_and_partial_renames() {
+    // 1. `write_all` continues across short writes, retries `Interrupted`, and
+    // fails on `WriteZero` or a post-short-write error.
+    let mut assembled = Vec::new();
+    let mut interrupted_once = false;
+    files::write_all(b"abcdefghi", |remaining| {
+        if !interrupted_once {
+            interrupted_once = true;
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "signal"));
+        }
+        let chunk = remaining.len().min(2);
+        assembled.extend_from_slice(&remaining[..chunk]);
+        Ok(chunk)
+    })
+    .unwrap();
+    assert_eq!(assembled, b"abcdefghi");
+
+    let zero_err = files::write_all(b"abc", |_| Ok(0)).unwrap_err();
+    assert_eq!(zero_err.kind(), io::ErrorKind::WriteZero);
+
+    let mut partial = Vec::new();
+    let short_then_err = files::write_all(b"abcdef", |remaining| {
+        if partial.is_empty() {
+            partial.extend_from_slice(&remaining[..3]);
+            Ok(3)
+        } else {
+            Err(io::Error::other("disk full"))
+        }
+    })
+    .unwrap_err();
+    assert_eq!(partial, b"abc");
+    assert_eq!(short_then_err.to_string(), "disk full");
+
+    // 2. Partial rename persistence: two renames followed by faults and cuts
+    // produce 0, first-only, second-only, and both durable renames.
+    let home = Home::new();
+    let a = home.journal().join("a");
+    let b = home.journal().join("b");
+    let c = home.journal().join("c");
+    let d = home.journal().join("d");
+    let mut outcomes = Vec::new();
+    for fault in FAULTS {
+        for cut in [Cut::Clean, Cut::Prefix, Cut::Reordered] {
+            let _ = fs::remove_file(&a);
+            let _ = fs::remove_file(&b);
+            let _ = fs::remove_file(&c);
+            let _ = fs::remove_file(&d);
+            fs::write(&a, b"first").unwrap();
+            fs::write(&c, b"second").unwrap();
+            let mut disk = home.disk();
+            disk.run(Some((2, fault)), || {
+                files::rename(&a, &b).unwrap();
+                files::rename(&c, &d).unwrap();
+                let _ = files::sync_directory(&home.journal());
+            });
+            disk.cut(cut);
+            outcomes.push((b.exists(), d.exists()));
+        }
+    }
+    assert!(outcomes.contains(&(false, false)), "missing 0-of-2 outcome");
+    assert!(
+        outcomes.contains(&(true, false)),
+        "missing first-only outcome"
+    );
+    assert!(
+        outcomes.contains(&(false, true)),
+        "missing second-only outcome"
+    );
+
+    // 3. Reordered file writes: record 1 durable, records 2..=5 appended
+    // without sync, then `Cut::Reordered` persists records 4 and 5 while
+    // leaving records 2 and 3 zeroed. The zero hole merges with record 4 up to
+    // record 4's newline, and record 5 stands intact after it as stranded.
+    // Store opens read-only on record 1; repair restores writability without
+    // losing record 1.
+    let home = Home::new();
+    let lines = journal_of(&home, 5);
+    let seg1 = home.segment(1);
+    fs::write(&seg1, &lines[0]).unwrap();
+    let _ = fs::remove_file(home.segment(2));
+    let _ = fs::remove_file(home.segment(3));
+    let mut disk = home.disk();
+    disk.run(Some((4, Fault::Kill)), || {
+        let mut file = files::AppendFile::open(&seg1).unwrap();
+        file.append(&lines[1]).unwrap();
+        file.append(&lines[2]).unwrap();
+        file.append(&lines[3]).unwrap();
+        file.append(&lines[4]).unwrap();
+        assert!(file.sync().is_err());
+    });
+    disk.cut(Cut::Reordered);
+
+    let on_disk = fs::read(&seg1).unwrap();
+    let hole_start = lines[0].len();
+    let hole_end = hole_start + lines[1].len() + lines[2].len();
+    assert_eq!(&on_disk[..hole_start], &lines[0][..]);
+    assert!(on_disk[hole_start..hole_end].iter().all(|&b| b == 0));
+    assert_eq!(
+        &on_disk[hole_end..],
+        [&lines[3][..], &lines[4][..]].concat().as_slice()
+    );
+
+    let Opened::ReadOnly(store) = open(&home.journal(), 2).unwrap() else {
+        panic!("expected read-only start on zero hole before later records");
+    };
+    let mut verified = Vec::new();
+    store.scan(|record| verified.push(record.seq)).unwrap();
+    assert_eq!(verified, [1]);
+
+    let mut repaired = None;
+    disk.run(None, || {
+        repaired = Some(repair(&home.journal()).unwrap().unwrap());
+    });
+    let repaired = repaired.unwrap();
+    assert_eq!(repaired.report.last_verified, 1);
+    assert_eq!(repaired.report.stranded, [5]);
+    disk.power_cut(false);
+    assert!(matches!(
+        open(&home.journal(), 3).unwrap(),
+        Opened::Writable(..)
+    ));
+}
+
+#[test]
+fn run_repair_and_read_only_notices_print_every_operator_outcome() {
+    // 1. Healthy journal: inspect and apply print healthy and write nothing.
+    let home = Home::new();
+    journal_of(&home, 2);
+    for apply in [false, true] {
+        let mut out = String::new();
+        let trace = files::capture(|| {
+            assert!(
+                run_repair(&home.journal(), apply, &mut out)
+                    .unwrap()
+                    .is_none()
+            );
+        });
+        assert!(trace.is_empty());
+        assert_eq!(out, "journal is healthy; nothing to repair.\n");
+    }
+
+    // 2. Damaged journal: read-only open notice, dry-run inspect (`apply = false`),
+    // and repair (`apply = true`).
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    fs::remove_file(home.segment(2)).unwrap();
+    let before = contents(&home);
+
+    let Opened::ReadOnly(read_only) = open(&home.journal(), 2).unwrap() else {
+        panic!("expected read-only store");
+    };
+    let notice = read_only.notice();
+    assert!(notice.contains("store started read-only"));
+    assert!(notice.contains("record checksum mismatch"));
+    assert!(notice.contains("seam store repair"));
+
+    let mut preview = String::new();
+    let preview_trace = files::capture(|| {
+        assert!(
+            run_repair(&home.journal(), false, &mut preview)
+                .unwrap()
+                .is_none()
+        );
+    });
+    assert!(preview_trace.is_empty());
+    assert_eq!(contents(&home), before);
+    assert!(preview.contains("verified prefix ends at sequence 1"));
+    assert!(preview.contains("record checksum mismatch"));
+    assert!(preview.contains("segment 00000002: segment missing"));
+    assert!(preview.contains("stranded readable commits after damage: 5, 6"));
+    assert!(preview.contains("seam store repair --apply"));
+
+    let mut applied = String::new();
+    let repaired = run_repair(&home.journal(), true, &mut applied)
+        .unwrap()
+        .unwrap();
+    assert_eq!(repaired.report.last_verified, 1);
+    assert!(applied.contains("repaired journal through sequence 1; set aside:"));
+    assert!(applied.contains("00000001.tmcj.1.damaged"));
+    assert!(applied.contains("00000003.tmcj.1.damaged"));
+    assert_eq!(home.records(), prefix);
+
+    // 3. Unsupported format version: read-only notice warns against old repair,
+    // and `run_repair` refuses in both modes without modifying files.
+    let home = Home::new();
+    let lines = journal_of(&home, 2);
+    let mut newer = lines[1].clone();
+    newer[0] = b'3';
+    fs::write(home.segment(1), [&lines[0][..], &newer[..]].concat()).unwrap();
+    let before = contents(&home);
+
+    let Opened::ReadOnly(read_only) = open(&home.journal(), 2).unwrap() else {
+        panic!("expected read-only on unsupported version");
+    };
+    assert!(read_only.notice().contains("newer seam binary"));
+    assert!(
+        read_only
+            .notice()
+            .contains("do not run 'seam store repair'")
+    );
+
+    for apply in [false, true] {
+        let mut out = String::new();
+        let mut result = None;
+        let trace = files::capture(|| {
+            result = Some(run_repair(&home.journal(), apply, &mut out));
+        });
+        assert!(trace.is_empty());
+        assert_eq!(contents(&home), before);
+        assert!(matches!(
+            result.unwrap(),
+            Err(Error::UnsupportedVersion { .. })
+        ));
+        assert!(out.contains("cannot repair"));
+        assert!(out.contains("Upgrade seam"));
     }
 }

@@ -40,24 +40,29 @@ Reviewer runs with a million retained keys and small results used about
 with larger payloads use more memory. Until S5 provides a bounded key table in
 `redb`, only `seam-store` can create keys.
 
-The journal uses numbered files starting at `00000001.tmcj`. A version 1 line
+The journal uses numbered files starting at `00000001.tmcj`. Supported record
+formats live in one version table (`journal::FORMATS`), ordered from oldest to
+newest so there is one place that defines supported versions; `encode` selects
+the matching entry (version 1 for unkeyed commits, version 2 for keyed commits)
+and `decode` and torn-tail classification accept all entries. A version 1 line
 consists of the ASCII version, eight hex digits for the JSON byte length, eight
-hex digits for the CRC-32C of those JSON bytes, and the compact UTF-8 JSON object,
-separated by single ASCII spaces and terminated by LF. A record has up to 4 MiB
-of JSON. Version 2 adds a keyed record's `call` metadata and covers the version
-byte followed by the JSON in CRC-32C. The current reader accepts version 1
-unkeyed and version 2 keyed records in the same segment. The scanner checks the
-version before any other field. An unsupported version leaves the verified
-prefix available for reads and prevents opening for writes. S2a recovery and
-repair must leave unsupported or malformed version headers untouched.
+hex digits for the `CRC-32C` of those JSON bytes, and the compact UTF-8 JSON
+object, separated by single ASCII spaces and terminated by LF. Version 2 adds a
+keyed record's `call` metadata and covers the version byte `"2"` followed by the
+JSON in `CRC-32C`. A record has up to 4 MiB of JSON. The scanner checks the
+version before any other field: an unsupported or malformed version leaves the
+verified prefix readable in `Opened::ReadOnly` and blocks writes, recovery
+truncation, and offline repair.
 
 Each record gets the next sequence, starting at one. Its events share that
 sequence and timestamp and keep their order within the record. Consumers advance
-a cursor only after the entire record. The committer rolls the segment
-before a record would pass 64 MiB. It syncs the old segment before creating its
-successor and syncs the directory before appending to the new segment. It syncs
-the active segment before publishing the batch. On open it syncs the replayed
-active segment and the directory before accepting proposals.
+a cursor only after the entire record. The committer rolls the segment before a
+record would pass 64 MiB. It syncs the old segment before creating its successor
+and syncs the directory before appending to the new segment. It syncs the active
+segment before publishing the batch. On open it rewrites and syncs the replayed
+active segment and syncs the directory before accepting proposals, so even pages
+left in the OS cache after an earlier uncleaned failed sync are durable before
+new commits build on them.
 
 `scan` visits the verified prefix in order and reports the first failure. It
 changes nothing. Beside a live committer it can see records that are not synced
@@ -67,45 +72,91 @@ yet; limiting it to the published sequence is left to `11/S5`.
 
 - **Group commit, sync before answer.** Up to 64 waiting proposals are written
   and covered by one sync. Revisions, publication and replies follow it.
-- **`store_fault`.** The first failed write or sync, of the journal or of a blob,
-  stops every mutation until the store is opened again. Nothing is retried. The
-  committer cuts the unsynced bytes of the failed batch off the segment: after a
-  failed sync Linux keeps them readable but may never write them, and a restart
-  would build new commits on them.
-- **Torn tail.** An unterminated last line of the last segment that can be the
-  start of a record is cut off at open, and the cut is synced. If the sync at
-  open fails, the segment is written over itself, so that the next start's sync
-  covers every byte. An empty last segment is created anew for the same reason.
-- **Damage.** Anything else that fails verification changes nothing:
-  `seam_store::open` returns a read-only store on the verified prefix. This
-  includes a complete record with a wrong checksum at the very end, and what a
-  power cut leaves if it wrote a later part of an unsynced batch and not an
-  earlier one.
-- **Blobs.** `Committer::blobs` stores content under its SHA-256: temporary
-  name, sync, rename, folder sync, and only then returns the name, so a record
-  can only name a durable blob. A temporary file left by a stopped process and a
-  blob no record names are for the sweep, which does not exist yet.
-- **Repair.** `examine` is what a person is shown, `repair` is `seam store
-  repair`: it ends the journal at the verified prefix and keeps all it takes out
-  in `*.damaged` files. There is no `seam` binary yet; these are library calls.
-
-Not covered: a second failure while the committer cleans up after the first (the
-process killed between the failed sync and the cut, or the cut itself failing),
-and a disk that reports a sync as done and loses the data. The caller creates the
-journal and blob folders and makes those folders themselves durable.
+- **`store_fault`.** A coordinated fault gate shared by the committer and all
+  `Blobs` handles stops every mutation on the first failed write or sync. No
+  batch is published or acknowledged once a journal or blob write or sync has
+  failed, even if the failure races with an in-flight batch. Nothing is retried.
+  Unsynced bytes of a failed batch are truncated off the active segment.
+- **Torn tail.** An unterminated last line of the last segment whose non-NUL
+  bytes are a valid prefix of a supported record format (including trailing NUL
+  padding to a block boundary, or trailing NULs alone) is cut off at open,
+  rewritten and synced. An empty last segment is removed and created anew so the
+  directory sync covers its entry.
+- **Damage and unsupported or malformed versions.** Any other verification
+  failure — interior corruption, missing segment ranges, impossible prefixes at
+  EOF, a complete last record with a bad checksum, an unpersisted zero hole
+  before later out-of-order bytes, or an unsupported or malformed format
+  version — changes nothing: `seam_store::open` returns `Opened::ReadOnly` on
+  the verified prefix (whose `ReadOnly::proposer` answers mutations and keyed
+  retries with `store_fault`), with `ReadOnly::notice` naming the stopping point
+  and next step.
+- **Blobs.** `Committer::blobs` stores content under its `SHA-256`: temporary
+  name, sync, rename, folder sync, and only then returns the name (provided no
+  store fault occurred concurrently), so a record can only name a durable blob.
+  Orphan temporary files and unreferenced blobs are left for the sweep.
+- **Stop and repair contract (`seam store repair`).** When the node starts
+  read-only, `ReadOnly::notice` instructs the operator either to upgrade `seam`
+  (when the stopping reason is `unsupported format version`) or to stop the node
+  and run `seam store repair`. `run_repair` is the library implementation of
+  that command:
+  - healthy or torn-only journal: prints `journal is healthy; nothing to repair.`
+    and writes nothing;
+  - damaged journal with `apply = false` (`seam store repair`): prints the
+    verified sequence, every unreadable record span and missing segment range
+    (`Unreadable::MissingSegments { first, last }`), any stranded readable
+    sequences, and the `seam store repair --apply` instruction, writing nothing;
+  - damaged journal with `apply = true` (`seam store repair --apply`): validates
+    that target segments are writable before changing any filenames, copies the
+    damaged segment, records durable pending-repair state so retries continue to
+    report the repair until all segment cuts and directory updates are durable,
+    sets removed data aside in `*.damaged` files, and prints the repaired
+    sequence and set-aside filenames;
+  - unsupported or malformed format version anywhere at or after the stopping
+    point: prints guidance, returns `UnsupportedVersion` (or `InvalidRecord`
+    with `invalid format version`), and modifies nothing on disk.
 
 ## Boundaries
 
-Incarnation management is `11/S2c`; the incarnation is supplied when opening the
-committer.
+Incarnation management is `11/S2c` (#20); the incarnation is supplied when
+opening the committer. The `seam` CLI binary (`11/S1` #16, `03/X2` #3) and
+`seam-node` (`11/S3` #22, `11/S4` #23) do not exist yet, so `run_repair`,
+`examine`, `repair`, `open`, `open_with_key_retention` and `ReadOnly::notice`
+are library entry points here.
 
 Must never depend on node or client crates. The private `files` module is the
-temporary home of file operations until `seam-sys` exists (issue 52). The
-temporary object, event, sequence, revision, time and incarnation
-representations are local while the base and protocol types are built.
+temporary home of file operations until `seam-sys` exists (#52). The temporary
+object, event, sequence, revision, time and incarnation representations are
+local while the base and protocol types are built.
 
 ## Tests
 
-Tests live beside the code. `src/durability.rs` runs scenarios on the faulty disk
-of `src/files/sim.rs`, which keeps apart what is visible and what is durable and
-can fail, tear or drop any one of the store's writes and syncs.
+Tests live beside the code. `src/durability.rs` runs fault matrices and
+regressions on the simulated disk in `src/files/sim.rs`.
+
+**What `files::sim` models:**
+- separate visible (OS cache) and durable (platter) contents and directory
+  entries;
+- short successful `write` calls (exercising the shared `write_all` continuation
+  loop on every multi-byte write) and short writes followed by an I/O error
+  (`Tear`, `Crash`);
+- lost file and directory syncs (`Fail`, `Tear`, `Crash`) that clear the pending
+  dirty state while leaving unpersisted bytes or names visible until a power
+  cut, so a subsequent `fsync` without rewriting or re-dirtying does not persist
+  them;
+- process termination before (`Kill`) or midway through (`Crash`) any create,
+  append, rewrite, truncate, rename, remove, file sync or directory sync,
+  skipping user-space cleanup;
+- clean power cuts, prefix-torn power cuts, out-of-order persistence of unsynced
+  writes (a later write reaching disk while an earlier unsynced range leaves
+  zeros), and partial persistence of unsynced directory changes (a subset of
+  renames/creates surviving an interrupted or torn directory sync).
+
+**What `files::sim` does not model:**
+- storage media or firmware that reports `fsync` success and later drops or
+  alters those durable bytes (media bit-rot is caught on read by `CRC-32C` and
+  opens read-only);
+- concurrent writers violating the exclusive home lock (`11/S1`);
+- durable creation of the parent `journal/` and `blobs/` directories (`11/S1`);
+- kernel- and hardware-level `fsync` / Windows `FILE_FLAG_BACKUP_SEMANTICS`
+  execution below `std::fs::File::sync_all` (both builds execute the same
+  `files.rs` call sites).

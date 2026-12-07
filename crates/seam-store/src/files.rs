@@ -13,6 +13,27 @@ pub(crate) mod sim;
 #[cfg(test)]
 pub(crate) use sim::{Operation, capture};
 
+/// Loops over short `write` calls until `bytes` is completely written.
+pub(crate) fn write_all(
+    mut bytes: &[u8],
+    mut step: impl FnMut(&[u8]) -> io::Result<usize>,
+) -> io::Result<()> {
+    while !bytes.is_empty() {
+        match step(bytes) {
+            Ok(0) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::WriteZero,
+                    "failed to write whole buffer",
+                ));
+            }
+            Ok(written) => bytes = &bytes[written..],
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
 /// Outside tests each operation just runs: the same line of code does the work in
 /// both builds.
 #[cfg(not(test))]
@@ -24,11 +45,21 @@ mod sim {
     pub(super) fn create(_: &Path, real: impl FnOnce() -> io::Result<File>) -> io::Result<File> {
         real()
     }
-    pub(super) fn write(_: &Path, bytes: &[u8], real: impl FnOnce(&[u8]) -> Done) -> Done {
-        real(bytes)
+    pub(super) fn write(
+        _: &Path,
+        bytes: &[u8],
+        real: impl FnMut(&[u8]) -> io::Result<usize>,
+    ) -> Done {
+        super::write_all(bytes, real)
     }
-    pub(super) fn rewrite(_: &Path, bytes: &[u8], real: impl FnOnce(&[u8]) -> Done) -> Done {
-        real(bytes)
+    pub(super) fn rewrite(
+        _: &Path,
+        bytes: &[u8],
+        seek: impl FnOnce() -> Done,
+        real: impl FnMut(&[u8]) -> io::Result<usize>,
+    ) -> Done {
+        seek()?;
+        super::write_all(bytes, real)
     }
     pub(super) fn truncate(_: &Path, _: u64, real: impl FnOnce() -> Done) -> Done {
         real()
@@ -90,7 +121,7 @@ impl AppendFile {
     }
 
     pub(crate) fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
-        sim::write(&self.path, bytes, |bytes| self.file.write_all(bytes))
+        sim::write(&self.path, bytes, |chunk| self.file.write(chunk))
     }
 
     pub(crate) fn sync(&self) -> io::Result<()> {
@@ -110,11 +141,10 @@ impl AppendFile {
     /// holds every byte as not yet written to disk again.
     pub(crate) fn rewrite(&mut self) -> io::Result<()> {
         let contents = fs::read(&self.path)?;
-        let write = |bytes: &[u8]| {
-            (&self.file).seek(SeekFrom::Start(0))?;
-            (&self.file).write_all(bytes)
-        };
-        sim::rewrite(&self.path, &contents, write)
+        let seek = || (&self.file).seek(SeekFrom::Start(0)).map(|_| ());
+        sim::rewrite(&self.path, &contents, seek, |chunk| {
+            (&self.file).write(chunk)
+        })
     }
 }
 

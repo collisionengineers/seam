@@ -8,16 +8,103 @@ use serde_json::Value;
 
 use crate::{
     Error, Record,
+    committer::FaultGate,
     files::{self, AppendFile},
 };
 
-const VERSION: &str = "1";
-const KEYED_VERSION: &str = "2";
-const UNSUPPORTED_VERSION: &str = "unsupported version";
+pub(crate) const UNSUPPORTED_VERSION: &str = "unsupported format version";
+pub(crate) const INVALID_VERSION: &str = "invalid format version";
+pub(crate) const MISSING_VERSION: &str = "missing format version";
+const INCOMPLETE_LINE: &str = "incomplete line";
+const UNEXPECTED_NUL: &str = "unexpected NUL bytes";
 const CHECKSUM: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 const MAX_JSON_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_LINE_BYTES: usize = 20 + MAX_JSON_BYTES + 1;
 const SEGMENT_BYTES: u64 = 64 * 1024 * 1024;
+
+struct Format {
+    version: &'static str,
+    matches: fn(&Record) -> bool,
+    checksum: fn(&str, &[u8]) -> u32,
+    encode: fn(&Record) -> Result<Vec<u8>, Error>,
+    decode: fn(&[u8]) -> Result<Record, &'static str>,
+}
+
+fn encode_json(record: &Record) -> Result<Vec<u8>, Error> {
+    Ok(serde_json::to_vec(record)?)
+}
+
+fn checksum_v1(_version: &str, json: &[u8]) -> u32 {
+    CHECKSUM.checksum(json)
+}
+
+fn decode_v1(json: &[u8]) -> Result<Record, &'static str> {
+    let record: Record = serde_json::from_slice(json).map_err(|_| "invalid record JSON")?;
+    if record.call.is_some() {
+        return Err("record version does not match call metadata");
+    }
+    Ok(record)
+}
+
+fn checksum_versioned(version: &str, json: &[u8]) -> u32 {
+    let mut digest = CHECKSUM.digest();
+    // A damaged v2 header cannot make the record pass a v1 checksum.
+    digest.update(version.as_bytes());
+    digest.update(json);
+    digest.finalize()
+}
+
+fn decode_v2(json: &[u8]) -> Result<Record, &'static str> {
+    let record: Record = serde_json::from_slice(json).map_err(|_| "invalid record JSON")?;
+    let Some(call) = &record.call else {
+        return Err("record version does not match call metadata");
+    };
+    if !call.has_identity() {
+        return Err("keyed call identity must be nonempty");
+    }
+    Ok(record)
+}
+
+/// Supported record formats ordered from oldest to newest.
+///
+/// Adding a supported format version is a table entry here; `encode` selects the
+/// newest matching entry while `decode` and tail classification accept all entries.
+const FORMATS: &[Format] = &[
+    Format {
+        version: "1",
+        matches: |record| record.call.is_none(),
+        checksum: checksum_v1,
+        encode: encode_json,
+        decode: decode_v1,
+    },
+    Format {
+        version: "2",
+        matches: |record| record.call.is_some(),
+        checksum: checksum_versioned,
+        encode: encode_json,
+        decode: decode_v2,
+    },
+];
+
+fn format_for(record: &Record) -> &'static Format {
+    FORMATS
+        .iter()
+        .rev()
+        .find(|format| (format.matches)(record))
+        .unwrap_or(&FORMATS[FORMATS.len() - 1])
+}
+
+fn find_format(version: &[u8]) -> Option<&'static Format> {
+    FORMATS
+        .iter()
+        .find(|format| format.version.as_bytes() == version)
+}
+
+fn is_unsupported_version_token(version: &[u8]) -> bool {
+    find_format(version).is_none()
+        && (version == b"0"
+            || matches!(version, [b'1'..=b'9', rest @ ..] if rest.iter().all(u8::is_ascii_digit)))
+}
 
 pub(crate) fn encode(record: &Record) -> Result<Vec<u8>, Error> {
     // Leave room in serde_json's recursion budget for the record and event envelopes.
@@ -33,29 +120,19 @@ pub(crate) fn encode(record: &Record) -> Result<Vec<u8>, Error> {
         return Err(Error::InvalidProposal("payload nesting exceeds 120 levels"));
     }
 
-    let json = serde_json::to_vec(record)?;
+    let format = format_for(record);
+    let json = (format.encode)(record)?;
     if json.len() > MAX_JSON_BYTES {
         return Err(Error::InvalidProposal("record exceeds 4 MiB of JSON"));
     }
 
-    let mut line = Vec::with_capacity(MAX_LINE_BYTES - MAX_JSON_BYTES + json.len());
-    let keyed = record.call.is_some();
-    let checksum = checksum(&json, keyed);
-    let version = if keyed { KEYED_VERSION } else { VERSION };
+    let version = format.version;
+    let mut line = Vec::with_capacity(version.len() + 19 + json.len() + 1);
+    let checksum = (format.checksum)(version, &json);
     write!(line, "{version} {:08x} {checksum:08x} ", json.len())?;
     line.extend_from_slice(&json);
     line.push(b'\n');
     Ok(line)
-}
-
-fn checksum(json: &[u8], keyed: bool) -> u32 {
-    let mut digest = CHECKSUM.digest();
-    if keyed {
-        // A damaged v2 header cannot make the record pass a v1 checksum.
-        digest.update(KEYED_VERSION.as_bytes());
-    }
-    digest.update(json);
-    digest.finalize()
 }
 
 fn payload_fits(value: &Value, depth: usize) -> bool {
@@ -69,22 +146,24 @@ fn payload_fits(value: &Value, depth: usize) -> bool {
 }
 
 pub(crate) fn decode(line: &[u8]) -> Result<Record, &'static str> {
-    let complete = line.strip_suffix(b"\n");
-    let mut parts = complete.unwrap_or(line).splitn(4, |byte| *byte == b' ');
-    let version = parts.next().ok_or("missing format version")?;
-    let keyed = version == KEYED_VERSION.as_bytes();
-    if !keyed && version != VERSION.as_bytes() {
-        // Refuse unknown decimal versions even if the rest of the line is torn.
-        return Err(match version {
-            b"0" => UNSUPPORTED_VERSION,
-            [b'1'..=b'9', rest @ ..] if rest.iter().all(u8::is_ascii_digit) => UNSUPPORTED_VERSION,
-            _ => "invalid format version",
-        });
+    let Some(line) = line.strip_suffix(b"\n") else {
+        return match check_torn_prefix(line, None) {
+            Ok(()) => Err(INCOMPLETE_LINE),
+            Err(reason) => Err(reason),
+        };
+    };
+    if line.first() == Some(&0) {
+        return Err(UNEXPECTED_NUL);
     }
-    if complete.is_none() {
-        return Err("incomplete line");
-    }
-
+    let mut parts = line.splitn(4, |byte| *byte == b' ');
+    let version = parts.next().ok_or(MISSING_VERSION)?;
+    let Some(format) = find_format(version) else {
+        return if is_unsupported_version_token(version) {
+            Err(UNSUPPORTED_VERSION)
+        } else {
+            Err(INVALID_VERSION)
+        };
+    };
     let len = parse_hex(parts.next().ok_or("missing length")?).ok_or("invalid length")?;
     let expected_checksum =
         parse_hex(parts.next().ok_or("missing checksum")?).ok_or("invalid checksum")?;
@@ -93,21 +172,10 @@ pub(crate) fn decode(line: &[u8]) -> Result<Record, &'static str> {
     if json.len() != len as usize || json.len() > MAX_JSON_BYTES {
         return Err("record length mismatch");
     }
-    if checksum(json, keyed) != expected_checksum {
+    if (format.checksum)(format.version, json) != expected_checksum {
         return Err("record checksum mismatch");
     }
-    let record: Record = serde_json::from_slice(json).map_err(|_| "invalid record JSON")?;
-    if record.call.is_some() != keyed {
-        return Err("record version does not match call metadata");
-    }
-    if record
-        .call
-        .as_ref()
-        .is_some_and(|call| !call.has_identity())
-    {
-        return Err("keyed call identity must be nonempty");
-    }
-    Ok(record)
+    (format.decode)(json)
 }
 
 fn parse_hex(bytes: &[u8]) -> Option<u32> {
@@ -117,23 +185,127 @@ fn parse_hex(bytes: &[u8]) -> Option<u32> {
     u32::from_str_radix(std::str::from_utf8(bytes).ok()?, 16).ok()
 }
 
-/// Whether an unterminated last line can be the start of a record whose write
-/// did not finish. Anything else is damage, which is never cut off.
-fn is_torn(line: &[u8]) -> bool {
-    if line.len() > MAX_LINE_BYTES || line.ends_with(b"\n") {
-        return false;
+/// Checks whether an unterminated last line (including block-boundary trailing
+/// NUL padding) can be the start of a valid record in a supported format.
+/// Anything else is damage or an unsupported version, which is never cut off.
+fn check_torn_prefix(line: &[u8], prev_seq: Option<u64>) -> Result<(), &'static str> {
+    if line.ends_with(b"\n") {
+        return Err("record length mismatch");
     }
-    let mut parts = line.splitn(4, |byte| *byte == b' ').skip(1);
-    let len = parts.next().and_then(parse_hex);
-    let checksum = parts.next().and_then(parse_hex);
-    let (Some(len), Some(checksum), Some(json)) = (len, checksum, parts.next()) else {
-        return true;
+    let raw_len = line.len();
+    let trimmed_end = line
+        .iter()
+        .rposition(|&byte| byte != 0)
+        .map_or(0, |at| at + 1);
+    let line = &line[..trimmed_end];
+    if line.is_empty() {
+        if raw_len > MAX_LINE_BYTES {
+            return Err("record length mismatch");
+        }
+        return Ok(());
+    }
+    if line.first() == Some(&0) {
+        return Err(UNEXPECTED_NUL);
+    }
+
+    let Some(first_space) = line.iter().position(|&byte| byte == b' ') else {
+        if FORMATS
+            .iter()
+            .any(|format| format.version.as_bytes().starts_with(line))
+        {
+            return Ok(());
+        }
+        return if is_unsupported_version_token(line) {
+            Err(UNSUPPORTED_VERSION)
+        } else {
+            Err(INVALID_VERSION)
+        };
     };
-    // With the whole header there: a body cut short is shorter than declared,
-    // and one that lacks only the line end has the right checksum.
-    let len = len as usize;
-    len <= MAX_JSON_BYTES
-        && (json.len() < len || (json.len() == len && CHECKSUM.checksum(json) == checksum))
+
+    let version = &line[..first_space];
+    let Some(format) = find_format(version) else {
+        return if is_unsupported_version_token(version) {
+            Err(UNSUPPORTED_VERSION)
+        } else {
+            Err(INVALID_VERSION)
+        };
+    };
+
+    if raw_len > MAX_LINE_BYTES {
+        return Err("record length mismatch");
+    }
+    if line.contains(&0) {
+        return Err(UNEXPECTED_NUL);
+    }
+
+    let rest = &line[first_space + 1..];
+    if rest.is_empty() {
+        return Ok(());
+    }
+
+    let Some(second_space) = rest.iter().position(|&byte| byte == b' ') else {
+        return check_hex_len_prefix(rest);
+    };
+
+    let len_bytes = &rest[..second_space];
+    let len = parse_hex(len_bytes).ok_or("invalid length")? as usize;
+    if !(2..=MAX_JSON_BYTES).contains(&len) {
+        return Err("record length mismatch");
+    }
+
+    let rest = &rest[second_space + 1..];
+    if rest.is_empty() {
+        return Ok(());
+    }
+
+    let Some(third_space) = rest.iter().position(|&byte| byte == b' ') else {
+        if rest.len() <= 8 && rest.iter().all(u8::is_ascii_hexdigit) {
+            return Ok(());
+        }
+        return Err("invalid checksum");
+    };
+
+    let crc_bytes = &rest[..third_space];
+    let checksum = parse_hex(crc_bytes).ok_or("invalid checksum")?;
+    let json = &rest[third_space + 1..];
+    if json.is_empty() {
+        return Ok(());
+    }
+    if !json.starts_with(b"{") {
+        return Err("invalid record JSON");
+    }
+    if let Err(error) = std::str::from_utf8(json)
+        && error.error_len().is_some()
+    {
+        return Err("invalid record JSON");
+    }
+    if json.len() < len {
+        return Ok(());
+    }
+    if json.len() > len {
+        return Err("record length mismatch");
+    }
+    if (format.checksum)(format.version, json) != checksum {
+        return Err("record checksum mismatch");
+    }
+    let record = (format.decode)(json)?;
+    if let Some(previous) = prev_seq {
+        verify(&record, previous)?;
+    }
+    Ok(())
+}
+
+fn check_hex_len_prefix(bytes: &[u8]) -> Result<(), &'static str> {
+    if bytes.len() > 8 || !bytes.iter().all(u8::is_ascii_hexdigit) {
+        return Err("invalid length");
+    }
+    let mut padded = [b'0'; 8];
+    padded[..bytes.len()].copy_from_slice(bytes);
+    let min_len = parse_hex(&padded).ok_or("invalid length")? as usize;
+    if min_len > MAX_JSON_BYTES || (bytes.len() == 8 && min_len < 2) {
+        return Err("record length mismatch");
+    }
+    Ok(())
 }
 
 /// Visits the journal's verified records in order, starting at sequence one.
@@ -222,6 +394,14 @@ pub(crate) fn inspect(
             }) {
                 Ok(record) => record,
                 Err(reason) => {
+                    let reason = if index + 1 == count && reason == INCOMPLETE_LINE {
+                        match check_torn_prefix(&line, Some(seq)) {
+                            Ok(()) => INCOMPLETE_LINE,
+                            Err(seq_reason) => seq_reason,
+                        }
+                    } else {
+                        reason
+                    };
                     let error = if reason == UNSUPPORTED_VERSION {
                         Error::UnsupportedVersion {
                             segment: number,
@@ -234,7 +414,7 @@ pub(crate) fn inspect(
                             reason,
                         }
                     };
-                    if index + 1 < count || reason != "incomplete line" || !is_torn(&line) {
+                    if index + 1 < count || reason != INCOMPLETE_LINE {
                         return Err(error);
                     }
                     torn = Some(error);
@@ -291,7 +471,8 @@ struct Segment {
 }
 
 impl Segment {
-    /// Takes up the last segment found at open, cutting off a torn record.
+    /// Takes up the last segment found at open, cutting off a torn record and
+    /// making every replayed byte durable before new commits are accepted.
     fn resume(directory: &Path, position: Position, torn: bool) -> Result<Self, Error> {
         let path = directory.join(segment_name(position.number));
         let file = if position.bytes == 0 {
@@ -305,13 +486,12 @@ impl Segment {
             if torn {
                 file.truncate(position.bytes)?;
             }
-            // Replay can see records left in the OS cache by a stopped process.
-            if let Err(error) = file.sync() {
-                // The failed sync may have given up on them. Make them waiting
-                // writes again, so that the next start's sync covers them.
-                let _ = file.rewrite();
-                return Err(error.into());
-            }
+            // Replay can see records left in the OS cache by a stopped process,
+            // including bytes whose dirty state was cleared by an earlier failed
+            // sync before cleanup ran. Rewriting marks the entire kept prefix as
+            // waiting writes again so this sync covers every replayed byte.
+            file.rewrite()?;
+            file.sync()?;
             file
         };
         Ok(Self {
@@ -325,11 +505,21 @@ impl Segment {
 pub(crate) struct Journal {
     directory: PathBuf,
     active: Option<Segment>,
+    fault: FaultGate,
     pub(crate) segment_bytes: u64,
 }
 
 impl Journal {
+    #[cfg(test)]
     pub(crate) fn open(directory: &Path, replay: impl FnMut(Record)) -> Result<Self, Error> {
+        Self::open_with_fault(directory, FaultGate::default(), replay)
+    }
+
+    pub(crate) fn open_with_fault(
+        directory: &Path,
+        fault: FaultGate,
+        replay: impl FnMut(Record),
+    ) -> Result<Self, Error> {
         let found = inspect(directory, replay)?;
         let torn = found.torn.is_some();
         let active = found
@@ -340,6 +530,7 @@ impl Journal {
         Ok(Self {
             directory: directory.to_owned(),
             active,
+            fault,
             segment_bytes: SEGMENT_BYTES,
         })
     }
@@ -349,21 +540,33 @@ impl Journal {
         &mut self,
         lines: impl Iterator<Item = &'a [u8]>,
     ) -> io::Result<()> {
-        let result = self.write_batch(lines);
+        if self.fault.is_faulted() {
+            return Err(io::Error::other("store_fault"));
+        }
+        let mut touched = false;
+        let result = self.write_batch(lines, &mut touched);
         if result.is_err()
+            && touched
             && let Some(active) = &mut self.active
         {
-            // Nothing of the batch is acknowledged. After a failed sync its
-            // bytes can stay visible and never reach the disk, and a restart
-            // would build on them. Cut them off.
+            // Nothing of the batch is acknowledged. After a failed write or
+            // sync its bytes can stay visible and never reach the disk, and a
+            // restart would build on them. Cut them off.
             let _ = active.file.truncate(active.synced);
         }
         result
     }
 
-    fn write_batch<'a>(&mut self, lines: impl Iterator<Item = &'a [u8]>) -> io::Result<()> {
+    fn write_batch<'a>(
+        &mut self,
+        lines: impl Iterator<Item = &'a [u8]>,
+        touched: &mut bool,
+    ) -> io::Result<()> {
         let mut wrote_segment = false;
         for line in lines {
+            if self.fault.is_faulted() {
+                return Err(io::Error::other("store_fault"));
+            }
             let bytes = line.len() as u64;
             let active = match &mut self.active {
                 Some(segment)
@@ -385,7 +588,14 @@ impl Journal {
                     } else {
                         1
                     };
+                    if self.fault.is_faulted() {
+                        return Err(io::Error::other("store_fault"));
+                    }
                     let file = AppendFile::create(&self.directory.join(segment_name(number)))?;
+                    if self.fault.is_faulted() {
+                        let _ = files::remove(&self.directory.join(segment_name(number)));
+                        return Err(io::Error::other("store_fault"));
+                    }
                     files::sync_directory(&self.directory)?;
                     slot.insert(Segment {
                         position: Position { number, bytes: 0 },
@@ -394,12 +604,19 @@ impl Journal {
                     })
                 }
             };
+            if self.fault.is_faulted() {
+                return Err(io::Error::other("store_fault"));
+            }
+            *touched = true;
             active.file.append(line)?;
             active.position.bytes += bytes;
             wrote_segment = true;
         }
 
         if wrote_segment && let Some(active) = &mut self.active {
+            if self.fault.is_faulted() {
+                return Err(io::Error::other("store_fault"));
+            }
             active.file.sync()?;
             active.synced = active.position.bytes;
         }
@@ -558,7 +775,7 @@ mod tests {
 
     #[test]
     fn opening_and_rolling_segments_sync_in_order() {
-        use files::Operation::{Append, Create, SyncDirectory, SyncFile};
+        use files::Operation::{Append, Create, Rewrite, SyncDirectory, SyncFile};
 
         let directory = tempdir().unwrap();
         let dir = directory.path();
@@ -572,7 +789,11 @@ mod tests {
         let open = files::capture(|| journal = Some(Journal::open(dir, |_| {}).unwrap()));
         assert_eq!(
             open,
-            [(SyncFile, first.clone()), (SyncDirectory, dir.to_owned())]
+            [
+                (Rewrite, first.clone()),
+                (SyncFile, first.clone()),
+                (SyncDirectory, dir.to_owned()),
+            ]
         );
         let mut journal = journal.unwrap();
         journal.segment_bytes = lines[0].len() as u64;
@@ -683,7 +904,8 @@ mod tests {
     }
 
     fn fixture_line(version: &str, json: &[u8]) -> Vec<u8> {
-        let checksum = checksum(json, version == KEYED_VERSION);
+        let format = find_format(version.as_bytes()).expect("supported fixture version");
+        let checksum = (format.checksum)(format.version, json);
         let mut line = format!("{version} {:08x} {checksum:08x} ", json.len()).into_bytes();
         line.extend_from_slice(json);
         line.push(b'\n');
@@ -791,9 +1013,11 @@ mod tests {
         assert_eq!(decode(&encode(&largest).unwrap()).unwrap(), largest);
 
         let oversized = record(1, json!("x".repeat(MAX_JSON_BYTES - overhead + 1)));
+        let format = format_for(&oversized);
         let json = serde_json::to_vec(&oversized).unwrap();
-        let checksum = CHECKSUM.checksum(&json);
-        let mut line = format!("{VERSION} {:08x} {checksum:08x} ", json.len()).into_bytes();
+        let checksum = (format.checksum)(format.version, &json);
+        let mut line =
+            format!("{} {:08x} {checksum:08x} ", format.version, json.len()).into_bytes();
         line.extend_from_slice(&json);
         line.push(b'\n');
         assert_eq!(decode(&line), Err("record length mismatch"));

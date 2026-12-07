@@ -2,12 +2,16 @@
 //!
 //! A torn record at the very end was never acknowledged, and opening the
 //! committer cuts it off. Any other failure of verification starts the store
-//! read-only on the verified prefix until a person has run [`repair`].
+//! read-only on the verified prefix until a person has run [`repair`] (or
+//! [`run_repair`], the library entry point for `seam store repair`).
 
 use std::{
-    io::{BufRead, Read},
+    fmt,
+    io::{self, BufRead, Read},
     path::{Path, PathBuf},
 };
+
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Committer, Error, Proposer, Record,
@@ -16,6 +20,36 @@ use crate::{
 };
 
 const MISSING: &str = "segment missing";
+const PENDING_FILE: &str = "repair.pending";
+const PENDING_TMP_FILE: &str = "repair.pending.tmp";
+
+const KNOWN_REASONS: &[&str] = &[
+    MISSING,
+    journal::UNSUPPORTED_VERSION,
+    "incomplete line",
+    "missing format version",
+    "invalid format version",
+    "missing length",
+    "invalid length",
+    "missing checksum",
+    "invalid checksum",
+    "missing JSON",
+    "record length mismatch",
+    "record checksum mismatch",
+    "invalid record JSON",
+    "nonconsecutive journal sequence",
+    "commit contains no events",
+    "event object and kind must be nonempty",
+    "event position or time differs from its commit",
+];
+
+fn intern_reason(reason: &str) -> &'static str {
+    KNOWN_REASONS
+        .iter()
+        .copied()
+        .find(|known| *known == reason)
+        .unwrap_or("invalid record")
+}
 
 /// Where verification of a journal stopped.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,8 +64,28 @@ pub struct Damage {
 }
 
 impl Damage {
+    fn into_error(self) -> Error {
+        if self.reason == journal::UNSUPPORTED_VERSION {
+            Error::UnsupportedVersion {
+                segment: self.segment,
+                offset: self.offset,
+            }
+        } else {
+            Error::InvalidRecord {
+                segment: self.segment,
+                offset: self.offset,
+                reason: self.reason,
+            }
+        }
+    }
+
     fn of(error: Error) -> Result<Self, Error> {
         match error {
+            Error::UnsupportedVersion { segment, offset } => Ok(Self {
+                segment,
+                offset,
+                reason: journal::UNSUPPORTED_VERSION,
+            }),
             Error::InvalidRecord {
                 segment,
                 offset,
@@ -51,7 +105,21 @@ impl Damage {
     }
 }
 
+impl fmt::Display for Damage {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "segment {:08}, byte {}: {}",
+            self.segment, self.offset, self.reason
+        )
+    }
+}
+
 /// How a store came up.
+// One value exists per process, at start, so the size of the writable variant
+// (the committer with its retained keys) costs nothing; boxing it would only
+// change how callers match.
+#[allow(clippy::large_enum_variant)]
 pub enum Opened {
     /// The journal verified, after cutting off a torn last record if there was
     /// one.
@@ -74,6 +142,20 @@ impl ReadOnly {
         &self.damage
     }
 
+    /// A submission handle that answers every proposal, keyed retries included,
+    /// with `store_fault`: a read-only store accepts no mutation.
+    #[must_use]
+    pub fn proposer(&self) -> Proposer {
+        Proposer::faulted()
+    }
+
+    /// Operator-facing explanation of why writes are disabled and what command
+    /// to run next.
+    #[must_use]
+    pub fn notice(&self) -> String {
+        self.to_string()
+    }
+
     /// Visits the records of the verified prefix in order.
     ///
     /// # Errors
@@ -85,12 +167,30 @@ impl ReadOnly {
             Ok(()) => Ok(()),
             Err(error) => match Damage::of(error)? {
                 damage if damage == self.damage => Ok(()),
-                damage => Err(Error::InvalidRecord {
-                    segment: damage.segment,
-                    offset: damage.offset,
-                    reason: damage.reason,
-                }),
+                damage => Err(damage.into_error()),
             },
+        }
+    }
+}
+
+impl fmt::Display for ReadOnly {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.damage.reason == journal::UNSUPPORTED_VERSION {
+            write!(
+                formatter,
+                "store started read-only: journal stopped at {} — start a newer seam binary \
+                 that supports this journal format; do not run 'seam store repair' with an \
+                 older binary.",
+                self.damage
+            )
+        } else {
+            write!(
+                formatter,
+                "store started read-only: journal stopped at {} — stop the node and run \
+                 'seam store repair' to inspect the damage, then 'seam store repair --apply' \
+                 to truncate to the verified prefix.",
+                self.damage
+            )
         }
     }
 }
@@ -103,7 +203,28 @@ impl ReadOnly {
 /// Returns an error if the directory cannot be read, holds a segment with an
 /// invalid name, or a file cannot be read, written or synced.
 pub fn open(directory: &Path, incarnation: u64) -> Result<Opened, Error> {
-    match Committer::open(directory, incarnation) {
+    opened(directory, Committer::open(directory, incarnation))
+}
+
+/// Like [`open`], with the key retention window in seconds. Advertise the same
+/// value in `hello`.
+///
+/// # Errors
+///
+/// As [`open`].
+pub fn open_with_key_retention(
+    directory: &Path,
+    incarnation: u64,
+    key_retention_seconds: u64,
+) -> Result<Opened, Error> {
+    opened(
+        directory,
+        Committer::open_with_key_retention(directory, incarnation, key_retention_seconds),
+    )
+}
+
+fn opened(directory: &Path, result: Result<(Committer, Proposer), Error>) -> Result<Opened, Error> {
+    match result {
         Ok((committer, proposer)) => Ok(Opened::Writable(committer, proposer)),
         Err(error) => Ok(Opened::ReadOnly(ReadOnly {
             directory: directory.to_owned(),
@@ -114,15 +235,52 @@ pub fn open(directory: &Path, incarnation: u64) -> Result<Opened, Error> {
 
 /// A part of the journal that cannot be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Unreadable {
-    /// Segment number.
-    pub segment: u64,
-    /// Byte offset in the segment.
-    pub offset: u64,
-    /// Number of bytes; zero for a missing segment.
-    pub length: u64,
-    /// The failed check.
-    pub reason: &'static str,
+pub enum Unreadable {
+    /// A record or trailing span inside a segment that failed validation.
+    Record {
+        /// Segment number.
+        segment: u64,
+        /// Byte offset in the segment.
+        offset: u64,
+        /// Number of bytes in the span.
+        length: u64,
+        /// The failed check.
+        reason: &'static str,
+    },
+    /// One or more consecutive segment files that are absent before a later
+    /// segment.
+    MissingSegments {
+        /// First missing segment number.
+        first: u64,
+        /// Last missing segment number (equal to `first` when one segment is
+        /// missing).
+        last: u64,
+    },
+}
+
+impl fmt::Display for Unreadable {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Record {
+                segment,
+                offset,
+                length,
+                reason,
+            } => write!(
+                formatter,
+                "segment {segment:08}, byte {offset} ({length} bytes): {reason}"
+            ),
+            Self::MissingSegments { first, last } if first == last => {
+                write!(formatter, "segment {first:08}: {MISSING}")
+            }
+            Self::MissingSegments { first, last } => {
+                write!(
+                    formatter,
+                    "segments {first:08}..={last:08}: segments missing"
+                )
+            }
+        }
+    }
 }
 
 /// What a repair would set aside.
@@ -138,6 +296,53 @@ pub struct Report {
     /// themselves. Repair sets them aside too: the journal never continues past
     /// a missing record.
     pub stranded: Vec<u64>,
+}
+
+impl Report {
+    fn unsupported_version(&self) -> Option<(u64, u64)> {
+        if self.damage.reason == journal::UNSUPPORTED_VERSION {
+            return Some((self.damage.segment, self.damage.offset));
+        }
+        for item in &self.unreadable {
+            if let Unreadable::Record {
+                segment,
+                offset,
+                reason,
+                ..
+            } = item
+                && *reason == journal::UNSUPPORTED_VERSION
+            {
+                return Some((*segment, *offset));
+            }
+        }
+        None
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(
+            formatter,
+            "verified prefix ends at sequence {} (stopped at {})",
+            self.last_verified, self.damage
+        )?;
+        writeln!(formatter, "unreadable:")?;
+        for item in &self.unreadable {
+            writeln!(formatter, "  {item}")?;
+        }
+        write!(formatter, "stranded readable commits after damage: ")?;
+        if self.stranded.is_empty() {
+            write!(formatter, "none")
+        } else {
+            for (index, seq) in self.stranded.iter().enumerate() {
+                if index > 0 {
+                    write!(formatter, ", ")?;
+                }
+                write!(formatter, "{seq}")?;
+            }
+            Ok(())
+        }
+    }
 }
 
 /// Looks at a journal without changing it. `None` means there is nothing to
@@ -165,11 +370,9 @@ pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
             continue;
         }
         if segment > expected {
-            report.unreadable.push(Unreadable {
-                segment: expected,
-                offset: 0,
-                length: 0,
-                reason: MISSING,
+            report.unreadable.push(Unreadable::MissingSegments {
+                first: expected,
+                last: segment - 1,
             });
         }
         expected = segment.saturating_add(1);
@@ -195,7 +398,7 @@ pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
                     // The first damaged record may be readable by itself and
                     // wrong only in its place.
                     Ok(seq) if !first => report.stranded.push(seq),
-                    checked => report.unreadable.push(Unreadable {
+                    checked => report.unreadable.push(Unreadable::Record {
                         segment,
                         offset,
                         length,
@@ -223,86 +426,505 @@ pub struct Repaired {
     pub set_aside: Vec<PathBuf>,
 }
 
-/// `seam store repair`: ends the journal at its verified prefix, keeping
-/// everything it takes out in files named `*.damaged` beside the segments.
-/// Show the person [`examine`]'s report first. `None` means there was nothing
-/// to repair.
+impl fmt::Display for Repaired {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(formatter, "{}", self.report)?;
+        write!(
+            formatter,
+            "repaired journal through sequence {}; set aside:",
+            self.report.last_verified
+        )?;
+        for path in &self.set_aside {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            write!(formatter, "\n  {}", name.to_string_lossy())?;
+        }
+        Ok(())
+    }
+}
+
+/// Library entry point for `seam store repair`.
 ///
-/// Call it with the node stopped, holding the exclusive home lock. It can be
-/// run again after any failure. This function performs blocking I/O.
+/// With `apply == false`, inspects `directory`, prints what is healthy or
+/// unreadable to `output`, and modifies nothing on disk. With `apply == true`,
+/// runs [`repair`] and prints the completed repair summary and `*.damaged`
+/// filenames.
+///
+/// Call with the node stopped, holding the exclusive home lock.
 ///
 /// # Errors
 ///
-/// Returns an error if the journal cannot be examined, or a file cannot be
-/// written or synced. The damaged segment is not cut before its copy is
-/// durable.
+/// Returns an error (after printing guidance when a newer format version is
+/// encountered) if the journal contains an unsupported format version, cannot
+/// be read, or cannot be written and synced.
+pub fn run_repair(
+    directory: &Path,
+    apply: bool,
+    output: &mut impl fmt::Write,
+) -> Result<Option<Repaired>, Error> {
+    let write_err = |_| Error::Io(io::Error::other("formatting repair output failed"));
+    let pending_path = directory.join(PENDING_FILE);
+    let has_pending = files::exists(&pending_path)?;
+
+    if !apply {
+        let report = if has_pending {
+            Some(read_pending(&pending_path)?.report.into_report())
+        } else {
+            examine(directory)?
+        };
+        let Some(report) = report else {
+            writeln!(output, "journal is healthy; nothing to repair.").map_err(write_err)?;
+            return Ok(None);
+        };
+        writeln!(output, "{report}").map_err(write_err)?;
+        if let Some((segment, offset)) = report.unsupported_version() {
+            writeln!(
+                output,
+                "cannot repair: segment {segment:08}, byte {offset}: {}. \
+                 Upgrade seam to a binary that reads this journal format.",
+                journal::UNSUPPORTED_VERSION
+            )
+            .map_err(write_err)?;
+            return Err(Error::UnsupportedVersion { segment, offset });
+        }
+        writeln!(
+            output,
+            "run 'seam store repair --apply' with the node stopped to truncate to sequence {} \
+             and keep removed data in *.damaged.",
+            report.last_verified
+        )
+        .map_err(write_err)?;
+        return Ok(None);
+    }
+
+    if !has_pending
+        && let Some(report) = examine(directory)?
+        && let Some((segment, offset)) = report.unsupported_version()
+    {
+        writeln!(output, "{report}").map_err(write_err)?;
+        writeln!(
+            output,
+            "cannot repair: segment {segment:08}, byte {offset}: {}. \
+             Upgrade seam to a binary that reads this journal format.",
+            journal::UNSUPPORTED_VERSION
+        )
+        .map_err(write_err)?;
+        return Err(Error::UnsupportedVersion { segment, offset });
+    }
+
+    match repair(directory)? {
+        Some(repaired) => {
+            writeln!(output, "{repaired}").map_err(write_err)?;
+            Ok(Some(repaired))
+        }
+        None => {
+            writeln!(output, "journal is healthy; nothing to repair.").map_err(write_err)?;
+            Ok(None)
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredDamage {
+    segment: u64,
+    offset: u64,
+    reason: String,
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredUnreadable {
+    Record {
+        segment: u64,
+        offset: u64,
+        length: u64,
+        reason: String,
+    },
+    MissingSegments {
+        first: u64,
+        last: u64,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredReport {
+    damage: StoredDamage,
+    last_verified: u64,
+    unreadable: Vec<StoredUnreadable>,
+    stranded: Vec<u64>,
+}
+
+impl StoredReport {
+    fn from_report(report: &Report) -> Self {
+        Self {
+            damage: StoredDamage {
+                segment: report.damage.segment,
+                offset: report.damage.offset,
+                reason: report.damage.reason.to_owned(),
+            },
+            last_verified: report.last_verified,
+            unreadable: report
+                .unreadable
+                .iter()
+                .map(|item| match item {
+                    Unreadable::Record {
+                        segment,
+                        offset,
+                        length,
+                        reason,
+                    } => StoredUnreadable::Record {
+                        segment: *segment,
+                        offset: *offset,
+                        length: *length,
+                        reason: (*reason).to_owned(),
+                    },
+                    Unreadable::MissingSegments { first, last } => {
+                        StoredUnreadable::MissingSegments {
+                            first: *first,
+                            last: *last,
+                        }
+                    }
+                })
+                .collect(),
+            stranded: report.stranded.clone(),
+        }
+    }
+
+    fn into_report(self) -> Report {
+        Report {
+            damage: Damage {
+                segment: self.damage.segment,
+                offset: self.damage.offset,
+                reason: intern_reason(&self.damage.reason),
+            },
+            last_verified: self.last_verified,
+            unreadable: self
+                .unreadable
+                .into_iter()
+                .map(|item| match item {
+                    StoredUnreadable::Record {
+                        segment,
+                        offset,
+                        length,
+                        reason,
+                    } => Unreadable::Record {
+                        segment,
+                        offset,
+                        length,
+                        reason: intern_reason(&reason),
+                    },
+                    StoredUnreadable::MissingSegments { first, last } => {
+                        Unreadable::MissingSegments { first, last }
+                    }
+                })
+                .collect(),
+            stranded: self.stranded,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct DamagedTarget {
+    segment_path: PathBuf,
+    staging_path: PathBuf,
+    final_path: PathBuf,
+    offset: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct LaterTarget {
+    segment_path: PathBuf,
+    staging_path: PathBuf,
+    final_path: PathBuf,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PendingRepair {
+    report: StoredReport,
+    damaged: Option<DamagedTarget>,
+    later: Vec<LaterTarget>,
+}
+
+fn read_pending(path: &Path) -> Result<PendingRepair, Error> {
+    let bytes = files::read(path)?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+/// `seam store repair`: ends the journal at its verified prefix, keeping
+/// everything it takes out in files named `*.damaged` beside the segments.
+/// Show the person [`examine`]'s report first (or call [`run_repair`]). `None`
+/// means there was nothing to repair.
+///
+/// Call it with the node stopped, holding the exclusive home lock. It refuses
+/// to modify a journal containing an unsupported format version, validates that
+/// target segments are writable before changing the namespace, and can be run
+/// again after any failure, reporting the repair until its changes are durable.
+/// This function performs blocking I/O.
+///
+/// # Errors
+///
+/// Returns an error if the journal cannot be examined, contains an unsupported
+/// format version, or a file cannot be written or synced. The damaged segment
+/// is not cut before its copy is durable.
 pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
+    let all_segments = journal::segments(directory)?;
+    let pending_path = directory.join(PENDING_FILE);
+    if files::exists(&pending_path)? {
+        let pending = read_pending(&pending_path)?;
+        return finish_repair(directory, &pending_path, pending, true);
+    }
+
     let Some(report) = examine(directory)? else {
+        finish_orphan_staging(directory)?;
         return Ok(None);
     };
-    let mut damaged = None;
-    let mut later = Vec::new();
-    for (number, path) in journal::segments(directory)? {
+    if let Some((segment, offset)) = report.unsupported_version() {
+        return Err(Error::UnsupportedVersion { segment, offset });
+    }
+
+    let mut damaged_segment = None;
+    let mut later_segments = Vec::new();
+    for (number, path) in all_segments {
         if number == report.damage.segment {
-            damaged = Some(path);
+            damaged_segment = Some(path);
         } else if number > report.damage.segment {
-            later.push(path);
+            later_segments.push(path);
         }
     }
 
-    // Damage stays in place until all of this is durable, so stopping part way
-    // leaves a journal that is still read-only.
-    let mut renamed = Vec::new();
-    let mut moved = Ok(());
-    for path in later {
-        let to = free_name(&path)?;
-        renamed.push((path.clone(), to.clone()));
-        moved = files::rename(&path, &to);
-        if moved.is_err() {
-            break;
+    // Validate that the damaged segment can be opened for writing and read its
+    // contents before creating copies or changing any filenames in `directory`.
+    let damaged_prepared = match damaged_segment {
+        Some(segment_path) => {
+            let _writable_check = AppendFile::open(&segment_path)?;
+            let content = files::read(&segment_path)?;
+            let (staging_path, final_path) = free_pair(&segment_path)?;
+            Some((segment_path, content, staging_path, final_path))
         }
+        None => None,
+    };
+
+    let mut later = Vec::with_capacity(later_segments.len());
+    for segment_path in later_segments {
+        let (staging_path, final_path) = free_pair(&segment_path)?;
+        later.push(LaterTarget {
+            segment_path,
+            staging_path,
+            final_path,
+        });
     }
-    if !renamed.is_empty()
-        && let Err(error) = moved.and_then(|()| files::sync_directory(directory))
+
+    let pending_tmp = directory.join(PENDING_TMP_FILE);
+    if files::exists(&pending_tmp)? {
+        files::remove(&pending_tmp)?;
+    }
+
+    let damaged = if let Some((segment_path, content, staging_path, final_path)) = damaged_prepared
     {
-        // A name whose sync failed may never become durable, and a later run
-        // would not touch it again. Put the names back so that it does.
-        for (from, to) in renamed.iter().rev() {
-            let _ = files::rename(to, from);
-        }
-        return Err(error.into());
-    }
-    let mut set_aside: Vec<_> = renamed.into_iter().map(|(_, to)| to).collect();
-
-    if let Some(path) = damaged {
-        let copy = free_name(&path)?;
-        let content = files::read(&path)?;
-        let copied = AppendFile::create(&copy).and_then(|mut file| {
+        let copied = AppendFile::create(&staging_path).and_then(|mut file| {
             file.append(&content)?;
             file.sync()?;
             files::sync_directory(directory)
         });
         if let Err(error) = copied {
-            let _ = files::remove(&copy);
+            let _ = files::remove(&staging_path);
             return Err(error.into());
         }
-        let mut file = AppendFile::open(&path)?;
-        file.truncate(report.damage.offset)?;
-        file.sync()?;
-        set_aside.insert(0, copy);
+        Some(DamagedTarget {
+            segment_path,
+            staging_path,
+            final_path,
+            offset: report.damage.offset,
+        })
+    } else {
+        None
+    };
+
+    let pending = PendingRepair {
+        report: StoredReport::from_report(&report),
+        damaged,
+        later,
+    };
+    let pending_bytes = serde_json::to_vec(&pending)?;
+    let staged_pending = AppendFile::create(&pending_tmp).and_then(|mut file| {
+        file.append(&pending_bytes)?;
+        file.sync()
+    });
+    if let Err(error) = staged_pending {
+        let _ = files::remove(&pending_tmp);
+        if let Some(target) = &pending.damaged {
+            let _ = files::remove(&target.staging_path);
+        }
+        return Err(error.into());
     }
-    Ok(Some(Repaired { report, set_aside }))
+    if let Err(error) =
+        files::rename(&pending_tmp, &pending_path).and_then(|()| files::sync_directory(directory))
+    {
+        let _ = files::remove(&pending_tmp);
+        let _ = files::remove(&pending_path);
+        if let Some(target) = &pending.damaged {
+            let _ = files::remove(&target.staging_path);
+        }
+        return Err(error.into());
+    }
+
+    finish_repair(directory, &pending_path, pending, false)
 }
 
-/// A name beside `segment` that is not taken and is not a segment's.
-fn free_name(segment: &Path) -> Result<PathBuf, Error> {
+fn finish_repair(
+    directory: &Path,
+    pending_path: &Path,
+    pending: PendingRepair,
+    is_retry: bool,
+) -> Result<Option<Repaired>, Error> {
+    if !pending.later.is_empty() {
+        let mut moved = Vec::new();
+        let mut move_error = None;
+        for item in &pending.later {
+            let step = if files::exists(&item.segment_path)? {
+                files::rename(&item.segment_path, &item.staging_path)
+            } else if is_retry && files::exists(&item.staging_path)? {
+                files::rename(&item.staging_path, &item.segment_path)
+                    .and_then(|()| files::rename(&item.segment_path, &item.staging_path))
+            } else {
+                Ok(())
+            };
+            match step {
+                Ok(()) => moved.push(item),
+                Err(error) => {
+                    move_error = Some(error);
+                    break;
+                }
+            }
+        }
+        if let Err(error) = move_error.map_or_else(|| files::sync_directory(directory), Err) {
+            for item in moved.into_iter().rev() {
+                if files::exists(&item.staging_path).unwrap_or(false) {
+                    let _ = files::rename(&item.staging_path, &item.segment_path);
+                }
+            }
+            return Err(error.into());
+        }
+    }
+
+    if let Some(target) = &pending.damaged {
+        let backup = if files::exists(&target.staging_path)? {
+            files::read(&target.staging_path)?
+        } else {
+            files::read(&target.final_path)?
+        };
+        let mut file = AppendFile::open(&target.segment_path)?;
+        file.truncate(target.offset)?;
+        let synced = if is_retry {
+            file.rewrite().and_then(|()| file.sync())
+        } else {
+            file.sync()
+        };
+        if let Err(error) = synced {
+            // Restore the original bytes visibly if the process is still alive
+            // so inspection and retry continue to observe the un-synced state.
+            let _ = file.truncate(0).and_then(|()| file.append(&backup));
+            return Err(error.into());
+        }
+    }
+
+    let pending_bytes = files::read(pending_path)?;
+    let mut set_aside = Vec::new();
+    let mut finalized: Vec<(&Path, &Path)> = Vec::new();
+    let mut finalize_error = None;
+
+    let all_targets = pending
+        .damaged
+        .iter()
+        .map(|d| (d.staging_path.as_path(), d.final_path.as_path()))
+        .chain(
+            pending
+                .later
+                .iter()
+                .map(|l| (l.staging_path.as_path(), l.final_path.as_path())),
+        );
+
+    for (staging, final_path) in all_targets {
+        let step = if files::exists(staging)? {
+            files::rename(staging, final_path)
+        } else if is_retry && files::exists(final_path)? {
+            files::rename(final_path, staging).and_then(|()| files::rename(staging, final_path))
+        } else {
+            Ok(())
+        };
+        match step {
+            Ok(()) => {
+                finalized.push((staging, final_path));
+                set_aside.push(final_path.to_owned());
+            }
+            Err(error) => {
+                finalize_error = Some(error);
+                break;
+            }
+        }
+    }
+
+    let finished = match finalize_error {
+        Some(error) => Err(error),
+        None => files::remove(pending_path).and_then(|()| files::sync_directory(directory)),
+    };
+
+    if let Err(error) = finished {
+        for (staging, final_path) in finalized.into_iter().rev() {
+            if files::exists(final_path).unwrap_or(false) {
+                let _ = files::rename(final_path, staging);
+            }
+        }
+        if !files::exists(pending_path).unwrap_or(false)
+            && let Ok(mut restored) = AppendFile::create(pending_path)
+        {
+            let _ = restored.append(&pending_bytes);
+            let _ = restored.sync();
+        }
+        return Err(error.into());
+    }
+
+    Ok(Some(Repaired {
+        report: pending.report.into_report(),
+        set_aside,
+    }))
+}
+
+fn finish_orphan_staging(directory: &Path) -> Result<(), Error> {
+    let mut staged = Vec::new();
+    for entry in files::entries(directory)? {
+        let path = entry?;
+        if path.extension().is_some_and(|ext| ext == "repair") {
+            staged.push(path);
+        }
+    }
+    if staged.is_empty() {
+        return Ok(());
+    }
+    staged.sort_unstable();
+    for path in staged {
+        let mut final_path = path.clone();
+        final_path.set_extension("damaged");
+        if !files::exists(&final_path)? {
+            files::rename(&path, &final_path)?;
+        }
+    }
+    files::sync_directory(directory)?;
+    Ok(())
+}
+
+/// An unused `(*.N.repair, *.N.damaged)` pair beside `segment`.
+fn free_pair(segment: &Path) -> Result<(PathBuf, PathBuf), Error> {
     let mut number = 1u32;
     loop {
-        let mut name = segment.as_os_str().to_owned();
-        name.push(format!(".{number}.damaged"));
-        let name = PathBuf::from(name);
-        if !files::exists(&name)? {
-            return Ok(name);
+        let mut staging = segment.as_os_str().to_owned();
+        staging.push(format!(".{number}.repair"));
+        let staging = PathBuf::from(staging);
+
+        let mut final_name = segment.as_os_str().to_owned();
+        final_name.push(format!(".{number}.damaged"));
+        let final_name = PathBuf::from(final_name);
+
+        if !files::exists(&staging)? && !files::exists(&final_name)? {
+            return Ok((staging, final_name));
         }
         number += 1;
     }

@@ -65,6 +65,7 @@ jobs:
             ~/.cargo/registry
           key: ${{ steps.tools.outputs.cache-primary-key }}
 
+      # The full check builds rustdoc and the book.
       - run: cargo xtask check
 
   windows:

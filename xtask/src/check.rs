@@ -89,6 +89,9 @@ pub fn run(fast: bool) -> Result<(), String> {
         if !status.success() {
             return Err(format!("check failed at `{line}`"));
         }
+        if args[0] == "doc" {
+            crate::docs::run()?;
+        }
     }
     println!("\nAll checks passed.");
     Ok(())

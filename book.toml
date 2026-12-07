@@ -6,3 +6,11 @@ src = "docs"
 [build]
 build-dir = "target/book"
 create-missing = false
+# Keep source chapter paths intact when checking the rendered chapter list.
+use-default-preprocessors = false
+
+[preprocessor.links]
+
+[output.html]
+
+[output.markdown]

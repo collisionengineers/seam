@@ -40,3 +40,5 @@ Use `@N` after the API to account for exactly N occurrences. The scanner checks 
 definitions and calls across crates and checks paths and literals in attributes. Exceptions for
 unknown dependency macros, including attribute macros and derives, name the macro and file.
 An unscanned workspace member needs an entry naming the package and its manifest.
+Build the book with `cargo xtask docs` after setup. Open `target/book/html/index.html`. The full
+`cargo xtask check` builds it too.

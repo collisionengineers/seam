@@ -1,6 +1,7 @@
 //! Developer tasks of Seam, run as `cargo xtask <task>`.
 
 mod check;
+mod docs;
 mod doctor;
 mod fuzz;
 mod parse;
@@ -27,6 +28,7 @@ Usage: cargo xtask <task>
 enum Task {
     Help,
     Doctor,
+    Docs,
     Setup,
     Check {
         fast: bool,
@@ -43,6 +45,7 @@ fn task(args: &[&str]) -> Option<Task> {
     match args {
         [] | ["help" | "--help" | "-h"] => Some(Task::Help),
         ["doctor"] => Some(Task::Doctor),
+        ["docs"] => Some(Task::Docs),
         ["setup"] => Some(Task::Setup),
         ["check"] => Some(Task::Check { fast: false }),
         ["check", "--fast"] => Some(Task::Check { fast: true }),
@@ -92,10 +95,11 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match task(&args) {
         Some(Task::Help) => {
-            print!("{USAGE}");
+            print!("{USAGE}{}", docs::HELP);
             Ok(())
         }
         Some(Task::Doctor) => doctor::run(),
+        Some(Task::Docs) => docs::run(),
         Some(Task::Setup) => setup::run(),
         Some(Task::Check { fast }) => check::run(fast),
         Some(Task::Fuzz {
@@ -105,8 +109,9 @@ fn main() -> ExitCode {
         }) => fuzz::run(target.as_deref(), seconds, seed),
         None => {
             eprint!(
-                "xtask: cannot make sense of `{}`\n\n{USAGE}",
-                args.join(" ")
+                "xtask: cannot make sense of `{}`\n\n{USAGE}{}",
+                args.join(" "),
+                docs::HELP
             );
             return ExitCode::from(2);
         }
@@ -128,6 +133,7 @@ mod tests {
     fn the_arguments() {
         assert_eq!(task(&[]), Some(Task::Help));
         assert_eq!(task(&["doctor"]), Some(Task::Doctor));
+        assert_eq!(task(&["docs"]), Some(Task::Docs));
         assert_eq!(task(&["check"]), Some(Task::Check { fast: false }));
         assert_eq!(task(&["check", "--fast"]), Some(Task::Check { fast: true }));
         assert_eq!(task(&["check", "--quick"]), None);

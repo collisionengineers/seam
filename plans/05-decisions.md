@@ -68,15 +68,15 @@ The owner answered the five questions that were open after the first round. M0 s
 
 ### Answered on 2026-12-07
 
-The owner answered the three questions of the artifacts plan ([32](areas/32-artifacts.md), the design in [research/artifacts-design.md](research/artifacts-design.md)), each as recommended. The first means artifacts need no host page; N13, about the host page for MCP Apps, stays open.
+The owner answered the questions of the artifacts plan ([32](areas/32-artifacts.md), the design in [research/artifacts-design.md](research/artifacts-design.md)), each as recommended; the plan splits them into N25 to N29. The first means artifacts need no host page; N13, about the host page for MCP Apps, stays open.
 
 | # | Question | Answer | What follows |
 |---|---|---|---|
-| N25 | Where is a page shown: the system browser (A), a web view in the app (B), or no pages (C)? | **A: the system browser, read-only.** Seam writes no HTML or script of its own, and the desktop app never renders HTML. | No host page is needed for artifacts (N13 stays open for MCP Apps, `29/MC15a` and `29/MC15e`). [22](areas/22-desktop-app.md) says "the app never renders HTML; it may serve an artifact to the system browser" and drops its Later row on an embedded web preview. `seam-preview` and `seam-sys::open_url` (`32/A3b`). A web view is looked at again after M6 only if leaving the window hurts. |
-| N26 | How are the answers entered? | **In Seam's own controls, or typed in the page, pasted and confirmed in Seam** (*Paste answers*). | `32/A2a`, `32/A3a`. A page can never answer for the operator; what counts as the operator's answer is shown by Seam, in Seam's words, before it is saved. |
-| N27 | What does "on any PC" mean? | **A paired Seam client with an artifacts-only grant, at M5b.** Copy the `seam` program to the PC, `seam join CODE`. | `20/N17` adds the fifth pairing choice; the client is the M3 client. The relay stays blind. |
+| N25 | Where is a page shown: the system browser (A), a web view in the app (B), or no pages (C)? | **A: the system browser, read-only.** Seam writes no HTML or script of its own, and the desktop app never renders HTML. | No host page is needed for artifacts (N13 stays open for MCP Apps, `29/MC15a` and `29/MC15e`). [22](areas/22-desktop-app.md) says "the app never renders HTML; it may serve an artifact to the system browser", and its Later column says a web view is looked at again after M6, only if leaving the window hurts. `seam-preview` and `seam-sys::open_url` (`32/A3b`). |
+| N26 | How are the answers entered? | **In Seam's own controls, or typed in the page, pasted and confirmed in Seam** (*Paste answers*). | The one `ask` of `14/A12` and `32/A3a`. A page can never answer for the operator; what counts as the operator's answer is shown by Seam, in Seam's words, bound to the question the person saw, before it is saved. |
+| N27 | What does "on any PC" mean? | **A paired Seam client with an artifacts-only grant, at M5b.** Copy the `seam` program to the PC, `seam join CODE`. | `20/N17` adds the fifth pairing choice; the client is the M3 client. The relay stays blind. A Windows PC uses the desktop app (`22/D13`, M6) until [24](areas/24-windows.md) builds a terminal client. |
 | N28 | What stays for a PC that can run no program, and is a client built to run in a browser? | **A read-only share through the owner's own proxy or an ssh forward. No browser-based client.** | `32/A5`. A browser client would be first-party HTML and a second mesh implementation. |
-| N29 | Answering on a PC that can run nothing? | **Not for now.** | `32/A6`, a script-free answer page drawn by Seam, is built only if the owner says they often need it. It would be Seam's first HTML, so it also needs the owner's word on that. |
+| N29 | Answering on a PC that can run nothing? | **Not for now.** | `32/A6` (unscheduled), a script-free answer page drawn by Seam, is built only if the owner says they often need it. It would be Seam's first HTML, so it also needs the owner's word on that. |
 
 ### Open now
 

@@ -63,7 +63,7 @@ A message says what it is, so that agents do not wake each other for nothing (al
 - `kind`: `request` (an answer is expected), `answer` (linked to its request), `progress` (never wakes the reader; shown at its next turn), `notice` (a broadcast or a relayed message: no automatic reply), `handover` (work changes owner).
 - The sender gets a **receipt that says how it landed**: delivered into a running turn, queued for the next turn, woke an idle agent, or held because the reader is stopped.
 - A **wake budget** per pair of agents: how many times one agent may wake another within a turn of its lead before further messages are queued and the lead is told. It is in the same ledger as money and tokens.
-- A finished subagent stays addressable: it is parked with its context and a message to it revives it, so a follow-up question does not need a new agent that has to be told everything again. Guests cannot be parked this way. A person's answer to a parked agent's question ([32](32-artifacts.md)) revives it the same way, once for each **Send**.
+- A finished subagent stays addressable: it is parked with its context and a message to it revives it, so a follow-up question does not need a new agent that has to be told everything again. Guests cannot be parked this way. A person's answer to a parked agent's question (`14/A12`, [32](32-artifacts.md)) revives it the same way, once for each **Send**.
 
 ### Code hand-over
 

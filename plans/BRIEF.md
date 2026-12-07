@@ -49,7 +49,7 @@ Added on 2026-12-06, when the build started:
 
 Added on 2026-12-07:
 
-33. **Artifacts for the operator, and answers coming back**: "agents can create these artifacts and share them for the operator either within the desktop app or on any pc. And the answers to any questions can go into the agent or on the agents shared space." It must be "easy and user friendly". The artifacts the owner showed are HTML pages with questions in them; planned in [areas/32](areas/32-artifacts.md).
+33. **Artifacts for the operator, and answers coming back**: "agents can create these artifacts and share them for the operator either within the desktop app or on any pc, over Seam's own mesh network. And the answers to any questions can go into the agent or on the agents shared space." It must be "easy and user friendly". The artifacts the owner showed are HTML pages with questions in them, and a page's questions are answered where the person is, in Seam's own controls. Planned in [areas/32](areas/32-artifacts.md); the owner's answers are N25 to N29 in [05](05-decisions.md#answered-on-2026-12-07).
 
 ## Where things are
 

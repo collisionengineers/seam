@@ -10,10 +10,10 @@ It is one more client of the protocol. It has no private interface to the node.
 |---|---|---|
 | Connect to a node: local (WSL on the same PC) and over the mesh; pairing; several nodes | Linux and macOS builds (the code is portable; we test Windows first) | The app never renders HTML; it may serve an artifact to the system browser ([32](32-artifacts.md)) |
 | Terminal panes: GPU-drawn grid, input, mouse, selection, copy/paste, scrollback | Local panes on the Windows machine itself (needs the Windows node: [areas/24](24-windows.md)) | The app holding state the node needs |
-| Agent panes: transcript as formatted text, tool calls, diffs, images; composer with Windows input methods | Voice input; a phone app | |
-| Layout: sessions, windows, splits, tabs, zoom, the pane wall (live thumbnails) | Session and team timeline with replay (`23/V10`, M8) | |
-| Views: approval inbox, team tree, task board, mail, jobs and workflow runs, usage and cost, network map, node list, the artifact card and its question panel with *Open* (`22/D13`) | Editing files in the app | |
-| Notifications (Windows toasts) for approvals, finished turns, failures | | |
+| Agent panes: transcript as formatted text, tool calls, diffs, images; composer with Windows input methods | Embedded web preview of a named port; a web view for artifacts: looked at again after M6, only if leaving the window hurts ([32](32-artifacts.md), N25) | |
+| Layout: sessions, windows, splits, tabs, zoom, the pane wall (live thumbnails) | Voice input; a phone app | |
+| Views: approval inbox, team tree, task board, mail, jobs and workflow runs, usage and cost, network map, node list, the artifact card and its question panel with *Open* (`22/D13`) | Session and team timeline with replay (`23/V10`, M8) | |
+| Notifications (Windows toasts) for approvals, finished turns, failures | Editing files in the app | |
 | Command palette, key bindings shared with the terminal client where they make sense | | |
 | Installer, auto-update with rollback, key in the Windows credential store | | |
 
@@ -122,7 +122,7 @@ The partner proposed `egui` with input methods as the risk to test first; my exp
 | D10 | Installer, signed updates with version check and rollback | xtask, desktop | D4b, release key (05 O10) | update, failed update and rollback tested on a clean Windows machine; an unsigned or older package is refused |
 | D11 | Accessibility: keyboard reaches everything; a screen reader reads the transcript, the inbox and the menus; contrast in both themes | desktop | D6 | those three are met (they are the minimum, not "findings listed"); anything further found is fixed or decided with the owner |
 | D12 | Usability pass with the owner and a newcomer (26/U16) | desktop | D9 | the task list is completed without documentation |
-| D13 | Artifacts: the card, the question panel beside the page, *Open* to the system browser ([32](32-artifacts.md)) | desktop, client | D6, `32/A3a`, `32/A3b` | the scripted tests of `32/A3a` pass against the desktop's view models; *Open* starts the system browser through `seam-sys::open_url` (a fake opener in the test); a dependency check fails if `seam-desktop` links a web-view crate |
+| D13 | Artifacts: the card, the question panel in the app, *Open* showing the page in the separate browser; the desktop as the Windows "any PC" client ([32](32-artifacts.md); M6, 2 days) | desktop, client | D5, D6, `32/A3a`, `32/A3b`, `32/A3c`, `20/N17` | the scripted tests of `32/A3a` pass against the desktop's view models; *Open* starts the system browser through `seam-sys::open_url` (a fake opener in the default test); on the Windows runner, opt-in: the real opener and the real preview together serve the page to the browser, and a clean Windows PC paired with the artifacts grant lists an artifact and answers one question; a dependency check fails if `seam-desktop` links a web-view crate |
 
 ## Tests
 

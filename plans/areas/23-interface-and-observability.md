@@ -28,7 +28,7 @@ Today the lead learns that something needs a person from a notice in its inbox a
 | Kind | From | Cleared when |
 |---|---|---|
 | approval | [areas/17](17-safety.md) | answered or expired |
-| question | an agent's `ask` tool: one entry per `ask`, however many questions it holds, with `n/m` answered (an artifact's 78 questions are one entry reading `3/78`, [32](32-artifacts.md)) | all questions answered, declined, withdrawn or cancelled; when the asker is gone it reads *answers waiting* until acknowledged |
+| question | an agent's `ask` tool: one entry per `ask`, however many questions it holds, with `n/m` answered, where answered means sent (an artifact's 78 questions are one entry reading `3/78`, [32](32-artifacts.md)) | all questions sent, declined, withdrawn or cancelled; when the asker is gone it reads *answers waiting* until acknowledged |
 | failure | an agent in `failed`, a job or run that failed, a node or link down | acknowledged or recovered |
 | finished | a turn that ended with a report addressed to the person | read |
 | stuck | time since the last *observed* progress, with its source named. Measured exactly: a model request open too long, a tool call running past its usual time. A guess, shown as one ("possibly waiting, quiet for 4 min"): a terminal program that has printed nothing; a quiet screen cannot prove a program waits for input | resolved or dismissed |
@@ -87,7 +87,7 @@ Every row above uses at least two of the layers that are separate tools today: t
 |---|---|---|---|---|
 | V1 | View-model framework in `seam-client`: subscription → model → change set; snapshot tests | client | 10/P4 | a scripted event stream yields identical models on Linux and Windows builds, including across a queue overflow and resync, and after a permission is removed mid-stream |
 | V2 | Status line and border models; presence in the node (who is attached, focused object) | client, node | V1, areas/12 | two clients on one pane each see the other; idle clients cause no redraws |
-| V3 | "Needs you" list in the node with the five kinds, clear rules and urgency, filtered per person; a question entry counts `n/m` per `ask` | node, safety, team | 17/F5, 14/A9 | scripted run: every case appears once and clears on its condition, across a node restart, a client disconnect and two people answering at once; a question set of 78 shows `0/78`, then `3/78`, and clears when all are answered |
+| V3 | "Needs you" list in the node with the five kinds, clear rules and urgency, filtered per person; a question entry counts `n/m` answered per `ask` | node, safety, team | 17/F5, 14/A9, 14/A12 | scripted run: every case appears once and clears on its condition, across a node restart, a client disconnect and two people answering at once; a question set of 78 shows `0/78`, then `3/78`; saved answers that are not sent do not count and do not clear it; it clears when all 78 are sent (or declined, withdrawn or cancelled) |
 | V4 | Team tree, task board, mail, jobs/runs view models | client | V1, areas/18 | each matches `seam status`/`task list`/`jobs` output for the same state |
 | V5 | Usage projection and view, with reported/estimated/missing | store, client | 15/L8 | sums equal the per-turn usage items; a provider that reports nothing shows as estimated; a missing node shows as unavailable |
 | V6 | Command-block navigation and the two-way link to tool calls | client, mux, tools | 12/M7, 12/M11, 14/A5 | from a tool call, one key opens its block; from a block, one key opens the call; a block made from forged marks is labelled as unverified |

@@ -78,6 +78,7 @@ Checked on this machine (Ubuntu 26.04 under WSL2, x86-64, 8 cores, 12 GB memory,
 | kernel features for the sandbox: user namespaces, Landlock, seccomp, cgroup v2 | user namespaces on, cgroup v2 mounted, `bwrap` present, systemd user session running. The Landlock line was not readable from here | `seam doctor` checks all four at run time; M0 writes the check |
 | `/dev/net/tun` | present | used only by the later IP mode of the mesh |
 | programs for interop tests: `tmux` 3.8, `ssh`/`sshd`, `tailscale`, the vendor CLIs | all present | none |
+| for the opt-in artifact browser test (`32/A3d`, [area 32](areas/32-artifacts.md)): Chromium, Firefox and WebKit, each with its WebDriver | not checked | none for the default run; `xtask doctor` lists them as optional, with the command that installs each, and the test is skipped, and says so, when one is missing |
 
 Cargo tools, installed by `xtask setup` at pinned versions: `cargo-nextest` (test runner), `cargo-deny` (licences, advisories, banned crates), `cargo-insta` (snapshot tests), `cargo-llvm-cov` (coverage), `cargo-machete` (unused dependencies), `cargo-fuzz`, `cargo-xwin`, `sccache`, `mdbook`, `hyperfine`, `samply`.
 
@@ -143,7 +144,7 @@ Reference implementations we read but do not depend on: `russh` 0.66 (ssh), `iro
 | corpus | `tests/corpus` | recorded terminal traces (ported from tmux's `bench/`: neovim, vim, emacs, btop, fzf, less, top; plus our own of each vendor CLI) replayed through the emulator and compared with stored grids; recorded model streams replayed through the loop |
 | differential | `tests/interop` | the same trace through tmux and through `seam-vt`, grids compared cell by cell |
 | end to end | `tests/e2e` | a real node in a temp folder, driven over the protocol: attach, split, spawn, send, approve, restart in place |
-| interop | `tests/interop` | our ssh against OpenSSH both ways; our MCP against real clients; each guest adapter against the real CLI (opt-in, needs logins) |
+| interop | `tests/interop` | our ssh against OpenSSH both ways; our MCP against real clients; each guest adapter against the real CLI (opt-in, needs logins); the artifact preview against Chromium, Firefox and WebKit (opt-in, needs the browsers and their WebDriver, [area 32](areas/32-artifacts.md)) |
 | network | `tests/e2e/net` | several nodes in network namespaces with simulated NATs, loss and delay; relay fallback and upgrade to direct |
 | fuzz | `fuzz/` | every decoder that reads bytes from outside: escape parser, protocol, ssh, net packets, config |
 | performance | `benches/` | the budgets below, run in CI on one fixed machine and compared with the last release |

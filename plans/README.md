@@ -20,7 +20,7 @@ Plans for one Rust system that is an agent harness, a terminal multiplexer, a pr
 | [02-repo-and-toolchain.md](02-repo-and-toolchain.md) | The repository layout, what this machine has and lacks (Rust is not installed), dependency policy, code rules, tests, performance targets, CI. |
 | [03-documentation.md](03-documentation.md) | How everything is documented for people, for agents and for builders; what is generated; pages per feature area. |
 | [04-roadmap.md](04-roadmap.md) | Milestones M0 to M8, the three gates (commit, link, confinement), spikes, tracks, risks, what to cut first, the first two weeks. |
-| [05-decisions.md](05-decisions.md) | The owner's answers (2026-12-05 and 2026-12-06) and the decisions that come back with a result; decisions taken and who argued what; what spikes will decide. |
+| [05-decisions.md](05-decisions.md) | The owner's answers (2026-12-05, 2026-12-06 and 2026-12-07) and the decisions that come back with a result; decisions taken and who argued what; what spikes will decide. |
 | [06-build-process.md](06-build-process.md) | How the build is run: one issue and one pull request per work package, GLM and GPT reviews, Opus as the final reviewer, the machines. |
 
 ## Feature areas
@@ -92,7 +92,7 @@ Requirement to plan, for checking nothing was dropped. "Where" means where it is
 | 29. Study opencode, pi and oh-my-pi for providers and logins | [opencode](research/opencode.md), [provider comparison](research/providers-and-logins.md), [oh-my-pi logins](research/omp-providers-and-logins.md); `19/G16` to `19/G16d`, `19/G17`, `15/L15` to `15/L21` |
 | 30. Build the plans end to end | [06](06-build-process.md) for issue, PR and review procedure; [04](04-roadmap.md) for M0 to M8 with package tests and exit checks |
 | 31. Rewind and fork, speculative runs and reactive rules | [30](areas/30-history-and-automation.md): `30/H1` to `30/H6`, `30/H8`, `30/H11` to `30/H13`, `30/H33`, `30/H34` for undo and restore. `23/V7` and `23/V10` own replay and timeline. `30/H14` to `30/H20`, `30/H30a`, `30/H30b`, `30/H32` for workspaces and views. `30/H21` to `30/H29` and `30/H35` for rules. |
-| 33. Artifacts for the operator, and the answers coming back | [32](areas/32-artifacts.md): `32/A1a` to `32/A4` for publish, read, answer and send, the card and panel, *Paste answers*, the read-only preview and the M3 scenario. `14/A12` is the one `ask` they use. `28/R12` the phone sheet, `20/N17` the artifacts grant, `32/A5` shares, `22/D13` the desktop card. The owner's answers are N25 to N29 in [05](05-decisions.md#answered-on-2026-12-07). |
+| 33. Artifacts for the operator, and the answers coming back | [32](areas/32-artifacts.md): `32/A1a` to `32/A4` for publish, read, answer and send, the card and panel, *Paste answers*, the read-only preview and the M3 scenario. `14/A12` is the one `ask` they use, answered by its save and send method. `28/R12` (with `28/R5b`) the phone, `20/N17` the artifacts grant, `32/A5` shares, `22/D13` the desktop card. The owner's answers are N25 to N29 in [05](05-decisions.md#answered-on-2026-12-07). |
 
 ## How this was made
 

@@ -2,9 +2,10 @@
 
 What it is for: the Seam protocol ([10 · The protocol](../../plans/areas/10-protocol.md)). Today it
 holds the base types (the cursor, the protocol error, `hello` and `capabilities`, the data of
-`seam-proto`'s `hello.granted` for agents; the cut of a child's set is `seam-safety`'s) and the
-framing of a byte stream: `frame` is the frame format and its decoder, `mux` the streams of one
-connection and their flow control. Both take bytes and give bytes. Dispatch, with the write
+`seam-proto`'s `hello.granted` for agents; the cut of a child's set is `seam-safety`'s), the
+[`item`]s of an agent's thread ([14 · The agent core](../../plans/areas/14-agent-core.md), "Data")
+and the framing of a byte stream: `frame` is the frame format and its decoder, `mux` the streams of
+one connection and their flow control. Both take bytes and give bytes. Dispatch, with the write
 scheduler, and schema generation arrive with their own packages. IDs and addresses are in
 `seam-base`.
 
@@ -29,3 +30,16 @@ from the message text: `serde_json`'s `from_str`,
   keeps the rest as `RawValue`.
 - Through `#[serde(untagged)]`, an internally tagged enum or `#[serde(flatten)]`, decoding fails
   with an error.
+
+An item's kind is tagged `kind`. A kind this build does not know is kept as [`item::UnknownItem`]:
+the JSON text of the kind as it arrived, so that a newer node's new kinds pass through an older
+client with nothing lost (not a digit of a number, not an exponent, not the order of a field,
+however deep it nests). So are the nested tagged kinds of a known item: a tool call's state, its
+links, a system change ([`item::UnknownVariant`]). An unknown item is made only by decoding or by
+[`item::UnknownItem::from_text`], which refuses every kind this build knows, so nothing is ever
+written under a known tag with another kind's payload. A known kind is decoded into its type and
+written again from it: numbers keep their value but not their spelling, fields this build does not
+know are dropped, and the fields come in the type's order. `tests/items.rs` holds all of this.
+
+Decoding an item, an operation on one, or any of these kinds needs `serde_json`: the kind is read
+from its text, as a `RawJson` is, and from a value it is an error, never a loss.

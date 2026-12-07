@@ -83,7 +83,8 @@ The card is drawn by `seam-client` for both clients ([22](22-desktop-app.md)). *
 
 ```
 Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline';
-  style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'
+  style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';
+  webrtc 'block'
 Referrer-Policy: no-referrer
 X-Content-Type-Options: nosniff
 Cache-Control: no-store

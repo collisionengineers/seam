@@ -1,6 +1,6 @@
 # `rowan`
 
-Measured on 2026-12-06T00:28:38+00:00. Load average when this was written: 0.93.
+Measured on 2026-12-06T14:33:34+00:00. `uptime` when this was written: 14:33:34 up 11 days, 18:12, 14 users,  load average: 4.24, 1.54, 0.62.
 
 | what | value |
 |---|---|
@@ -11,9 +11,9 @@ Measured on 2026-12-06T00:28:38+00:00. Load average when this was written: 0.93.
 | CPU frequency driver / governor / EPP | intel_pstate / powersave / performance |
 | memory | 15Gi |
 | OS | Ubuntu 24.04.4 LTS; kernel 6.8.0-149-generic |
-| toolchain | commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf; x86_64-unknown-linux-gnu |
+| toolchain | 1.100.1; x86_64-unknown-linux-gnu |
 | targets installed | aarch64-linux-android, armv7-linux-androideabi, i686-linux-android, x86_64-linux-android, x86_64-unknown-linux-gnu, x86_64-unknown-linux-musl |
-| rustc flags used | none beyond `--release` (opt-level 3, no LTO) |
+| build flags | `--release`, `-j 4`; nothing else. musl binaries are linked with rustc's own `rust-lld` |
 | build tools | |
 | gcc | present |
 | clang | present |

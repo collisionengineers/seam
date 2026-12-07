@@ -1,6 +1,6 @@
 # What is not Rust, family by family
 
-Machine `rowan`, 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz (8 threads), Ubuntu 24.04.4 LTS, kernel 6.8.0-149-generic, rustc 1.100.1 (20ddd0171 2026-11-25). Each table lists the crates of the family's resolved tree that are not pure Rust, then the pure ones by name. "Compiled C/C++/asm" means the crate ships C, C++ or assembly sources and a build script that compiles them; "system bindings" means declarations of a library of the platform; "inline asm" means `asm!` in Rust source, which rustc assembles.
+Machine `rowan`, 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz (8 threads), Ubuntu 24.04.4 LTS, kernel 6.8.0-149-generic, rustc 1.100.1 (20ddd0171 2026-11-25). Each table lists the crates of the family's resolved tree (normal and build dependencies, with the family's features) that are not pure Rust, then the pure ones by name. "compiles C/C++/asm" means the crate ships C, C++ or assembly sources and a build script that compiles them; "system library bindings" means it links a library of the platform other than libc; "libc declarations" means `extern "C"` blocks that declare the platform's C functions; "inline asm" means `asm!` in Rust source, which rustc assembles. Counts are over all sources, including code for other platforms that is compiled out on Linux. Produced by `cargo run --release -p o3survey -- scan`.
 
 ## base — `families/base`
 
@@ -115,6 +115,34 @@ Pure Rust (96): f-tantivy, arc-swap, autocfg, bitflags, bon, byteorder, cc, cens
 
 Proc macros (8; compiled for the build machine, run at compile time, never in the binary): async-trait, bon-macros, darling_macro, futures-macro, rustversion, serde_derive, thiserror-impl, typetag-impl.
 
+## tantivy-pure — `families/tantivy-pure`
+
+114 crates: 0 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 6 inline asm, 9 SIMD intrinsics, 97 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
+| `getrandom` | 0.3.4 | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 11 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `getrandom` | 0.4.3 | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `minimal-lexical` | 0.2.1 | inline asm | 2 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `rustix` | 1.1.6 | inline asm | 1 `global_asm!`; 194 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 13 `extern "C" { }` declaration blocks; build script names a URL | system calls: the raw-syscall backend uses the `syscall` instruction through `asm!`; no C compiled. |
+| `tantivy-bitpacker` | 0.27.0 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `zmij` | 1.0.23 | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. |
+| `aho-corasick` | 1.1.5 | pure, SIMD intrinsics | 92 CPU-intrinsic calls |  |
+| `base64` | 0.23.1 | pure, SIMD intrinsics | 61 CPU-intrinsic calls |  |
+| `bitpacking` | 0.9.3 | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  |
+| `crc32fast` | 1.5.6 | pure, SIMD intrinsics | 74 CPU-intrinsic calls; build script names a URL | CRC32 with SSE4.2/CLMUL intrinsics; pure Rust. |
+| `hashbrown` | 0.17.2 | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  |
+| `linux-raw-sys` | 0.12.1 | pure, SIMD intrinsics | 2 `extern "C" { }` declaration blocks; 20 CPU-intrinsic calls | Linux syscall numbers and types in Rust; no code. |
+| `memchr` | 2.8.3 | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  |
+| `ppv-lite86` | 0.2.21 | pure, SIMD intrinsics | 184 CPU-intrinsic calls |  |
+| `rand` | 0.9.5 | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  |
+
+Pure Rust (89): f-tantivy-pure, arc-swap, autocfg, bitflags, bon, byteorder, census, cfg-if, crossbeam-channel, crossbeam-deque, crossbeam-epoch, crossbeam-utils, crunchy, darling, darling_core, datasketches, deranged, downcast-rs, either, erased-serde, fastdivide, fastrand, fnv, foldhash, frostem, fs4, futures-core, futures-task, futures-util, htmlescape, ident_case, inventory, itertools, itoa, levenshtein_automata, log, lru, lz4_flex, measure_time, memmap2, murmurhash32, nom, num-conv, num-traits, once_cell, oneshot, ordered-float, ownedbytes, pin-project-lite, powerfmt, prettyplease, proc-macro2, quote, rand_chacha, rand_core, rayon-core, rayon, regex-automata, regex-syntax, regex, rustc-hash, serde-tuple-vec-map, serde, serde_core, serde_json, sketches-ddsketch, slab, smallvec, stable_deref_trait, strsim, tantivy-columnar, tantivy-common, tantivy-fst, tantivy-query-grammar, tantivy-sstable, tantivy-stacker, tantivy-tokenizer-api, tantivy, tempfile, thiserror, time-core, time, typeid, typetag, unicode-ident, unwrap-infallible, utf8-ranges, uuid, zerocopy.
+
+Proc macros (8; compiled for the build machine, run at compile time, never in the binary): async-trait, bon-macros, darling_macro, futures-macro, rustversion, serde_derive, thiserror-impl, typetag-impl.
+
 ## vte — `families/vte`
 
 4 crates: 0 compiled C/C++/asm, 0 bindings to system libraries, 0 libc declarations, 0 inline asm, 1 SIMD intrinsics, 3 pure.
@@ -196,7 +224,7 @@ Proc macros (1; compiled for the build machine, run at compile time, never in th
 
 | crate | version | class | what is in it | what it is for |
 |---|---|---|---|---|
-| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time. |
+| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time; it is also the library aws-lc-rs wraps. |
 | `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
 | `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
 | `encoding_rs` | 0.8.44 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
@@ -257,7 +285,7 @@ Proc macros (2; compiled for the build machine, run at compile time, never in th
 
 | crate | version | class | what is in it | what it is for |
 |---|---|---|---|---|
-| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time. |
+| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time; it is also the library aws-lc-rs wraps. |
 | `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
 | `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
 | `cpufeatures` | 0.3.1 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
@@ -295,6 +323,134 @@ Proc macros (2; compiled for the build machine, run at compile time, never in th
 Pure Rust (82): crypto-bench, aead, aes-gcm, autocfg, base16ct, base64ct, block-buffer, bytes, cc, cfg-if, cfg_aliases, chacha20poly1305, cipher, const-oid, cpubits, crypto-bigint, crypto-common, crypto-primes, ctr, ctutils, der, digest, ecdsa, ed25519-dalek, ed25519, elliptic-curve, ff, find-msvc-tools, ghash, group, hkdf, hmac, hybrid-array, inout, lru-slab, mio, num-traits, once_cell, p256, p384, pem-rfc7468, pin-project-lite, pkcs1, pkcs8, primefield, primeorder, proc-macro2, quinn-proto, quinn-udp, quinn, quote, rand_core, rand_pcg, rfc6979, rsa, rustc-hash, rustc_version, rustls-pemfile, rustls-pki-types, rustls-rustcrypto, rustls-webpki, rustls, sec1, semver, shlex, signature, slab, socket2, spki, subtle, syn, thiserror, tinyvec, tokio, tracing-core, tracing, typenum, unicode-ident, universal-hash, untrusted, wnaf, x25519-dalek.
 
 Proc macros (4; compiled for the build machine, run at compile time, never in the binary): curve25519-dalek-derive, paste, thiserror-impl, tokio-macros.
+
+## tls-rustcrypto-tls-only — `crypto-bench` --features rustcrypto-tls-only
+
+96 crates: 0 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 5 inline asm, 6 SIMD intrinsics, 83 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
+| `cmov` | 0.5.4 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `cpufeatures` | 0.3.1 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `getrandom` | 0.4.3 | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `sha2` | 0.11.3 | inline asm | 6 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. |
+| `zeroize` | 1.9.2 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `aes` | 0.9.4 | pure, SIMD intrinsics | 99 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `chacha20` | 0.10.2 | pure, SIMD intrinsics | 232 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `curve25519-dalek` | 5.1.0 | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  |
+| `poly1305` | 0.9.1 | pure, SIMD intrinsics | 426 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `polyval` | 0.7.3 | pure, SIMD intrinsics | 27 CPU-intrinsic calls |  |
+| `rand` | 0.10.4 | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  |
+
+Pure Rust (79): crypto-bench, aead, aes-gcm, autocfg, base16ct, base64ct, block-buffer, bytes, cfg-if, cfg_aliases, chacha20poly1305, cipher, const-oid, cpubits, crypto-bigint, crypto-common, crypto-primes, ctr, ctutils, der, digest, ecdsa, ed25519-dalek, ed25519, elliptic-curve, ff, ghash, group, hkdf, hmac, hybrid-array, inout, lru-slab, mio, num-traits, once_cell, p256, p384, pem-rfc7468, pin-project-lite, pkcs1, pkcs8, primefield, primeorder, proc-macro2, quinn-proto, quinn-udp, quinn, quote, rand_core, rand_pcg, rfc6979, rsa, rustc-hash, rustc_version, rustls-pemfile, rustls-pki-types, rustls-rustcrypto, rustls-webpki, rustls, sec1, semver, signature, slab, socket2, spki, subtle, syn, thiserror, tinyvec, tokio, tracing-core, tracing, typenum, unicode-ident, universal-hash, untrusted, wnaf, x25519-dalek.
+
+Proc macros (4; compiled for the build machine, run at compile time, never in the binary): curve25519-dalek-derive, paste, thiserror-impl, tokio-macros.
+
+## prims — `prims-bench` --features rc-fast
+
+65 crates: 2 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 5 inline asm, 6 SIMD intrinsics, 50 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time; it is also the library aws-lc-rs wraps. |
+| `ring` | 0.17.14 | compiles C/C++/asm | 30875 lines of C/C++ in 45 files; 156641 lines of assembly in 90 files; build needs: a C compiler (cc crate), nasm, perl; other `#[link]` names (other platforms, or libc): zircon; 5 `extern "C" { }` declaration blocks | TLS cryptography: hand-written assembly (AES, ChaCha20, Poly1305, GHASH, Curve25519, Ed25519, ...) and generated C (p256/p384 arithmetic). It is there for speed and constant time. |
+| `getrandom` | 0.2.17 | libc declarations | other `#[link]` names (other platforms, or libc): advapi32, bcrypt, zircon; 9 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `cmov` | 0.5.4 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `cpufeatures` | 0.3.1 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `getrandom` | 0.4.3 | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `sha2` | 0.11.3 | inline asm | 6 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. |
+| `zeroize` | 1.9.2 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `aes` | 0.9.4 | pure, SIMD intrinsics | 99 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `chacha20` | 0.10.2 | pure, SIMD intrinsics | 232 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `curve25519-dalek` | 5.1.0 | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  |
+| `poly1305` | 0.9.1 | pure, SIMD intrinsics | 426 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `polyval` | 0.7.3 | pure, SIMD intrinsics | 27 CPU-intrinsic calls |  |
+| `rand` | 0.10.4 | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  |
+
+Pure Rust (49): prims-bench, aead, aes-gcm, autocfg, aws-lc-rs, block-buffer, cc, cfg-if, chacha20poly1305, cipher, cmake, cpubits, crypto-common, ctr, ctutils, digest, dunce, ed25519-dalek, ed25519, find-msvc-tools, fs_extra, ghash, hybrid-array, inout, jobserver, keccak, kem, ml-kem, module-lattice, num-traits, pkg-config, proc-macro2, quote, rand_core, rustc_version, semver, sha3, shake, shlex, signature, sponge-cursor, subtle, syn, typenum, unicode-ident, universal-hash, untrusted, untrusted, x25519-dalek.
+
+Proc macros (1; compiled for the build machine, run at compile time, never in the binary): curve25519-dalek-derive.
+
+## prims-slow — `prims-bench`
+
+65 crates: 2 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 5 inline asm, 6 SIMD intrinsics, 50 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time; it is also the library aws-lc-rs wraps. |
+| `ring` | 0.17.14 | compiles C/C++/asm | 30875 lines of C/C++ in 45 files; 156641 lines of assembly in 90 files; build needs: a C compiler (cc crate), nasm, perl; other `#[link]` names (other platforms, or libc): zircon; 5 `extern "C" { }` declaration blocks | TLS cryptography: hand-written assembly (AES, ChaCha20, Poly1305, GHASH, Curve25519, Ed25519, ...) and generated C (p256/p384 arithmetic). It is there for speed and constant time. |
+| `getrandom` | 0.2.17 | libc declarations | other `#[link]` names (other platforms, or libc): advapi32, bcrypt, zircon; 9 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `cmov` | 0.5.4 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `cpufeatures` | 0.3.1 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `getrandom` | 0.4.3 | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `sha2` | 0.11.3 | inline asm | 6 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. |
+| `zeroize` | 1.9.2 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `aes` | 0.9.4 | pure, SIMD intrinsics | 99 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `chacha20` | 0.10.2 | pure, SIMD intrinsics | 232 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `curve25519-dalek` | 5.1.0 | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  |
+| `poly1305` | 0.9.1 | pure, SIMD intrinsics | 426 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `polyval` | 0.7.3 | pure, SIMD intrinsics | 27 CPU-intrinsic calls |  |
+| `rand` | 0.10.4 | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  |
+
+Pure Rust (49): prims-bench, aead, aes-gcm, autocfg, aws-lc-rs, block-buffer, cc, cfg-if, chacha20poly1305, cipher, cmake, cpubits, crypto-common, ctr, ctutils, digest, dunce, ed25519-dalek, ed25519, find-msvc-tools, fs_extra, ghash, hybrid-array, inout, jobserver, keccak, kem, ml-kem, module-lattice, num-traits, pkg-config, proc-macro2, quote, rand_core, rustc_version, semver, sha3, shake, shlex, signature, sponge-cursor, subtle, syn, typenum, unicode-ident, universal-hash, untrusted, untrusted, x25519-dalek.
+
+Proc macros (1; compiled for the build machine, run at compile time, never in the binary): curve25519-dalek-derive.
+
+## prims-native — `prims-bench` --features rc-fast
+
+65 crates: 2 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 5 inline asm, 6 SIMD intrinsics, 50 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time; it is also the library aws-lc-rs wraps. |
+| `ring` | 0.17.14 | compiles C/C++/asm | 30875 lines of C/C++ in 45 files; 156641 lines of assembly in 90 files; build needs: a C compiler (cc crate), nasm, perl; other `#[link]` names (other platforms, or libc): zircon; 5 `extern "C" { }` declaration blocks | TLS cryptography: hand-written assembly (AES, ChaCha20, Poly1305, GHASH, Curve25519, Ed25519, ...) and generated C (p256/p384 arithmetic). It is there for speed and constant time. |
+| `getrandom` | 0.2.17 | libc declarations | other `#[link]` names (other platforms, or libc): advapi32, bcrypt, zircon; 9 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `cmov` | 0.5.4 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `cpufeatures` | 0.3.1 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `getrandom` | 0.4.3 | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `sha2` | 0.11.3 | inline asm | 6 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. |
+| `zeroize` | 1.9.2 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `aes` | 0.9.4 | pure, SIMD intrinsics | 99 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `chacha20` | 0.10.2 | pure, SIMD intrinsics | 232 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `curve25519-dalek` | 5.1.0 | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  |
+| `poly1305` | 0.9.1 | pure, SIMD intrinsics | 426 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `polyval` | 0.7.3 | pure, SIMD intrinsics | 27 CPU-intrinsic calls |  |
+| `rand` | 0.10.4 | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  |
+
+Pure Rust (49): prims-bench, aead, aes-gcm, autocfg, aws-lc-rs, block-buffer, cc, cfg-if, chacha20poly1305, cipher, cmake, cpubits, crypto-common, ctr, ctutils, digest, dunce, ed25519-dalek, ed25519, find-msvc-tools, fs_extra, ghash, hybrid-array, inout, jobserver, keccak, kem, ml-kem, module-lattice, num-traits, pkg-config, proc-macro2, quote, rand_core, rustc_version, semver, sha3, shake, shlex, signature, sponge-cursor, subtle, syn, typenum, unicode-ident, universal-hash, untrusted, untrusted, x25519-dalek.
+
+Proc macros (1; compiled for the build machine, run at compile time, never in the binary): curve25519-dalek-derive.
+
+## prims-slow-native — `prims-bench`
+
+65 crates: 2 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 5 inline asm, 6 SIMD intrinsics, 50 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time; it is also the library aws-lc-rs wraps. |
+| `ring` | 0.17.14 | compiles C/C++/asm | 30875 lines of C/C++ in 45 files; 156641 lines of assembly in 90 files; build needs: a C compiler (cc crate), nasm, perl; other `#[link]` names (other platforms, or libc): zircon; 5 `extern "C" { }` declaration blocks | TLS cryptography: hand-written assembly (AES, ChaCha20, Poly1305, GHASH, Curve25519, Ed25519, ...) and generated C (p256/p384 arithmetic). It is there for speed and constant time. |
+| `getrandom` | 0.2.17 | libc declarations | other `#[link]` names (other platforms, or libc): advapi32, bcrypt, zircon; 9 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `cmov` | 0.5.4 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `cpufeatures` | 0.3.1 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `getrandom` | 0.4.3 | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
+| `sha2` | 0.11.3 | inline asm | 6 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. |
+| `zeroize` | 1.9.2 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+| `aes` | 0.9.4 | pure, SIMD intrinsics | 99 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `chacha20` | 0.10.2 | pure, SIMD intrinsics | 232 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `curve25519-dalek` | 5.1.0 | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  |
+| `poly1305` | 0.9.1 | pure, SIMD intrinsics | 426 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
+| `polyval` | 0.7.3 | pure, SIMD intrinsics | 27 CPU-intrinsic calls |  |
+| `rand` | 0.10.4 | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  |
+
+Pure Rust (49): prims-bench, aead, aes-gcm, autocfg, aws-lc-rs, block-buffer, cc, cfg-if, chacha20poly1305, cipher, cmake, cpubits, crypto-common, ctr, ctutils, digest, dunce, ed25519-dalek, ed25519, find-msvc-tools, fs_extra, ghash, hybrid-array, inout, jobserver, keccak, kem, ml-kem, module-lattice, num-traits, pkg-config, proc-macro2, quote, rand_core, rustc_version, semver, sha3, shake, shlex, signature, sponge-cursor, subtle, syn, typenum, unicode-ident, universal-hash, untrusted, untrusted, x25519-dalek.
+
+Proc macros (1; compiled for the build machine, run at compile time, never in the binary): curve25519-dalek-derive.
 
 ## keys-rustcrypto — `families/keys-rustcrypto`
 
@@ -349,7 +505,7 @@ Proc macros (6; compiled for the build machine, run at compile time, never in th
 
 | crate | version | class | what is in it | what it is for |
 |---|---|---|---|---|
-| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time. |
+| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time; it is also the library aws-lc-rs wraps. |
 | `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
 | `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
 | `cmov` | 0.5.4 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
@@ -366,104 +522,6 @@ Proc macros (6; compiled for the build machine, run at compile time, never in th
 Pure Rust (66): ssh-bench, aws-lc-rs, base16ct, base64ct, bitflags, block-buffer, byteorder, bytes, cc, cfg-if, cfg_aliases, cipher, cmake, const-oid, crypto-common, ctutils, data-encoding, der, digest, dunce, ed25519-dalek, ed25519, find-msvc-tools, fs_extra, futures-channel, futures-core, futures-executor, futures-io, futures-sink, futures-task, futures-util, futures, hex-literal, hybrid-array, inout, jobserver, log, mio, nix, once_cell, pem-rfc7468, pin-project-lite, pkcs8, pkg-config, proc-macro2, quote, rand_core, russh-util, russh, rustc_version, sec1, semver, shlex, signature, slab, socket2, spki, ssh-cipher, ssh-encoding, ssh-key, subtle, syn, thiserror, tokio, typenum, unicode-ident.
 
 Proc macros (6; compiled for the build machine, run at compile time, never in the binary): curve25519-dalek-derive, delegate, enum_dispatch, futures-macro, thiserror-impl, tokio-macros.
-
-## prims — `prims-bench`
-
-65 crates: 2 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 5 inline asm, 6 SIMD intrinsics, 50 pure.
-
-| crate | version | class | what is in it | what it is for |
-|---|---|---|---|---|
-| `aws-lc-sys` | 0.47.0 | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time. |
-| `ring` | 0.17.14 | compiles C/C++/asm | 30875 lines of C/C++ in 45 files; 156641 lines of assembly in 90 files; build needs: a C compiler (cc crate), nasm, perl; other `#[link]` names (other platforms, or libc): zircon; 5 `extern "C" { }` declaration blocks | TLS cryptography: hand-written assembly (AES, ChaCha20, Poly1305, GHASH, Curve25519, Ed25519, ...) and generated C (p256/p384 arithmetic). It is there for speed and constant time. |
-| `getrandom` | 0.2.17 | libc declarations | other `#[link]` names (other platforms, or libc): advapi32, bcrypt, zircon; 9 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
-| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
-| `cmov` | 0.5.4 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
-| `cpufeatures` | 0.3.1 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
-| `getrandom` | 0.4.3 | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
-| `sha2` | 0.11.3 | inline asm | 6 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. |
-| `zeroize` | 1.9.2 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
-| `aes` | 0.9.4 | pure, SIMD intrinsics | 99 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
-| `chacha20` | 0.10.2 | pure, SIMD intrinsics | 232 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
-| `curve25519-dalek` | 5.1.0 | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  |
-| `poly1305` | 0.9.1 | pure, SIMD intrinsics | 426 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. |
-| `polyval` | 0.7.3 | pure, SIMD intrinsics | 27 CPU-intrinsic calls |  |
-| `rand` | 0.10.4 | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  |
-
-Pure Rust (49): prims-bench, aead, aes-gcm, autocfg, aws-lc-rs, block-buffer, cc, cfg-if, chacha20poly1305, cipher, cmake, cpubits, crypto-common, ctr, ctutils, digest, dunce, ed25519-dalek, ed25519, find-msvc-tools, fs_extra, ghash, hybrid-array, inout, jobserver, keccak, kem, ml-kem, module-lattice, num-traits, pkg-config, proc-macro2, quote, rand_core, rustc_version, semver, sha3, shake, shlex, signature, sponge-cursor, subtle, syn, typenum, unicode-ident, universal-hash, untrusted, untrusted, x25519-dalek.
-
-Proc macros (1; compiled for the build machine, run at compile time, never in the binary): curve25519-dalek-derive.
-
-## lib-compress — `lib-bench` --features zstd,lz4,ruzstd
-
-13 crates: 1 compiled C/C++/asm, 0 bindings to system libraries, 1 libc declarations, 1 inline asm, 0 SIMD intrinsics, 10 pure.
-
-| crate | version | class | what is in it | what it is for |
-|---|---|---|---|---|
-| `zstd-sys` | 2.2.0+zstd.1.6.0 | compiles C/C++/asm | 81522 lines of C/C++ in 101 files; 766 lines of assembly in 1 file; build needs: a C compiler (cc crate), bindgen (libclang), cmake, pkg-config; links the system libraries zstd (via `links`); 479 `extern "C" { }` declaration blocks; build script names a URL | the zstd compression library in C (Facebook), vendored and compiled. |
-| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
-| `twox-hash` | 2.1.5 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
-
-Pure Rust (10): lib-bench, cc, find-msvc-tools, jobserver, lz4_flex, pkg-config, ruzstd, shlex, zstd-safe, zstd.
-
-## lib-highlight-onig — `lib-bench` --features onig
-
-48 crates: 1 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 1 inline asm, 5 SIMD intrinsics, 39 pure.
-
-| crate | version | class | what is in it | what it is for |
-|---|---|---|---|---|
-| `onig_sys` | 69.9.3 | compiles C/C++/asm | 96380 lines of C/C++ in 87 files; build needs: a C compiler (cc crate), bindgen (libclang), pkg-config; links the system libraries onig (via `links`); 196 `extern "C" { }` declaration blocks | Oniguruma, the regular-expression engine in C that syntect uses by default. |
-| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
-| `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
-| `zmij` | 1.0.23 | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. |
-| `base64` | 0.23.1 | pure, SIMD intrinsics | 61 CPU-intrinsic calls |  |
-| `crc32fast` | 1.5.6 | pure, SIMD intrinsics | 74 CPU-intrinsic calls; build script names a URL | CRC32 with SSE4.2/CLMUL intrinsics; pure Rust. |
-| `hashbrown` | 0.17.2 | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  |
-| `memchr` | 2.8.3 | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  |
-| `simd-adler32` | 0.3.10 | pure, SIMD intrinsics | 104 CPU-intrinsic calls |  |
-
-Pure Rust (37): lib-bench, adler2, bincode, bitflags, cc, cfg-if, deranged, equivalent, find-msvc-tools, flate2, fnv, indexmap, itoa, linked-hash-map, miniz_oxide, num-conv, once_cell, onig, pkg-config, plist, powerfmt, proc-macro2, quick-xml, quote, regex-syntax, same-file, serde, serde_core, serde_json, shlex, syntect, thiserror, time-core, time, unicode-ident, walkdir, yaml-rust.
-
-Proc macros (2; compiled for the build machine, run at compile time, never in the binary): serde_derive, thiserror-impl.
-
-## lib-highlight-fancy — `lib-bench` --features fancy
-
-46 crates: 0 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 1 inline asm, 6 SIMD intrinsics, 37 pure.
-
-| crate | version | class | what is in it | what it is for |
-|---|---|---|---|---|
-| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
-| `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
-| `zmij` | 1.0.23 | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. |
-| `aho-corasick` | 1.1.5 | pure, SIMD intrinsics | 92 CPU-intrinsic calls |  |
-| `base64` | 0.23.1 | pure, SIMD intrinsics | 61 CPU-intrinsic calls |  |
-| `crc32fast` | 1.5.6 | pure, SIMD intrinsics | 74 CPU-intrinsic calls; build script names a URL | CRC32 with SSE4.2/CLMUL intrinsics; pure Rust. |
-| `hashbrown` | 0.17.2 | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  |
-| `memchr` | 2.8.3 | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  |
-| `simd-adler32` | 0.3.10 | pure, SIMD intrinsics | 104 CPU-intrinsic calls |  |
-
-Pure Rust (35): lib-bench, adler2, bincode, bit-set, bit-vec, cfg-if, deranged, equivalent, fancy-regex, flate2, fnv, indexmap, itoa, linked-hash-map, miniz_oxide, num-conv, once_cell, plist, powerfmt, proc-macro2, quick-xml, quote, regex-automata, regex-syntax, same-file, serde, serde_core, serde_json, syntect, thiserror, time-core, time, unicode-ident, walkdir, yaml-rust.
-
-Proc macros (2; compiled for the build machine, run at compile time, never in the binary): serde_derive, thiserror-impl.
-
-## lib-highlight-ts — `lib-bench` --features ts
-
-29 crates: 3 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 1 inline asm, 3 SIMD intrinsics, 20 pure.
-
-| crate | version | class | what is in it | what it is for |
-|---|---|---|---|---|
-| `tree-sitter` | 0.27.2 | compiles C/C++/asm | 24172 lines of C/C++ in 75 files; build needs: a C compiler (cc crate), bindgen (libclang); links the system libraries tree-sitter (via `links`); 154 `extern "C" { }` declaration blocks | the tree-sitter parser runtime in C (generated from grammar.js). |
-| `tree-sitter-language` | 0.1.9 | compiles C/C++/asm | 267 lines of C/C++ in 13 files; links the system libraries tree-sitter-language (via `links`) | C glue for a tree-sitter grammar's ABI. |
-| `tree-sitter-rust` | 0.24.2 | compiles C/C++/asm | 206979 lines of C/C++ in 5 files; build needs: a C compiler (cc crate); 1 `extern "C" { }` declaration blocks | the Rust grammar for tree-sitter: a parser table generated into C. |
-| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
-| `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
-| `zmij` | 1.0.23 | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. |
-| `aho-corasick` | 1.1.5 | pure, SIMD intrinsics | 92 CPU-intrinsic calls |  |
-| `hashbrown` | 0.17.2 | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  |
-| `memchr` | 2.8.3 | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  |
-
-Pure Rust (19): lib-bench, cc, equivalent, find-msvc-tools, foldhash, indexmap, itoa, proc-macro2, quote, regex-automata, regex-syntax, regex, serde_core, serde_json, shlex, streaming-iterator, thiserror, tree-sitter-highlight, unicode-ident.
-
-Proc macros (1; compiled for the build machine, run at compile time, never in the binary): thiserror-impl.
 
 ## rmcp — `families/rmcp`
 
@@ -545,17 +603,20 @@ Proc macros (2; compiled for the build machine, run at compile time, never in th
 
 ## highlight-fancy — `families/highlight-fancy`
 
-29 crates: 0 compiled C/C++/asm, 0 bindings to system libraries, 1 libc declarations, 0 inline asm, 4 SIMD intrinsics, 24 pure.
+45 crates: 0 compiled C/C++/asm, 0 bindings to system libraries, 1 libc declarations, 1 inline asm, 6 SIMD intrinsics, 37 pure.
 
 | crate | version | class | what is in it | what it is for |
 |---|---|---|---|---|
 | `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
+| `zmij` | 1.0.23 | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. |
 | `aho-corasick` | 1.1.5 | pure, SIMD intrinsics | 92 CPU-intrinsic calls |  |
+| `base64` | 0.23.1 | pure, SIMD intrinsics | 61 CPU-intrinsic calls |  |
 | `crc32fast` | 1.5.6 | pure, SIMD intrinsics | 74 CPU-intrinsic calls; build script names a URL | CRC32 with SSE4.2/CLMUL intrinsics; pure Rust. |
+| `hashbrown` | 0.17.2 | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  |
 | `memchr` | 2.8.3 | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  |
 | `simd-adler32` | 0.3.10 | pure, SIMD intrinsics | 104 CPU-intrinsic calls |  |
 
-Pure Rust (22): f-highlight-fancy, adler2, bincode, bit-set, bit-vec, cfg-if, fancy-regex, flate2, fnv, miniz_oxide, once_cell, proc-macro2, quote, regex-automata, regex-syntax, same-file, serde, serde_core, syntect, thiserror, unicode-ident, walkdir.
+Pure Rust (35): f-highlight-fancy, adler2, bincode, bit-set, bit-vec, cfg-if, deranged, equivalent, fancy-regex, flate2, fnv, indexmap, itoa, linked-hash-map, miniz_oxide, num-conv, once_cell, plist, powerfmt, proc-macro2, quick-xml, quote, regex-automata, regex-syntax, same-file, serde, serde_core, serde_json, syntect, thiserror, time-core, time, unicode-ident, walkdir, yaml-rust.
 
 Proc macros (2; compiled for the build machine, run at compile time, never in the binary): serde_derive, thiserror-impl.
 
@@ -615,7 +676,7 @@ Pure Rust (2): f-compress-ruzstd, ruzstd.
 
 | crate | version | class | what is in it | what it is for |
 |---|---|---|---|---|
-| `alloca` | 0.4.0 | compiles C/C++/asm | 16 lines of C/C++ in 1 file; build needs: a C compiler (cc crate); 1 `extern "C" { }` declaration blocks | 16 lines of C for stack allocation; a dependency of proptest. |
+| `alloca` | 0.4.0 | compiles C/C++/asm | 16 lines of C/C++ in 1 file; build needs: a C compiler (cc crate); 1 `extern "C" { }` declaration blocks | 16 lines of C for stack allocation; a dependency of proptest (test code only). |
 | `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
 | `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
 | `cpufeatures` | 0.3.1 | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
@@ -631,6 +692,78 @@ Pure Rust (2): f-compress-ruzstd, ruzstd.
 Pure Rust (63): f-tests, anes, anstyle, autocfg, bit-set, bit-vec, bitflags, cast, cc, cfg-if, ciborium-io, ciborium-ll, ciborium, clap, clap_builder, clap_lex, console, core_detect, criterion-plot, criterion, crossbeam-deque, crossbeam-epoch, crossbeam-utils, either, fastrand, find-msvc-tools, fnv, insta, itertools, itoa, num-traits, once_cell, oorandom, page_size, plotters-backend, plotters-svg, plotters, proc-macro2, proptest, quick-error, quote, rand_core, rand_xorshift, rayon-core, rayon, regex-automata, regex-syntax, regex, rusty-fork, same-file, serde, serde_core, serde_json, shlex, similar, syn, tempfile, tinytemplate, unarray, unicode-ident, wait-timeout, walkdir, zerocopy.
 
 Proc macros (2; compiled for the build machine, run at compile time, never in the binary): serde_derive, zerocopy-derive.
+
+## lib-compress — `lib-bench` --features zstd,lz4,ruzstd
+
+13 crates: 1 compiled C/C++/asm, 0 bindings to system libraries, 1 libc declarations, 1 inline asm, 0 SIMD intrinsics, 10 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `zstd-sys` | 2.2.0+zstd.1.6.0 | compiles C/C++/asm | 81522 lines of C/C++ in 101 files; 766 lines of assembly in 1 file; build needs: a C compiler (cc crate), bindgen (libclang), cmake, pkg-config; links the system libraries zstd (via `links`); 479 `extern "C" { }` declaration blocks; build script names a URL | the zstd compression library in C (Facebook), vendored and compiled. |
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `twox-hash` | 2.1.5 | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  |
+
+Pure Rust (10): lib-bench, cc, find-msvc-tools, jobserver, lz4_flex, pkg-config, ruzstd, shlex, zstd-safe, zstd.
+
+## lib-highlight-onig — `lib-bench` --features onig
+
+48 crates: 1 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 1 inline asm, 5 SIMD intrinsics, 39 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `onig_sys` | 69.9.3 | compiles C/C++/asm | 96380 lines of C/C++ in 87 files; build needs: a C compiler (cc crate), bindgen (libclang), pkg-config; links the system libraries onig (via `links`); 196 `extern "C" { }` declaration blocks | Oniguruma, the regular-expression engine in C that syntect uses by default. |
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
+| `zmij` | 1.0.23 | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. |
+| `base64` | 0.23.1 | pure, SIMD intrinsics | 61 CPU-intrinsic calls |  |
+| `crc32fast` | 1.5.6 | pure, SIMD intrinsics | 74 CPU-intrinsic calls; build script names a URL | CRC32 with SSE4.2/CLMUL intrinsics; pure Rust. |
+| `hashbrown` | 0.17.2 | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  |
+| `memchr` | 2.8.3 | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  |
+| `simd-adler32` | 0.3.10 | pure, SIMD intrinsics | 104 CPU-intrinsic calls |  |
+
+Pure Rust (37): lib-bench, adler2, bincode, bitflags, cc, cfg-if, deranged, equivalent, find-msvc-tools, flate2, fnv, indexmap, itoa, linked-hash-map, miniz_oxide, num-conv, once_cell, onig, pkg-config, plist, powerfmt, proc-macro2, quick-xml, quote, regex-syntax, same-file, serde, serde_core, serde_json, shlex, syntect, thiserror, time-core, time, unicode-ident, walkdir, yaml-rust.
+
+Proc macros (2; compiled for the build machine, run at compile time, never in the binary): serde_derive, thiserror-impl.
+
+## lib-highlight-fancy — `lib-bench` --features fancy
+
+46 crates: 0 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 1 inline asm, 6 SIMD intrinsics, 37 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
+| `zmij` | 1.0.23 | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. |
+| `aho-corasick` | 1.1.5 | pure, SIMD intrinsics | 92 CPU-intrinsic calls |  |
+| `base64` | 0.23.1 | pure, SIMD intrinsics | 61 CPU-intrinsic calls |  |
+| `crc32fast` | 1.5.6 | pure, SIMD intrinsics | 74 CPU-intrinsic calls; build script names a URL | CRC32 with SSE4.2/CLMUL intrinsics; pure Rust. |
+| `hashbrown` | 0.17.2 | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  |
+| `memchr` | 2.8.3 | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  |
+| `simd-adler32` | 0.3.10 | pure, SIMD intrinsics | 104 CPU-intrinsic calls |  |
+
+Pure Rust (35): lib-bench, adler2, bincode, bit-set, bit-vec, cfg-if, deranged, equivalent, fancy-regex, flate2, fnv, indexmap, itoa, linked-hash-map, miniz_oxide, num-conv, once_cell, plist, powerfmt, proc-macro2, quick-xml, quote, regex-automata, regex-syntax, same-file, serde, serde_core, serde_json, syntect, thiserror, time-core, time, unicode-ident, walkdir, yaml-rust.
+
+Proc macros (2; compiled for the build machine, run at compile time, never in the binary): serde_derive, thiserror-impl.
+
+## lib-highlight-ts — `lib-bench` --features ts
+
+29 crates: 3 compiled C/C++/asm, 0 bindings to system libraries, 2 libc declarations, 1 inline asm, 3 SIMD intrinsics, 20 pure.
+
+| crate | version | class | what is in it | what it is for |
+|---|---|---|---|---|
+| `tree-sitter` | 0.27.2 | compiles C/C++/asm | 24172 lines of C/C++ in 75 files; build needs: a C compiler (cc crate), bindgen (libclang); links the system libraries tree-sitter (via `links`); 154 `extern "C" { }` declaration blocks | the tree-sitter parser runtime in C (generated from grammar.js). |
+| `tree-sitter-language` | 0.1.9 | compiles C/C++/asm | 267 lines of C/C++ in 13 files; links the system libraries tree-sitter-language (via `links`) | C glue for a tree-sitter grammar's ABI. |
+| `tree-sitter-rust` | 0.24.2 | compiles C/C++/asm | 206979 lines of C/C++ in 5 files; build needs: a C compiler (cc crate); 1 `extern "C" { }` declaration blocks | the Rust grammar for tree-sitter: a parser table generated into C. |
+| `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
+| `syn` | 3.0.10 | libc declarations | 5 `extern "C" { }` declaration blocks |  |
+| `zmij` | 1.0.23 | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. |
+| `aho-corasick` | 1.1.5 | pure, SIMD intrinsics | 92 CPU-intrinsic calls |  |
+| `hashbrown` | 0.17.2 | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  |
+| `memchr` | 2.8.3 | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  |
+
+Pure Rust (19): lib-bench, cc, equivalent, find-msvc-tools, foldhash, indexmap, itoa, proc-macro2, quote, regex-automata, regex-syntax, regex, serde_core, serde_json, shlex, streaming-iterator, thiserror, tree-sitter-highlight, unicode-ident.
+
+Proc macros (1; compiled for the build machine, run at compile time, never in the binary): thiserror-impl.
 
 ## gui-egui — `families/gui-egui`
 
@@ -721,7 +854,7 @@ Proc macros (15; compiled for the build machine, run at compile time, never in t
 | `av-scenechange` | 0.14.1 | compiles C/C++/asm | 86841 lines of assembly in 27 files; build needs: a C compiler (cc crate); 2 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 10 `extern "C" { }` declaration blocks; build script names a URL | AV1 video encoding in Rust with large amounts of hand-written assembly for SIMD; pulled in by the image features the GUI toolkits enable by default. Not needed by Seam. |
 | `freetype-sys` | 0.20.1 | compiles C/C++/asm | 243733 lines of C/C++ in 490 files; build needs: a C compiler (cc crate), pkg-config; links the system libraries freetype (via `links`); 2 `extern "C" { }` declaration blocks | FreeType, the font rasteriser in C, vendored and compiled; gpui uses it on Linux to enumerate and render fonts. |
 | `gpui` | 0.2.1 | compiles C/C++/asm | 2 lines of C/C++ in 1 file; build needs: bindgen (libclang); other `#[link]` names (other platforms, or libc): AppKit, ApplicationServices, Carbon, CoreFoundation, CoreGraphics, CoreText, CoreVideo, Security; 7 `extern "C" { }` declaration blocks |  |
-| `psm` | 0.1.32 | compiles C/C++/asm | 10 lines of C/C++ in 1 file; 1846 lines of assembly in 25 files; build needs: a C compiler (cc crate); build script names a URL | portable stack manipulation (C and assembly) used by `stacker` to grow the stack on demand; tantivy pulls it in for deep regex recursion. |
+| `psm` | 0.1.32 | compiles C/C++/asm | 10 lines of C/C++ in 1 file; 1846 lines of assembly in 25 files; build needs: a C compiler (cc crate); build script names a URL | portable stack manipulation (C and assembly) used by `stacker` to grow the stack on demand; pulled in for deep recursion. |
 | `rav1e` | 0.8.1 | compiles C/C++/asm | 218613 lines of assembly in 94 files; build needs: a C compiler (cc crate); build script names a URL | AV1 video encoding in Rust with large amounts of hand-written assembly for SIMD; pulled in by the image features the GUI toolkits enable by default. Not needed by Seam. |
 | `ring` | 0.17.14 | compiles C/C++/asm | 30875 lines of C/C++ in 45 files; 156641 lines of assembly in 90 files; build needs: a C compiler (cc crate), nasm, perl; other `#[link]` names (other platforms, or libc): zircon; 5 `extern "C" { }` declaration blocks | TLS cryptography: hand-written assembly (AES, ChaCha20, Poly1305, GHASH, Curve25519, Ed25519, ...) and generated C (p256/p384 arithmetic). It is there for speed and constant time. |
 | `stacker` | 0.1.25 | compiles C/C++/asm | 10 lines of C/C++ in 2 files; build needs: a C compiler (cc crate); links the system libraries stacker; 1 `extern "C" { }` declaration blocks | stack growth on demand; uses psm (C/asm). |
@@ -831,7 +964,7 @@ Proc macros (34; compiled for the build machine, run at compile time, never in t
 
 | crate | version | class | what is in it | what it is for |
 |---|---|---|---|---|
-| `blake3` | 1.8.9 | compiles C/C++/asm | 5065 lines of C/C++ in 14 files; 28694 lines of assembly in 12 files; build needs: a C compiler (cc crate); 5 `extern "C" { }` declaration blocks; build script names a URL | hash function in Rust with an optional assembly path on some CPUs (ARM); on x86-64 it uses Rust intrinsics. |
+| `blake3` | 1.8.9 | compiles C/C++/asm | 5065 lines of C/C++ in 14 files; 28694 lines of assembly in 12 files; build needs: a C compiler (cc crate); 5 `extern "C" { }` declaration blocks; build script names a URL | hash function in Rust with assembly and C paths for several CPUs; on x86-64 it uses Rust intrinsics. |
 | `ring` | 0.17.14 | compiles C/C++/asm | 30875 lines of C/C++ in 45 files; 156641 lines of assembly in 90 files; build needs: a C compiler (cc crate), nasm, perl; other `#[link]` names (other platforms, or libc): zircon; 5 `extern "C" { }` declaration blocks | TLS cryptography: hand-written assembly (AES, ChaCha20, Poly1305, GHASH, Curve25519, Ed25519, ...) and generated C (p256/p384 arithmetic). It is there for speed and constant time. |
 | `getrandom` | 0.2.17 | libc declarations | other `#[link]` names (other platforms, or libc): advapi32, bcrypt, zircon; 9 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). |
 | `libc` | 0.2.191 | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. |
@@ -937,32 +1070,32 @@ Pure Rust (6): f-ref-vt100, arrayvec, itoa, unicode-width, vt100, vte.
 | `av-scenechange@0.14.1` | compiles C/C++/asm | 86841 lines of assembly in 27 files; build needs: a C compiler (cc crate); 2 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 10 `extern "C" { }` declaration blocks; build script names a URL | AV1 video encoding in Rust with large amounts of hand-written assembly for SIMD; pulled in by the image features the GUI toolkits enable by default. Not needed by Seam. | gui-gpui |
 | `rav1e@0.8.1` | compiles C/C++/asm | 218613 lines of assembly in 94 files; build needs: a C compiler (cc crate); build script names a URL | AV1 video encoding in Rust with large amounts of hand-written assembly for SIMD; pulled in by the image features the GUI toolkits enable by default. Not needed by Seam. | gui-gpui |
 | `gpui@0.2.1` | compiles C/C++/asm | 2 lines of C/C++ in 1 file; build needs: bindgen (libclang); other `#[link]` names (other platforms, or libc): AppKit, ApplicationServices, Carbon, CoreFoundation, CoreGraphics, CoreText, CoreVideo, Security; 7 `extern "C" { }` declaration blocks |  | gui-gpui |
-| `psm@0.1.32` | compiles C/C++/asm | 10 lines of C/C++ in 1 file; 1846 lines of assembly in 25 files; build needs: a C compiler (cc crate); build script names a URL | portable stack manipulation (C and assembly) used by `stacker` to grow the stack on demand; tantivy pulls it in for deep regex recursion. | gui-gpui |
+| `psm@0.1.32` | compiles C/C++/asm | 10 lines of C/C++ in 1 file; 1846 lines of assembly in 25 files; build needs: a C compiler (cc crate); build script names a URL | portable stack manipulation (C and assembly) used by `stacker` to grow the stack on demand; pulled in for deep recursion. | gui-gpui |
 | `stacker@0.1.25` | compiles C/C++/asm | 10 lines of C/C++ in 2 files; build needs: a C compiler (cc crate); links the system libraries stacker; 1 `extern "C" { }` declaration blocks | stack growth on demand; uses psm (C/asm). | gui-gpui |
-| `alloca@0.4.0` | compiles C/C++/asm | 16 lines of C/C++ in 1 file; build needs: a C compiler (cc crate); 1 `extern "C" { }` declaration blocks | 16 lines of C for stack allocation; a dependency of proptest. | tests |
+| `alloca@0.4.0` | compiles C/C++/asm | 16 lines of C/C++ in 1 file; build needs: a C compiler (cc crate); 1 `extern "C" { }` declaration blocks | 16 lines of C for stack allocation; a dependency of proptest (test code only). | tests |
 | `wayland-backend@0.3.17` | compiles C/C++/asm | 38 lines of C/C++ in 2 files; build needs: a C compiler (cc crate); 2 `extern "C" { }` declaration blocks | a small C shim to call into libwayland; used by the GUI toolkits on Wayland. | gui-egui, gui-gpui, gui-iced |
 | `signal-hook@0.3.18` | compiles C/C++/asm | 57 lines of C/C++ in 1 file; build needs: a C compiler (cc crate); 1 `extern "C" { }` declaration blocks | a few dozen lines of C to forward a signal into a pipe safely (gix and alacritty_terminal pull it in). | ref-ratatui |
 | `signal-hook@0.4.6` | compiles C/C++/asm | 57 lines of C/C++ in 1 file; build needs: a C compiler (cc crate); 1 `extern "C" { }` declaration blocks | a few dozen lines of C to forward a signal into a pipe safely (gix and alacritty_terminal pull it in). | gix, ref-alacritty |
 | `tree-sitter-language@0.1.9` | compiles C/C++/asm | 267 lines of C/C++ in 13 files; links the system libraries tree-sitter-language (via `links`) | C glue for a tree-sitter grammar's ABI. | highlight-tree-sitter, lib-highlight-ts |
-| `blake3@1.8.9` | compiles C/C++/asm | 5065 lines of C/C++ in 14 files; 28694 lines of assembly in 12 files; build needs: a C compiler (cc crate); 5 `extern "C" { }` declaration blocks; build script names a URL | hash function in Rust with an optional assembly path on some CPUs (ARM); on x86-64 it uses Rust intrinsics. | ref-iroh |
+| `blake3@1.8.9` | compiles C/C++/asm | 5065 lines of C/C++ in 14 files; 28694 lines of assembly in 12 files; build needs: a C compiler (cc crate); 5 `extern "C" { }` declaration blocks; build script names a URL | hash function in Rust with assembly and C paths for several CPUs; on x86-64 it uses Rust intrinsics. | ref-iroh |
 | `tree-sitter@0.27.2` | compiles C/C++/asm | 24172 lines of C/C++ in 75 files; build needs: a C compiler (cc crate), bindgen (libclang); links the system libraries tree-sitter (via `links`); 154 `extern "C" { }` declaration blocks | the tree-sitter parser runtime in C (generated from grammar.js). | highlight-tree-sitter, lib-highlight-ts |
-| `ring@0.17.14` | compiles C/C++/asm | 30875 lines of C/C++ in 45 files; 156641 lines of assembly in 90 files; build needs: a C compiler (cc crate), nasm, perl; other `#[link]` names (other platforms, or libc): zircon; 5 `extern "C" { }` declaration blocks | TLS cryptography: hand-written assembly (AES, ChaCha20, Poly1305, GHASH, Curve25519, Ed25519, ...) and generated C (p256/p384 arithmetic). It is there for speed and constant time. | gui-gpui, http-hyper-rustls-ring, http-reqwest-ring, prims, ref-boringtun, ref-iroh, ssh-ring, tls-ring, tls-rustcrypto |
+| `ring@0.17.14` | compiles C/C++/asm | 30875 lines of C/C++ in 45 files; 156641 lines of assembly in 90 files; build needs: a C compiler (cc crate), nasm, perl; other `#[link]` names (other platforms, or libc): zircon; 5 `extern "C" { }` declaration blocks | TLS cryptography: hand-written assembly (AES, ChaCha20, Poly1305, GHASH, Curve25519, Ed25519, ...) and generated C (p256/p384 arithmetic). It is there for speed and constant time. | gui-gpui, http-hyper-rustls-ring, http-reqwest-ring, prims, prims-native, prims-slow, prims-slow-native, ref-boringtun, ref-iroh, ssh-ring, tls-ring, tls-rustcrypto |
 | `zstd-sys@2.2.0+zstd.1.6.0` | compiles C/C++/asm | 81522 lines of C/C++ in 101 files; 766 lines of assembly in 1 file; build needs: a C compiler (cc crate), bindgen (libclang), cmake, pkg-config; links the system libraries zstd (via `links`); 479 `extern "C" { }` declaration blocks; build script names a URL | the zstd compression library in C (Facebook), vendored and compiled. | compress-zstd, lib-compress, tantivy |
 | `onig_sys@69.9.3` | compiles C/C++/asm | 96380 lines of C/C++ in 87 files; build needs: a C compiler (cc crate), bindgen (libclang), pkg-config; links the system libraries onig (via `links`); 196 `extern "C" { }` declaration blocks | Oniguruma, the regular-expression engine in C that syntect uses by default. | highlight-onig, lib-highlight-onig |
 | `tree-sitter-rust@0.24.2` | compiles C/C++/asm | 206979 lines of C/C++ in 5 files; build needs: a C compiler (cc crate); 1 `extern "C" { }` declaration blocks | the Rust grammar for tree-sitter: a parser table generated into C. | highlight-tree-sitter, lib-highlight-ts |
 | `freetype-sys@0.20.1` | compiles C/C++/asm | 243733 lines of C/C++ in 490 files; build needs: a C compiler (cc crate), pkg-config; links the system libraries freetype (via `links`); 2 `extern "C" { }` declaration blocks | FreeType, the font rasteriser in C, vendored and compiled; gpui uses it on Linux to enumerate and render fonts. | gui-gpui |
-| `aws-lc-sys@0.47.0` | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time. | http-reqwest-default, prims, ssh-aws-lc-rs, tls-aws-lc-rs |
+| `aws-lc-sys@0.47.0` | compiles C/C++/asm | 447994 lines of C/C++ in 838 files; 1137905 lines of assembly in 980 files; 36053 `extern "C" { }` declaration blocks | aws-lc (a BoringSSL fork): C and assembly for TLS cryptography (AES-GCM with AVX-512/VAES paths, ChaCha20, X25519, ML-KEM, ECDSA ...). It is there for speed and constant time; it is also the library aws-lc-rs wraps. | http-reqwest-default, prims, prims-native, prims-slow, prims-slow-native, ssh-aws-lc-rs, tls-aws-lc-rs |
 | `khronos-egl@6.0.0` | system library bindings | build needs: pkg-config; links the system libraries EGL, GLESv2; 1 `extern "C" { }` declaration blocks | loads the GL / EGL / X11 C libraries of the machine at run time (dlopen). | gui-egui, gui-iced |
 | `tiny-xlib@0.2.5` | system library bindings | build needs: pkg-config; links the system libraries X11, X11-xcb; 2 `extern "C" { }` declaration blocks | loads the GL / EGL / X11 C libraries of the machine at run time (dlopen). | gui-iced |
 | `x11rb@0.13.2` | system library bindings | links the system libraries xcb; 1 `extern "C" { }` declaration blocks | the X11 protocol reimplemented in Rust (no libX11). | gui-egui, gui-gpui, gui-iced |
 | `xkbcommon@0.8.0` | system library bindings | links the system libraries xkbcommon, xkbcommon-x11; 3 `extern "C" { }` declaration blocks | Rust bindings to libxkbcommon (C). | gui-gpui |
 | `yeslogic-fontconfig-sys@6.0.2` | system library bindings | build needs: pkg-config; links the system libraries fontconfig (via `links`) | bindings to fontconfig (C). | gui-egui, gui-gpui |
 | `backtrace@0.3.77` | libc declarations | 11 `extern "C" { }` declaration blocks | Rust; declares the unwinding functions of libgcc (part of the platform's toolchain). | gui-gpui-kit |
-| `getrandom@0.2.17` | libc declarations | other `#[link]` names (other platforms, or libc): advapi32, bcrypt, zircon; 9 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). | gui-gpui, http-hyper-rustls-ring, http-reqwest-ring, prims, ref-boringtun, ref-iroh, ssh-ring, tls-ring, tls-rustcrypto |
-| `libc@0.2.191` | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. | base, compress-zstd, fjall, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, http-hyper-rustls-ring, http-reqwest-default, http-reqwest-ring, keys-rustcrypto, landlock-seccompiler, lib-compress, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, portable-pty, prims, redb, ref-alacritty, ref-boringtun, ref-iroh, ref-ratatui, rmcp, rustix-libc, ssh-aws-lc-rs, ssh-ring, tantivy, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto |
+| `getrandom@0.2.17` | libc declarations | other `#[link]` names (other platforms, or libc): advapi32, bcrypt, zircon; 9 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). | gui-gpui, http-hyper-rustls-ring, http-reqwest-ring, prims, prims-native, prims-slow, prims-slow-native, ref-boringtun, ref-iroh, ssh-ring, tls-ring, tls-rustcrypto |
+| `libc@0.2.191` | libc declarations | build needs: a C compiler (cc crate); other `#[link]` names (other platforms, or libc): bsd, c, devstat, dl, execinfo, fdio, gcc, gcc_eh, gnu, iconv, kvm, lgrp, libcmt, m, memstat, msvcrt, network, procstat, pthread, root, rt, sendfile, socket, thread, util; 199 `extern "C" { }` declaration blocks | the function table of the platform's C library (glibc or musl): no code of its own. Every Rust program on Linux calls into that library through these declarations. | base, compress-zstd, fjall, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, http-hyper-rustls-ring, http-reqwest-default, http-reqwest-ring, keys-rustcrypto, landlock-seccompiler, lib-compress, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, portable-pty, prims, prims-native, prims-slow, prims-slow-native, redb, ref-alacritty, ref-boringtun, ref-iroh, ref-ratatui, rmcp, rustix-libc, ssh-aws-lc-rs, ssh-ring, tantivy, tantivy-pure, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `netdev@0.48.1` | libc declarations | other `#[link]` names (other platforms, or libc): Network, resolv; 5 `extern "C" { }` declaration blocks |  | ref-iroh |
 | `normpath@1.5.2` | libc declarations | other `#[link]` names (other platforms, or libc): Foundation; 12 `extern "C" { }` declaration blocks |  | gui-gpui-kit |
-| `syn@3.0.10` | libc declarations | 5 `extern "C" { }` declaration blocks |  | base, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, highlight-fancy, highlight-onig, highlight-tree-sitter, http-hyper-rustls-ring, http-reqwest-default, http-reqwest-ring, keys-rustcrypto, landlock-seccompiler, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, postcard, ref-alacritty, ref-iroh, ref-ratatui, rmcp, rmp, schemars, ssh-aws-lc-rs, ssh-ring, tantivy, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto |
+| `syn@3.0.10` | libc declarations | 5 `extern "C" { }` declaration blocks |  | base, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, highlight-fancy, highlight-onig, highlight-tree-sitter, http-hyper-rustls-ring, http-reqwest-default, http-reqwest-ring, keys-rustcrypto, landlock-seccompiler, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, postcard, ref-alacritty, ref-iroh, ref-ratatui, rmcp, rmp, schemars, ssh-aws-lc-rs, ssh-ring, tantivy, tantivy-pure, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `wgpu-hal@27.0.4` | libc declarations | other `#[link]` names (other platforms, or libc): Foundation, QuartzCore; 5 `extern "C" { }` declaration blocks | graphics abstraction in Rust; talks to the Vulkan loader (C), Direct3D or Metal through bindings. | gui-iced |
 | `wgpu@27.0.1` | libc declarations | 95 `extern "C" { }` declaration blocks | graphics abstraction in pure Rust (the `extern "C"` blocks are WebAssembly imports, compiled out on Linux); the GPU work happens in the driver's C/C++ through wgpu-hal. | gui-iced |
 | `wgpu@30.0.2` | libc declarations | 97 `extern "C" { }` declaration blocks | graphics abstraction in pure Rust (the `extern "C"` blocks are WebAssembly imports, compiled out on Linux); the GPU work happens in the driver's C/C++ through wgpu-hal. | gui-egui |
@@ -970,44 +1103,44 @@ Pure Rust (6): f-ref-vt100, arrayvec, itoa, unicode-width, vt100, vte.
 | `xattr@0.2.3` | libc declarations | 12 `extern "C" { }` declaration blocks |  | gui-gpui |
 | `aes@0.8.4` | inline asm | 6 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. | gui-gpui, ref-iroh |
 | `blake2@0.10.6` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. | ref-boringtun |
-| `cmov@0.5.4` | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | keys-rustcrypto, prims, ref-iroh, ssh-aws-lc-rs, ssh-ring, tls-rustcrypto |
+| `cmov@0.5.4` | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | keys-rustcrypto, prims, prims-native, prims-slow, prims-slow-native, ref-iroh, ssh-aws-lc-rs, ssh-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `compact_str@0.9.1` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | ref-ratatui |
 | `concurrent-queue@2.5.0` | inline asm | 2 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-egui, gui-gpui, gui-gpui-kit, gui-iced |
 | `constant_time_eq@0.6.2` | inline asm | 16 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | ref-iroh |
-| `cpufeatures@0.3.1` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-gpui, gui-gpui-kit, keys-rustcrypto, prims, ref-iroh, rmcp, ssh-aws-lc-rs, ssh-ring, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto |
+| `cpufeatures@0.3.1` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-gpui, gui-gpui-kit, keys-rustcrypto, prims, prims-native, prims-slow, prims-slow-native, ref-iroh, rmcp, ssh-aws-lc-rs, ssh-ring, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `encoding_rs@0.8.44` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-gpui, gui-gpui-kit, http-reqwest-default, http-reqwest-ring |
 | `event-listener@5.4.2` | inline asm | 2 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-egui, gui-gpui, gui-gpui-kit, gui-iced |
-| `getrandom@0.3.4` | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 11 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). | gui-gpui, gui-gpui-kit, tantivy |
-| `getrandom@0.4.3` | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). | fjall, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, keys-rustcrypto, prims, ref-iroh, rmcp, ssh-aws-lc-rs, ssh-ring, tantivy, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto |
+| `getrandom@0.3.4` | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 11 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). | gui-gpui, gui-gpui-kit, tantivy, tantivy-pure |
+| `getrandom@0.4.3` | inline asm | other `#[link]` names (other platforms, or libc): advapi32, zircon; 9 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks | random bytes from the operating system (a syscall or a libc call). | fjall, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, keys-rustcrypto, prims, prims-native, prims-slow, prims-slow-native, ref-iroh, rmcp, ssh-aws-lc-rs, ssh-ring, tantivy, tantivy-pure, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `half@2.7.1` | inline asm | 12 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-egui, gui-gpui, gui-gpui-kit, gui-iced, tests |
 | `heapless@0.9.4` | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 1 `extern "C" { }` declaration blocks; build script names a URL |  | gui-gpui-kit |
 | `libm@0.2.16` | inline asm | 17 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-egui, gui-gpui, gui-gpui-kit, gui-iced |
 | `md-5@0.10.6` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. | gui-gpui |
-| `minimal-lexical@0.2.1` | inline asm | 2 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | tantivy |
+| `minimal-lexical@0.2.1` | inline asm | 2 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | tantivy, tantivy-pure |
 | `num-bigint@0.4.8` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-gpui |
 | `parking_lot@0.12.5` | inline asm | 4 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | base, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, ref-alacritty, ref-boringtun, ref-ratatui |
 | `portable-atomic@1.15.0` | inline asm | other `#[link]` names (other platforms, or libc): zircon; 133 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 10 `extern "C" { }` declaration blocks; build script names a URL | atomics in Rust with inline-asm fallbacks for CPUs that lack native ones. | ref-boringtun, ref-iroh |
 | `russh-cryptovec@0.66.0` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | Rust; an inline `asm!` barrier so the compiler cannot optimise away zeroising. | ssh-aws-lc-rs, ssh-ring |
 | `rustix@0.38.44` | inline asm | 2 `global_asm!`; 180 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 12 `extern "C" { }` declaration blocks; build script names a URL | system calls: the raw-syscall backend uses the `syscall` instruction through `asm!`; no C compiled. | gui-egui, gui-gpui, gui-iced |
-| `rustix@1.1.6` | inline asm | 1 `global_asm!`; 194 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 13 `extern "C" { }` declaration blocks; build script names a URL | system calls: the raw-syscall backend uses the `syscall` instruction through `asm!`; no C compiled. | fjall, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, ref-alacritty, ref-ratatui, rustix-default, rustix-libc, tantivy, tests |
+| `rustix@1.1.6` | inline asm | 1 `global_asm!`; 194 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 13 `extern "C" { }` declaration blocks; build script names a URL | system calls: the raw-syscall backend uses the `syscall` instruction through `asm!`; no C compiled. | fjall, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, ref-alacritty, ref-ratatui, rustix-default, rustix-libc, tantivy, tantivy-pure, tests |
 | `sha2@0.10.9` | inline asm | 10 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. | gui-gpui |
-| `sha2@0.11.3` | inline asm | 6 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. | gui-gpui, gui-gpui-kit, keys-rustcrypto, prims, ref-iroh, rmcp, ssh-aws-lc-rs, ssh-ring, tls-rustcrypto |
-| `tantivy-bitpacker@0.27.0` | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | tantivy |
+| `sha2@0.11.3` | inline asm | 6 `asm!` in Rust (any CPU architecture; compiled only where the target matches) | hash function in Rust; assembly or intrinsics on some CPUs, for speed. | gui-gpui, gui-gpui-kit, keys-rustcrypto, prims, prims-native, prims-slow, prims-slow-native, ref-iroh, rmcp, ssh-aws-lc-rs, ssh-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
+| `tantivy-bitpacker@0.27.0` | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | tantivy, tantivy-pure |
 | `twox-hash@2.1.5` | inline asm | 3 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | compress-lz4, compress-ruzstd, fjall, lib-compress |
-| `zeroize@1.9.2` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-gpui, http-hyper-rustls-ring, http-reqwest-default, http-reqwest-ring, keys-rustcrypto, prims, ref-boringtun, ref-iroh, ssh-aws-lc-rs, ssh-ring, tls-aws-lc-rs, tls-ring, tls-rustcrypto |
+| `zeroize@1.9.2` | inline asm | 1 `asm!` in Rust (any CPU architecture; compiled only where the target matches) |  | gui-gpui, http-hyper-rustls-ring, http-reqwest-default, http-reqwest-ring, keys-rustcrypto, prims, prims-native, prims-slow, prims-slow-native, ref-boringtun, ref-iroh, ssh-aws-lc-rs, ssh-ring, tls-aws-lc-rs, tls-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `zlib-rs@0.6.9` | inline asm | 8 `asm!` in Rust (any CPU architecture; compiled only where the target matches); 4 `extern "C" { }` declaration blocks | zlib reimplemented in pure Rust; flate2's Rust backend since 2025. Nothing non-Rust. | gix |
-| `zmij@1.0.23` | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. | base, gui-gpui, gui-gpui-kit, highlight-onig, highlight-tree-sitter, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, rmcp, schemars, tantivy, tests |
-| `aes@0.9.4` | pure, SIMD intrinsics | 99 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. | prims, tls-rustcrypto |
+| `zmij@1.0.23` | inline asm | 7 `asm!` in Rust (any CPU architecture; compiled only where the target matches); build script names a URL | float parsing in Rust. | base, gui-gpui, gui-gpui-kit, highlight-fancy, highlight-onig, highlight-tree-sitter, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, rmcp, schemars, tantivy, tantivy-pure, tests |
+| `aes@0.9.4` | pure, SIMD intrinsics | 99 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. | prims, prims-native, prims-slow, prims-slow-native, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `ahash@0.8.16` | pure, SIMD intrinsics | 22 CPU-intrinsic calls |  | gui-egui, gui-gpui, gui-iced |
-| `aho-corasick@1.1.5` | pure, SIMD intrinsics | 92 CPU-intrinsic calls |  | gui-gpui, gui-gpui-kit, highlight-fancy, highlight-tree-sitter, lib-highlight-fancy, lib-highlight-ts, ref-alacritty, tantivy |
-| `base64@0.23.1` | pure, SIMD intrinsics | 61 CPU-intrinsic calls |  | gui-gpui-kit, highlight-onig, http-reqwest-default, http-reqwest-ring, lib-highlight-fancy, lib-highlight-onig, ref-iroh, rmcp, tantivy |
-| `bitpacking@0.9.3` | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  | tantivy |
+| `aho-corasick@1.1.5` | pure, SIMD intrinsics | 92 CPU-intrinsic calls |  | gui-gpui, gui-gpui-kit, highlight-fancy, highlight-tree-sitter, lib-highlight-fancy, lib-highlight-ts, ref-alacritty, tantivy, tantivy-pure |
+| `base64@0.23.1` | pure, SIMD intrinsics | 61 CPU-intrinsic calls |  | gui-gpui-kit, highlight-fancy, highlight-onig, http-reqwest-default, http-reqwest-ring, lib-highlight-fancy, lib-highlight-onig, ref-iroh, rmcp, tantivy, tantivy-pure |
+| `bitpacking@0.9.3` | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  | tantivy, tantivy-pure |
 | `bstr@1.14.0` | pure, SIMD intrinsics | 18 CPU-intrinsic calls |  | gix, gui-gpui, gui-gpui-kit |
-| `chacha20@0.10.2` | pure, SIMD intrinsics | 232 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. | keys-rustcrypto, prims, ref-iroh, ssh-aws-lc-rs, ssh-ring, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto |
+| `chacha20@0.10.2` | pure, SIMD intrinsics | 232 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. | keys-rustcrypto, prims, prims-native, prims-slow, prims-slow-native, ref-iroh, ssh-aws-lc-rs, ssh-ring, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `chacha20@0.9.1` | pure, SIMD intrinsics | 82 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. | ref-boringtun |
-| `crc32fast@1.5.6` | pure, SIMD intrinsics | 74 CPU-intrinsic calls; build script names a URL | CRC32 with SSE4.2/CLMUL intrinsics; pure Rust. | gix, gui-egui, gui-gpui, gui-gpui-kit, highlight-fancy, highlight-onig, lib-highlight-fancy, lib-highlight-onig, tantivy |
+| `crc32fast@1.5.6` | pure, SIMD intrinsics | 74 CPU-intrinsic calls; build script names a URL | CRC32 with SSE4.2/CLMUL intrinsics; pure Rust. | gix, gui-egui, gui-gpui, gui-gpui-kit, highlight-fancy, highlight-onig, lib-highlight-fancy, lib-highlight-onig, tantivy, tantivy-pure |
 | `curve25519-dalek@4.1.3` | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  | ref-boringtun |
-| `curve25519-dalek@5.1.0` | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  | keys-rustcrypto, prims, ref-iroh, ssh-aws-lc-rs, ssh-ring, tls-rustcrypto |
+| `curve25519-dalek@5.1.0` | pure, SIMD intrinsics | 63 CPU-intrinsic calls |  | keys-rustcrypto, prims, prims-native, prims-slow, prims-slow-native, ref-iroh, ssh-aws-lc-rs, ssh-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `faster-hex@2.1.0` | pure, SIMD intrinsics | 356 CPU-intrinsic calls |  | gix |
 | `fearless_simd@1.3.0` | pure, SIMD intrinsics | 8431 CPU-intrinsic calls |  | gui-egui |
 | `fixedbitset@0.5.9` | pure, SIMD intrinsics | 37 CPU-intrinsic calls |  | gui-egui, ref-iroh |
@@ -1015,24 +1148,24 @@ Pure Rust (6): f-ref-vt100, arrayvec, itoa, unicode-width, vt100, vte.
 | `hashbrown@0.14.5` | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  | fjall, gix, gui-gpui |
 | `hashbrown@0.15.5` | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  | gui-egui, gui-gpui, gui-iced |
 | `hashbrown@0.16.1` | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  | fjall, gix, gui-egui, gui-iced |
-| `hashbrown@0.17.2` | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  | gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, highlight-onig, highlight-tree-sitter, http-reqwest-default, http-reqwest-ring, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, ref-iroh, ref-ratatui, rmcp, tantivy |
+| `hashbrown@0.17.2` | pure, SIMD intrinsics | 13 CPU-intrinsic calls |  | gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, highlight-fancy, highlight-onig, highlight-tree-sitter, http-reqwest-default, http-reqwest-ring, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, ref-iroh, ref-ratatui, rmcp, tantivy, tantivy-pure |
 | `httparse@1.10.1` | pure, SIMD intrinsics | 41 CPU-intrinsic calls |  | gui-gpui, http-hyper-rustls-ring, http-reqwest-default, http-reqwest-ring, ref-iroh |
 | `image-webp@0.2.5` | pure, SIMD intrinsics | 1 CPU-intrinsic calls |  | gui-gpui, gui-gpui-kit |
 | `lebe@0.5.3` | pure, SIMD intrinsics | 7 CPU-intrinsic calls |  | gui-gpui, gui-gpui-kit |
-| `linux-raw-sys@0.12.1` | pure, SIMD intrinsics | 2 `extern "C" { }` declaration blocks; 20 CPU-intrinsic calls | Linux syscall numbers and types in Rust; no code. | fjall, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, ref-alacritty, ref-ratatui, rustix-default, rustix-libc, tantivy, tests |
+| `linux-raw-sys@0.12.1` | pure, SIMD intrinsics | 2 `extern "C" { }` declaration blocks; 20 CPU-intrinsic calls | Linux syscall numbers and types in Rust; no code. | fjall, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, ref-alacritty, ref-ratatui, rustix-default, rustix-libc, tantivy, tantivy-pure, tests |
 | `linux-raw-sys@0.4.15` | pure, SIMD intrinsics | 18 CPU-intrinsic calls | Linux syscall numbers and types in Rust; no code. | gui-egui, gui-gpui, gui-iced |
-| `memchr@2.8.3` | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  | base, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, highlight-fancy, highlight-onig, highlight-tree-sitter, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, md-diff, ref-alacritty, ref-iroh, ref-vt100, rmcp, schemars, ssh-aws-lc-rs, ssh-ring, tantivy, tests, vte |
+| `memchr@2.8.3` | pure, SIMD intrinsics | 24 CPU-intrinsic calls |  | base, gix, gui-egui, gui-gpui, gui-gpui-kit, gui-iced, highlight-fancy, highlight-onig, highlight-tree-sitter, lib-highlight-fancy, lib-highlight-onig, lib-highlight-ts, md-diff, ref-alacritty, ref-iroh, ref-vt100, rmcp, schemars, ssh-aws-lc-rs, ssh-ring, tantivy, tantivy-pure, tests, vte |
 | `moxcms@0.8.1` | pure, SIMD intrinsics | 595 CPU-intrinsic calls |  | gui-egui, gui-gpui, gui-gpui-kit |
 | `pathfinder_simd@0.5.7` | pure, SIMD intrinsics | 1088 CPU-intrinsic calls; build script names a URL |  | gui-gpui |
 | `poly1305@0.8.0` | pure, SIMD intrinsics | 426 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. | ref-boringtun |
-| `poly1305@0.9.1` | pure, SIMD intrinsics | 426 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. | keys-rustcrypto, prims, tls-rustcrypto |
+| `poly1305@0.9.1` | pure, SIMD intrinsics | 426 CPU-intrinsic calls | RustCrypto cipher primitives using AES-NI, AVX2 and CLMUL intrinsics: pure Rust, CPU-specific. | keys-rustcrypto, prims, prims-native, prims-slow, prims-slow-native, tls-rustcrypto, tls-rustcrypto-tls-only |
 | `polyval@0.6.2` | pure, SIMD intrinsics | 41 CPU-intrinsic calls |  | ref-iroh |
-| `polyval@0.7.3` | pure, SIMD intrinsics | 27 CPU-intrinsic calls |  | prims, tls-rustcrypto |
-| `ppv-lite86@0.2.21` | pure, SIMD intrinsics | 184 CPU-intrinsic calls |  | gui-gpui, gui-gpui-kit, tantivy |
+| `polyval@0.7.3` | pure, SIMD intrinsics | 27 CPU-intrinsic calls |  | prims, prims-native, prims-slow, prims-slow-native, tls-rustcrypto, tls-rustcrypto-tls-only |
+| `ppv-lite86@0.2.21` | pure, SIMD intrinsics | 184 CPU-intrinsic calls |  | gui-gpui, gui-gpui-kit, tantivy, tantivy-pure |
 | `pulldown-cmark-escape@0.11.0` | pure, SIMD intrinsics | 5 CPU-intrinsic calls |  | md-diff |
 | `pulldown-cmark@0.13.6` | pure, SIMD intrinsics | 11 CPU-intrinsic calls |  | md-diff |
-| `rand@0.10.4` | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  | keys-rustcrypto, prims, ref-iroh, ssh-aws-lc-rs, ssh-ring, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto |
-| `rand@0.9.5` | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  | gui-gpui, gui-gpui-kit, tantivy |
+| `rand@0.10.4` | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  | keys-rustcrypto, prims, prims-native, prims-slow, prims-slow-native, ref-iroh, ssh-aws-lc-rs, ssh-ring, tests, tls-aws-lc-rs, tls-ring, tls-rustcrypto, tls-rustcrypto-tls-only |
+| `rand@0.9.5` | pure, SIMD intrinsics | 10 CPU-intrinsic calls |  | gui-gpui, gui-gpui-kit, tantivy, tantivy-pure |
 | `read-fonts@0.41.0` | pure, SIMD intrinsics | 2 CPU-intrinsic calls |  | gui-gpui, gui-gpui-kit, gui-iced |
 | `read-fonts@0.46.0` | pure, SIMD intrinsics | 9 CPU-intrinsic calls |  | gui-egui |
 | `redb@5.0.1` | pure, SIMD intrinsics | other `#[link]` names (other platforms, or libc): kernel32; 1 `extern "C" { }` declaration blocks; 42 CPU-intrinsic calls |  | redb |

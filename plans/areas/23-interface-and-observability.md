@@ -7,7 +7,7 @@ The owner asked what we can show once every layer is ours. This area owns the an
 | In version 1 | Later (M8) | Never |
 |---|---|---|
 | Status line and pane borders fed by node state | Timeline across a team with replay of panes and threads at a chosen moment | Decoration that costs redraws when nothing changed |
-| Views as panes: approval inbox, team tree, task board, mail, jobs and runs, usage, nodes and links, node log | Search across all transcripts and scrollback on all nodes | A view that needs data only one client has |
+| Views as panes: approval inbox, team tree, task board, mail, jobs and runs, usage, nodes and links, worktrees, node log | Search across all transcripts and scrollback on all nodes | A view that needs data only one client has |
 | "Needs you" as one concept: approvals, questions, failures, finished work | Digest: "what happened while I was away", written by a model from the event range | |
 | Presence: who is attached, who is looking at what | Recording limits raised, export of a session as a shareable file | |
 | Command blocks in terminal panes: jump, fold, copy output, rerun, exit status | Metrics export for outside dashboards | |
@@ -28,12 +28,13 @@ Today the lead learns that something needs a person from a notice in its inbox a
 | Kind | From | Cleared when |
 |---|---|---|
 | approval | [areas/17](17-safety.md) | answered or expired |
-| question | an agent's `ask` tool: one entry per `ask`, however many questions it holds, with `n/m` answered, where answered means sent (an artifact's 78 questions are one entry reading `3/78`, [32](32-artifacts.md)) | all questions sent, declined, withdrawn or cancelled; when the asker is gone it reads *answers waiting* until acknowledged |
-| failure | an agent in `failed`, a job or run that failed, a node or link down | acknowledged or recovered |
-| finished | a turn that ended with a report addressed to the person | read |
+| question | an agent's `ask` tool (`14/A12`): one entry per `ask`, however many questions it holds, with `n/m` answered, where answered means sent (an artifact's 78 questions are one entry reading `3/78`, [32](32-artifacts.md)); on a board it shows its ticket | all questions sent, declined, withdrawn or cancelled; when the asker is gone it reads *answers waiting* until acknowledged |
+| failure | an agent in `failed`, a job or run that failed, a node or link down, a ticket whose owner was interrupted (`31/A5`) | acknowledged or recovered; for an interrupted ticket, when the owner resumes or the ticket is reassigned |
+| finished | a turn that ended with a report addressed to the person; a ticket that entered `review` (`31/A5`) | read; for a ticket, accepted or sent back |
+| retained work (added by `18/W2a`, not by V3) | a worktree that is `retained` and can only be resolved by a person or a lead (preserve it, name its evidence, or authorise a discard after the preview), and a review that is `interrupted` (resume on the same SHA, replace the reviewer, or cancel). From [18](18-orchestration.md#release-preservation-and-safe-removal) (`W2a`, `W2b`) | resolved by the action named, or the tree is removed, or the round is settled |
 | stuck | time since the last *observed* progress, with its source named. Measured exactly: a model request open too long, a tool call running past its usual time. A guess, shown as one ("possibly waiting, quiet for 4 min"): a terminal program that has printed nothing; a quiet screen cannot prove a program waits for input | resolved or dismissed |
 
-It shows as a count in the status line, a view pane, the desktop's inbox, and notifications. **Presence** decides how loudly: the node knows which clients are attached and which pane each is looking at, so something a person is looking at does not also ring *for that person* (another person's focus never silences it for you, and focus older than a minute without input does not count). Each person acknowledges for themselves, per device. With no client attached, the item is kept and delivered when one attaches; version 1 has no push channel to a closed app or a phone, and says so (a running desktop app in the background is attached and does get it).
+Entries that come from a board carry its board and ticket, so each entry shows what it is about ([31](31-work-and-context.md)). It shows as a count in the status line, a view pane, the desktop's inbox, and notifications. **Presence** decides how loudly: the node knows which clients are attached and which pane each is looking at, so something a person is looking at does not also ring *for that person* (another person's focus never silences it for you, and focus older than a minute without input does not count). Each person acknowledges for themselves, per device. With no client attached, the item is kept and delivered when one attaches; a push to a phone whose app is closed comes at M5 (`28/R11`, owner N18); until then an entry waits for the next attach, and the client says so (a running desktop app in the background is attached and does get it).
 
 Every list, count, preview and notification is filtered for the person asking, at the node that owns the object, when it is read and again when it is delivered: seeing a node does not mean seeing its approvals. Data from a node that cannot be reached is shown as unavailable with its age, never as empty; a node's "down" becomes "unknown" when the node that observed it is itself unreachable.
 
@@ -43,10 +44,11 @@ Every list, count, preview and notification is filtered for the person asking, a
 |---|---|---|
 | **Team tree** | lead → sub-leads → workers and guests; per agent: state with duration, model and level, current tool, tokens and cost this turn and in total, unread mail, branch, node. Keys: open pane, message, interrupt, stop | roster, thread state, usage |
 | **Approval inbox** | every pending approval on every node the client can see: exact request, diff or command, the agent's reason, who may answer; answer in place | approvals |
-| **Task board** | tasks by state with owner, dependencies, age, links to plan file and result | tasks |
+| **Task board** | tickets by state (Ideas, Open, Active, Review, Done) with owner, dependencies, checklist, age, badges, links to plan file and result; the ticket view with its thread, attachments, open questions and facts; the board thread; "since I last looked" (all of it is [31](31-work-and-context.md), built by `31/A7` and `31/A8`) | boards, tasks, posts |
 | **Mail** | threads of messages between agents and people; which turn each caused | mail, thread links |
 | **Jobs and runs** | one-shot jobs and workflow runs: steps, state, time active against time waiting for approval, outputs | jobs, runs |
 | **Usage** | tokens and cost by agent, team, model, day; budgets and how full; rate-limit waits. Each figure is marked as reported by the provider, estimated by us, or missing; cost is tokens times the price table of that day and is an estimate of the bill, not the bill | usage projection |
+| **Worktrees** (`/worktrees`) | every leased checkout and every external Git registration on this node: project, path, owner or unknown, purpose, branch or pinned commit, possible writers, the cleanup assessment with its blockers or the reason it is unknown, and the history of what was removed and when. A detail pane previews a release, a cleanup or a discard exactly as the command does and offers the action only to someone who may take it; a stale revision removes nothing. At M5 it lists every authorised configured node with the age of its last report, an unreachable node as unknown and never as empty or safe | worktree inventory (`18/W1a`, `W2a`, `W5` in M3; `W4` in M5) |
 | **Nodes and links** | each node: load, memory, agents, panes, version; each link: direct or relayed, latency, last change; forwards and named ports | mesh map, node reports |
 | **Activity** | the node's recent events as a readable feed with filters (this team, this agent, errors only) | bus |
 | **Node log and doctor** | the node's own log; health checks with fixes | node |
@@ -75,6 +77,8 @@ Version 1: search within one thread and within one pane's history and recording.
 
 ### Digest (M8)
 
+The deterministic part comes earlier: "since I last looked" on a board (`31/A8`, M3a) lists the tickets and posts that changed since this person's last presence, with no model call. What follows is the model-written account for everything else (M8).
+
 "What happened since I detached": the node takes the event range since that client's last presence, and a small model writes a short account with links (which tasks finished, what was approved by whom, what failed, what is waiting). Without a model it is the activity feed filtered to that range.
 
 ## Better because the layers are one
@@ -85,17 +89,19 @@ Every row above uses at least two of the layers that are separate tools today: t
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
-| V1 | View-model framework in `seam-client`: subscription → model → change set; snapshot tests | client | 10/P4 | a scripted event stream yields identical models on Linux and Windows builds, including across a queue overflow and resync, and after a permission is removed mid-stream |
-| V2 | Status line and border models; presence in the node (who is attached, focused object) | client, node | V1, areas/12 | two clients on one pane each see the other; idle clients cause no redraws |
-| V3 | "Needs you" list in the node with the five kinds, clear rules and urgency, filtered per person; a question entry counts `n/m` answered per `ask` | node, safety, team | 17/F5, 14/A9, 14/A12 | scripted run: every case appears once and clears on its condition, across a node restart, a client disconnect and two people answering at once; a question set of 78 shows `0/78`, then `3/78`; saved answers that are not sent do not count and do not clear it; it clears when all 78 are sent (or declined, withdrawn or cancelled) |
-| V4 | Team tree, task board, mail, jobs/runs view models | client | V1, areas/18 | each matches `seam status`/`task list`/`jobs` output for the same state |
-| V5 | Usage projection and view, with reported/estimated/missing | store, client | 15/L8 | sums equal the per-turn usage items; a provider that reports nothing shows as estimated; a missing node shows as unavailable |
-| V6 | Command-block navigation and the two-way link to tool calls | client, mux, tools | 12/M7, 12/M11, 14/A5 | from a tool call, one key opens its block; from a block, one key opens the call; a block made from forged marks is labelled as unverified |
-| V7 | Pane recording budget including checkpoints, read-only per-pane replay, asciicast export | mux, store, client | `12/M13`, `12/M4` | Replay a truncated vim trace with resize, a mid-escape checkpoint and a gap. Exceed the O11 checkpoint budget and verify visible eviction. No old query gets a reply and no live event, clipboard or notice fires. |
-| V8 | Notification rules, per-person acknowledgement, delivery to attached clients, kept for later when none is | node, client | V3 | a thing one person looks at does not notify *that* person and does notify another; stale focus does not silence; with no client attached it is kept and delivered on attach; a viewer whose right was revoked gets nothing more |
-| V9 | Nodes and links view | client | 20/N14 | matches `seam net status`; a partitioned node shows as unknown with its age |
+| V1 (M1) | View-model framework in `seam-client`: subscription → model → change set; snapshot tests | client | 10/P4 | a scripted event stream yields identical models on Linux and Windows builds, including across a queue overflow and resync, and after a permission is removed mid-stream |
+| V2 (M1) | Status line and border models; presence in the node (who is attached, focused object) | client, node | V1, areas/12 | two clients on one pane each see the other; idle clients cause no redraws |
+| V3 (M2) | "Needs you" list in the node with the five kinds, clear rules and urgency, filtered per person; a question entry counts `n/m` answered per `ask`. `18/W2a` adds the sixth kind, `retained work`, with its own test (M3a). `31/A5` amends it: entries carry board and ticket, `finished` on review, `failure` on an interrupted ticket | node, safety, team | 17/F5, 14/A9, 14/A12 | scripted run: every case appears once and clears on its condition, across a node restart, a client disconnect and two people answering at once (the test of `31/A5` extends this with the entries of a board); a question set of 78 shows `0/78`, then `3/78`; saved answers that are not sent do not count and do not clear it; it clears when all 78 are sent (or declined, withdrawn or cancelled) |
+| V4 (M3a) | Team tree, mail and jobs/runs view models. The task board is `31/A7`'s `/tasks`, not this row's | client | V1, areas/18 | each matches `seam status`/`jobs` output for the same state |
+| V5 (M3a) | Usage projection and view, with reported/estimated/missing | store, client | 15/L8 | sums equal the per-turn usage items; a provider that reports nothing shows as estimated; a missing node shows as unavailable |
+| V6 (M2; `13/T9` needs it) | Command-block navigation and the two-way link to tool calls | client, mux, tools | 12/M7, 12/M11, 14/A5 | from a tool call, one key opens its block; from a block, one key opens the call; a block made from forged marks is labelled as unverified |
+| V7 (M3a; the M6 rules need it) | Pane recording budget including checkpoints, read-only per-pane replay, asciicast export | mux, store, client | `12/M13`, `12/M4` | Replay a truncated vim trace with resize, a mid-escape checkpoint and a gap. Exceed the O11 checkpoint budget and verify visible eviction. No old query gets a reply and no live event, clipboard or notice fires. |
+| V8 (M3a; the M6 rules and the post notifications of `31/A3` use it) | Notification rules, per-person acknowledgement, delivery to attached clients, kept for later when none is | node, client | V3 | a thing one person looks at does not notify *that* person and does notify another; stale focus does not silence; with no client attached it is kept and delivered on attach; a viewer whose right was revoked gets nothing more |
+| V9 (M5) | Nodes and links view | client | 20/N14 | matches `seam net status`; a partitioned node shows as unknown with its age |
 | V10 | Session and team timeline (M8), sparse retained projection checkpoints, causal merge across nodes | store, node, client | V7, `10/P8`, `11/S5`, `30/H8` | At one barrier show the then-layout, closed panes and then-thread state with current grants. A two-node partition and skew fixture shows causal order and flags missing ranges. Keep up to 16 projection checkpoints per session at 1,000-commit intervals beside the rebuildable index. Measure pick-to-first-page on a 100,000-event timeline against a 200 ms local target and name uncovered ranges. |
 | V11 | Search index and fan-out, filtered by what the asker may see (M8); digest (M8) | store, node | V10 | a phrase typed in a pane yesterday on another node is found by its owner and not by a person without access to that pane |
+
+V1 and V2 are scheduled in M1 because the compositor's chrome and the headless client (`13/T4`, `13/T13a`) need them; this ends the M1/M3 ambiguity about their milestone. V3 is M2 and the other views are M3a, as the table says. The worktrees view is `18/W5` (M3a) over the local inventory, not over V9 or the nodes view of M5; `18/W4` adds the other nodes with their report age.
 
 ## Tests
 

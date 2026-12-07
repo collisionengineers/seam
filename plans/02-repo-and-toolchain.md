@@ -88,7 +88,22 @@ One step is by hand: installing rustup (`xtask` needs cargo to exist). After tha
 
 ### Memory on this machine
 
-12 GB with several agents running is tight for Rust release builds with link-time optimisation. Rules: dev builds use mold, `debug = "line-tables-only"` and split debug info; `[profile.release]` uses thin LTO and `codegen-units = 16`; a `dist` profile (fat LTO, one codegen unit, stripped) is built only for releases and only one at a time; `sccache` is on; cargo `jobs` is capped in `.cargo/config.toml` when `xtask doctor` sees less than 16 GB. Heavy builds can go to another node once the mesh exists. Until then a build lock in `xtask` limits how many worktrees compile at once (the number is measured in M0: [04](04-roadmap.md), "Build capacity"), dependencies are built once per toolchain and shared through `sccache`, and each worktree's build runs under a memory limit so one runaway link step cannot take the machine down.
+12 GB with several agents running is tight for Rust release builds with link-time optimisation. Rules: dev builds use mold, `debug = "line-tables-only"` and split debug info; `[profile.release]` uses thin LTO and `codegen-units = 16`; a `dist` profile (fat LTO, one codegen unit, stripped) is built only for releases and only one at a time; `sccache` is on; cargo `jobs` is capped in `.cargo/config.toml` when `xtask doctor` sees less than 16 GB. Heavy builds can go to another node once the mesh exists. Until then a build lock in `xtask` limits how many `xtask` builds run at once (the number is measured in M0: [04](04-roadmap.md), "Build capacity"; what the lock does and does not admit is in [Build capacity](#build-capacity-02b1)), dependencies are built once per toolchain and shared through `sccache`, and the jobs cap follows the machine's memory; a memory limit on one runaway link step is the control group of `17/F7` on Seam's own commands from M2, not part of the `xtask` lock.
+
+### Build capacity (02/B1)
+
+`02/B1` is issue [#35](https://github.com/collisionengineers/seam/issues/35) and is M0 work. It is narrowed to what `xtask` can do without `seam-sys`:
+
+- **The lock.** `xtask` takes it before a build step, so that only the configured number of `xtask` builds run at once on a machine.
+- **The cache.** `sccache` shared between worktrees, and one shared dependency build per toolchain.
+- **The jobs cap.** Cargo `jobs`, written into the ignored per-machine `.cargo/local.toml` from the memory that `cargo xtask doctor` measures (capped when it sees less than 16 GB), because the committed file is the same on every machine. B1 sets no memory limit: Cargo has no such setting. A memory limit on a build is the control-group limit of `17/F7` on the agent's own commands, applied by `18/W3c` (M2); until then the jobs cap and the machine rule of `AGENTS.md` are what protect memory.
+- **The measurements.** How many `xtask` builds this machine (8 cores, 12 GB) and `rowan` (8 cores, 15 GB) carry with the workspace as it then is, written here and into `AGENTS.md`, with the reason a waiting build is told why it waits.
+
+**What it does not do, plainly.** The lock admits only commands that run through `xtask`: `cargo xtask check` takes it, a bare `cargo test` or `cargo check` does not, and nothing in B1 stops one. Environment variables or a compiler wrapper alone do not prove that every direct Cargo process was admitted. Until `18/W3a`, direct Cargo stays under the machine rule of `AGENTS.md` (at most four build jobs and one Cargo command at a time, until #35 measures a better number); that is a rule agents follow, not a control. What admits direct Cargo is, inside a `shell` call of Seam's own agent, the slot of `18/W3a` (M2) and, for a process outside Seam, nothing: a launcher or jobserver that wraps direct Cargo may be measured in #35 and adopted only with a test that shows every process admitted. The pool of target directories, the one-slot-per-command rule and the byte budgets are W3a and W3b in [area 18](areas/18-orchestration.md#command-scoped-build-slots), not B1.
+
+**Needs:** the workspace skeleton and toolchain (#1, merged as #40); #35 is this package, not a need of it. **Size:** 2–3 days.
+
+**Done when:** two `xtask` fixture processes contend and only the configured capacity enters; process death releases the lock; the child sees the job cap; and a bare-Cargo fixture is reported as outside the wrapper and is not counted as admitted. The measurements on the physical machines are recorded separately from that fixture.
 
 ## Dependencies
 

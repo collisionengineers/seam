@@ -29,7 +29,7 @@ Added by the owner on 2026-12-05, with the answers to the sixteen questions ([05
 15. **The name is Seam.** The system has become its own thing. `tmc` in these plans now means today's tmux-controller, or the alias kept for it.
 16. **Connecting is easy and seamless, whatever is underneath**: one machine shows a code and you enter it on the other, "or even easier than that".
 17. **Full control, to optimise every element.** Speed and efficiency are the reason for Rust. Where something is not our own Rust, the plan says why.
-18. **The build runs through issues and pull requests.** GLM and GPT models review; Opus is the final reviewer before a merge, unless the owner names Fable.
+18. **The build runs through issues and pull requests.** GLM and GPT models review; Opus is the final reviewer before a merge, unless the owner names Fable. *Note, 2026-12-07:* issues until the M4 cutover, then Seam tickets; pull requests stay ([N15](05-decisions.md#answered-on-2026-12-07)).
 19. **More build tracks, on two machines**: this one and `rowan` on the tailnet.
 20. **The first real project on Seam is an Android controller app for Seam.**
 21. **Agents work together well**: how they interact, communicate and collaborate is designed as a whole, down to "can they send each other files?".
@@ -49,7 +49,11 @@ Added on 2026-12-06, when the build started:
 
 Added on 2026-12-07:
 
+32. **Work tracking and shared context**: "tickets or something that contains tasks / todos for the agents and the operator to see and interact with. Maybe a message board for the operator and the agents. Maybe a way we can attach files and notes and images... it would be shared context and information for agents". Of the owner's earlier tracker, Kanmer: it "was quite good, but the process itself became a bit too cumbersome"; its concepts come in with improved design and utility. Planned in [area 31](areas/31-work-and-context.md) as boards and tickets for any project: tasks and todos that the operator and the agents both see and act on; a message board; files, notes and images attached, which agents can read and see; questions from agents with the answers going back to them; one list of what waits for the operator. Kanmer's concepts without its process weight.
+
 33. **Artifacts for the operator, and answers coming back**: "agents can create these artifacts and share them for the operator either within the desktop app or on any pc, over Seam's own mesh network. And the answers to any questions can go into the agent or on the agents shared space." It must be "easy and user friendly". The artifacts the owner showed are HTML pages with questions in them, and a page's questions are answered where the person is, in Seam's own controls. Planned in [areas/32](areas/32-artifacts.md); the owner's answers are N25 to N29 in [05](05-decisions.md#answered-on-2026-12-07).
+
+34. **Worktree management is key, and so is general agent orchestration**: "Hopefully we have some good worktree management planned/intended for seam, if not, we need to examine that, as its key. General agent orchestration and such is also important to have planned." Worktree management is a feature of Seam for any Git project, and its first test is the failure of 2026-12-06: after a day of a twelve-agent team 23 worktrees stood on one machine and 4 on another, 15 of them detached review checkouts, nothing recorded which were safe to delete, two held work that was on no remote, and build output filled the disk.
 
 ## Where things are
 

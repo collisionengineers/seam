@@ -97,7 +97,7 @@ This area decides *behaviour*. [areas/13](13-terminal-client.md) draws it in a t
 | `@src/main.rs`, `@src/` | the file, a range (`@main.rs:10-40`), or a folder listing |
 | `@pane` → pick | what is on a pane's screen, or the output of its last command |
 | `@agent` → pick | nothing attached: it *addresses* the message to that teammate (mail), or with text, quotes its last answer |
-| `@task`, `#12` | a task and its state |
+| `@task`, `#12` | a ticket and its state (`board/t12` on another board) |
 | `@artifact` → pick | an artifact's text, its questions and their **sent** answers, as one version, by reference; a person's unsent answers are never included ([32](32-artifacts.md); the kind is added by `32/A1b` on the mention interface of `U8`) |
 | `@thread` → pick | a part of another conversation, by reference |
 | `@diff`, `@branch`, `@commit` | the working tree's changes, a branch comparison, a commit |
@@ -109,13 +109,15 @@ This area decides *behaviour*. [areas/13](13-terminal-client.md) draws it in a t
 
 | Group | Commands |
 |---|---|
-| Conversation | `/new`, `/clear`, `/resume`, `/fork`, `/tree`, `/compact`, `/context`, `/export`, `/import`, `/copy`, `/rename` |
+| Conversation | `/new`, `/clear`, `/resume`, `/fork`, `/tree`, `/compact`, `/context`, `/export`, `/import`, `/copy`, `/rename`, `/attach` (a file or image onto the message, a ticket or a post) |
 | Agent | `/model`, `/effort`, `/mode`, `/profile`, `/skills`, `/mcp`, `/tools`, `/init`, `/remember` (adds a line to the project's instruction file after showing it; there is no hidden memory in version 1), `/review`, `/diff` |
-| Team | `/team`, `/agents`, `/spawn`, `/tasks`, `/mail`, `/inbox` (approvals and questions), `/run` (workflows), `/jobs` |
+| Team | `/team`, `/agents`, `/spawn` (with its worktree option), `/tasks` (the board), `/task` (`add`, `idea`, `claim`, `tick`, `accept`, …), `/post` (a post on the board thread or a ticket's thread), `/mail`, `/inbox` (approvals and questions), `/run` (workflows), `/jobs`, `/worktrees` (the checkouts of this node, what is safe to remove and why, the preview of a release, a cleanup or a discard; [23](23-interface-and-observability.md#the-views), `18/W5`) |
 | Screen | `/split`, `/tab`, `/zoom`, `/float`, `/layout`, `/overview`, `/close` |
 | Machines | `/connect`, `/nodes`, `/pair`, `/ssh` |
 | This program | `/settings`, `/keys`, `/theme`, `/status`, `/usage`, `/doctor`, `/help`, `/detach`, `/quit` |
 | Yours | every prompt template and skill as `/name`; extension commands; an MCP server's prompts as `/server:name` |
+
+`/attach`, `/task` and `/post` are registered by `31/A8` (M3a) and tested there; `U7`'s test excludes them, because they ship after it (M2). They are the commands of [31](31-work-and-context.md): `/task add "title" @agent` makes a ticket, `/task add` alone opens `$EDITOR` with a template, `/task idea` captures a thought, and `/post --pin` pins a post.
 
 A command that needs a choice opens the **picker**: one widget everywhere (models, levels, modes, profiles, threads to resume, panes, agents, nodes): a filtered list, arrows or mouse, Enter, Esc. A command with arguments shows their hint as you type.
 
@@ -267,18 +269,18 @@ An **action** has a name, a one-line description, arguments, and a place it appl
 | U4a | Drag a title to move a pane with drop zones; drag tabs (M3) | tui, base | U4 | the two drag rows of the mouse table, scripted; a drop never loses a pane |
 | U5 | Key presets `simple` and `tmux`; first-run choice; pass-through; all direct keys optional | config, tui | U1 | a tmux user's twenty most common prefix keys work in the `tmux` preset; in `simple`, vim and a shell inside a pane lose no key except the menu key, and that one can be sent with the pass-through |
 | U6 | Composer behaviour: the key table, steering and follow-up queue display, modes with Shift+Tab, history and its search, `$EDITOR`, attachments | client, tui | 13/T10, 14/A9 | the composer table above as a scripted test; nothing typed is ever lost on interrupt, detach or reconnect |
-| U7 | `/` commands: the built-in set, aliases, templates and skills as commands, argument hints, the picker | client, config | U1, 16/C4 | every command in the table exists, is described and is tested once; an unknown command suggests the nearest |
+| U7 | `/` commands: the built-in set, aliases, templates and skills as commands, argument hints, the picker | client, config | U1, 16/C4 | every command in the table that ships by this package's milestone exists, is described and is tested once; a command another package registers (`/task`, `/post` and `/attach` are `31/A8`'s, M3a) is tested with that package, and U7's test lists such commands as excluded; an unknown command suggests the nearest |
 | U8 | `@` mentions: files with ranges, folders, panes, agents, tasks, threads, diff and commits, urls, other nodes (each kind is a registered resolver; `@artifact` is added by `32/A1b`); chips with sizes; resolved by the node | client, node, agent | 14/A6, 12/M12, 18/T4 | each kind attaches the right content or reference in a scripted conversation; a mention the agent's capabilities forbid is refused when typed, not after sending |
 | U9 | Transcript interaction: fold and unfold, open file, show a command's pane, copy, edit and resend, fork from here; approval cards with buttons and keys | client, tui | 13/T9, 17/F5 | each interaction by mouse and by key; an approval is answerable in a 20×6 pane |
-| U10 | The overview: tree across nodes, state, "needs you" on top, filter, live preview, actions | client, tui | 23/V4, 12/M10 | with three sessions on two nodes: find and jump to any pane in under five keystrokes; the preview is live |
+| U10 | The overview: tree across nodes, state, "needs you" on top, filter, live preview, actions | client, tui | 23/V4, 12/M10 | with three sessions on one node: find and jump to any pane in under five keystrokes; the preview is live. The two-node form is `13/T11`'s test at M5 (T11 needs `23/V9`; the M3a overview does not wait for it) |
 | U11 | Automatic layout: smart split, `/layout` with preview, team layout rules as data, "too small" handling | base, mux, team | 12/M8, 18/T3 | a team of one lead and five workers arranges itself readably at 120×40 and at 240×60 (snapshots); rules can be changed by a file |
 | U12 | The connect view and the commands behind it: `seam @node`, `node add`, `pair`/`join`, `ssh`, link state, errors with fixes, `doctor net` | client, tui, net, ssh | 13/T15, 20/N5, 20/N14, 21/S7 | each row of the connecting table from a clean machine, timed; each of ten injected failures (node down, wrong code, expired code, relay unreachable, ssh refused…) shows a message that names the fix |
 | U13 | Settings view, key editor with conflict check, theme preview | client, tui, config | 16/C1, U1 | a setting changed in the view is in the user file with the right origin; a conflicting key is refused with both actions named |
 | U14 | Desktop: sidebar, side panel, the same menu, composer, mouse table and connect flow | desktop | 22/D4a, U1–U13 | the scripted tests of U2, U4, U6–U10, U12 pass against the desktop app |
 | U15 | First run, hints, `/help`, tmux aliases | tui, desktop, docs | U7 | the usability pass below |
-| U16 | **Usability passes**, one per milestone that adds interface (M1, M2, M3, M5, M6): the owner, and a person who has not seen it, each do a list of ten tasks without documentation; separately a model given only the screen text does the same list | all | each milestone | every task done; each stumble is fixed or becomes an issue with a decision |
+| U16 | **Usability passes**, one per milestone that adds interface (M1, M2, M3a, M5, M6), and a short one of five tasks for M3b's interface (the MCP pickers of `16/C11` and the thread history view of `30/H8`): the owner, and a person who has not seen it, each do a list of ten tasks without documentation; separately a model given only the screen text does the same list | all | each milestone | every task done; each stumble is fixed or becomes an issue with a decision |
 
-The U packages are behaviours and their scripted tests; the machinery they run on is built in 13 (terminal), 22 (desktop) and 12, which is why they list those packages as needs. Order: U1 to U5 with the multiplexer (M1); U4a with teams (M3); U6 to U9 with the agent (M2); U10, U11 with teams (M3); U12 with the mesh (M5; the local and ssh rows earlier); U13 in M2; U14 in M6.
+The U packages are behaviours and their scripted tests; the machinery they run on is built in 13 (terminal), 22 (desktop) and 12, which is why they list those packages as needs. Order: U1 to U5 with the multiplexer (M1); U4a with teams (M3a); U6 to U9 with the agent (M2); U10, U11 with teams (M3a); U12 with the mesh (M5; the local and ssh rows earlier); U13 in M2; U14 in M6.
 
 ## Tests
 

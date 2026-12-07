@@ -141,10 +141,10 @@ One Cargo workspace. This is the target; a crate is created when its track start
 | `seam-preview` | the read-only preview of an artifact: a loopback HTTP server that gives one version of one artifact to the system browser, with a fixed header set. Client side, used by `seam-tui` and `seam-desktop`, never by the node. It ships no HTML or script of its own ([areas/32](areas/32-artifacts.md)) | proto, sys | M3 |
 | `seam` | the binary and every command | node, tui | M0 |
 | `seam-safety` | capabilities, rules, broker implementation, approvals, budgets, audit | proto, sys | M0 (capability type), M2 |
-| `seam-team` | teams, mail, tasks, jobs, workflows, profiles, team tools | agent, safety | M3 |
-| `seam-ext` | extension host | proto, sys | M3 |
-| `seam-ext-sdk` | what an extension author depends on | proto | M3 |
-| `seam-mcp` | both MCP wire directions, versioning, transports and extensions; node ports for broker, secrets and journal | base | M3 (client), M4 (server) |
+| `seam-team` | teams, mail, tasks, jobs, workflows, profiles, team tools; boards, tickets and posts | agent, safety | M3a (created by `31/A1`) |
+| `seam-ext` | extension host | proto, sys | M3b |
+| `seam-ext-sdk` | what an extension author depends on | proto | M3b |
+| `seam-mcp` | both MCP wire directions, versioning, transports and extensions; node ports for broker, secrets and journal | base | M3b (client), M4 (server) |
 | `seam-guest` | vendor adapters, structured bridges and legacy MCP manifests | mux, team | M4 |
 | `seam-net` | keys, links, path layer, relay client, forwards | base, proto | M5 (spike in M1) |
 | `seam-coord` | coordinator and relay services | net | M5 |
@@ -216,7 +216,7 @@ Decided after the owner's later requirements ([BRIEF](BRIEF.md) 11 to 14):
 | Attach: snapshot then events | A barrier at one journal sequence; reserved room for `resync`; three stated promises for terminal panes (display, side effects, exact output) | second review |
 | Forwarded requests carry permissions | A signed delegation naming the original principal; intersection at the home node | second review |
 | Gates: commit, link, two clients | Gates: commit, link, confinement; two clients is a prototype and an exit check | partner against reviewer; lead ruled |
-| Extensions and MCP client in M2 | M3, on the agent track beside teams | partner: M2 was two milestones |
+| Extensions and MCP client in M2 | M3, on the agent track beside teams; since the split of M3 (owner, 2026-12-07, N23) M3b, after the teams | partner: M2 was two milestones |
 | Cutover at M4 | Conditional, local first, old version kept until every parity row is closed by a test; guest feasibility probed from M1 | third review, reviewer astra |
 | Interface described per client | One behaviour spec (areas/26) and one action registry for both | owner |
 | MCP as a compatibility detail of guests | A stated promise in five arrangements, both directions | owner |

@@ -19,8 +19,8 @@ Usage: cargo xtask <task>
   doctor          check this machine against what building Seam needs
   setup           install the pinned cargo tools and write .cargo/local.toml; never uses sudo
   check [--fast]  run what CI runs; --fast skips the documentation build and cargo-deny
-  fuzz [--seconds N] [--seed N]
-                  run the fuzz targets of the framing for N seconds (600)
+  fuzz [--target NAME] [--seconds N] [--seed N]
+                  run each fuzz target for N seconds (600): proto, vt_parser
 ";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -28,8 +28,14 @@ enum Task {
     Help,
     Doctor,
     Setup,
-    Check { fast: bool },
-    Fuzz { seconds: u64, seed: Option<u64> },
+    Check {
+        fast: bool,
+    },
+    Fuzz {
+        target: Option<String>,
+        seconds: u64,
+        seed: Option<u64>,
+    },
 }
 
 /// The task the arguments ask for; `None` if they make no sense.
@@ -46,20 +52,32 @@ fn task(args: &[&str]) -> Option<Task> {
 }
 
 fn fuzz_task(mut options: &[&str]) -> Option<Task> {
+    let mut target = None;
     let mut seconds = None;
     let mut seed = None;
     while let [name, value, rest @ ..] = options {
-        let slot = match *name {
-            "--seconds" => &mut seconds,
-            "--seed" => &mut seed,
+        match *name {
+            "--target" => {
+                if target.replace(value.to_string()).is_some() {
+                    return None;
+                }
+            }
+            "--seconds" => {
+                if seconds.replace(value.parse().ok()?).is_some() {
+                    return None;
+                }
+            }
+            "--seed" => {
+                if seed.replace(value.parse().ok()?).is_some() {
+                    return None;
+                }
+            }
             _ => return None,
-        };
-        if slot.replace(value.parse().ok()?).is_some() {
-            return None;
         }
         options = rest;
     }
     options.is_empty().then_some(Task::Fuzz {
+        target,
         seconds: seconds.unwrap_or(fuzz::DEFAULT_SECONDS),
         seed,
     })
@@ -79,7 +97,11 @@ fn main() -> ExitCode {
         Some(Task::Doctor) => doctor::run(),
         Some(Task::Setup) => setup::run(),
         Some(Task::Check { fast }) => check::run(fast),
-        Some(Task::Fuzz { seconds, seed }) => fuzz::run(seconds, seed),
+        Some(Task::Fuzz {
+            target,
+            seconds,
+            seed,
+        }) => fuzz::run(target.as_deref(), seconds, seed),
         None => {
             eprint!(
                 "xtask: cannot make sense of `{}`\n\n{USAGE}",
@@ -109,17 +131,37 @@ mod tests {
         assert_eq!(task(&["check", "--fast"]), Some(Task::Check { fast: true }));
         assert_eq!(task(&["check", "--quick"]), None);
         assert_eq!(task(&["deploy"]), None);
-        let fuzz = |seconds, seed| Some(Task::Fuzz { seconds, seed });
-        assert_eq!(task(&["fuzz"]), fuzz(600, None));
-        assert_eq!(task(&["fuzz", "--seconds", "5"]), fuzz(5, None));
+        let fuzz = |target: Option<&str>, seconds, seed| {
+            Some(Task::Fuzz {
+                target: target.map(str::to_owned),
+                seconds,
+                seed,
+            })
+        };
+        assert_eq!(task(&["fuzz"]), fuzz(None, 600, None));
+        assert_eq!(task(&["fuzz", "--seconds", "5"]), fuzz(None, 5, None));
         assert_eq!(
             task(&["fuzz", "--seed", "3", "--seconds", "5"]),
-            fuzz(5, Some(3))
+            fuzz(None, 5, Some(3))
+        );
+        assert_eq!(
+            task(&[
+                "fuzz",
+                "--target",
+                "vt_parser",
+                "--seed",
+                "3",
+                "--seconds",
+                "5"
+            ]),
+            fuzz(Some("vt_parser"), 5, Some(3))
         );
         for wrong in [
             &["fuzz", "--seconds"][..],
             &["fuzz", "--seconds", "soon"],
             &["fuzz", "--seed", "1", "--seed", "2"],
+            &["fuzz", "--target"],
+            &["fuzz", "--target", "a", "--target", "b"],
             &["fuzz", "--minutes", "5"],
         ] {
             assert_eq!(task(wrong), None, "{wrong:?}");

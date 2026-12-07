@@ -20,8 +20,8 @@ pub const MAX_PARAMS: usize = 24;
 /// whole.
 pub const MAX_PARAM_BYTES: usize = 63;
 
-/// At most this many intermediate bytes in one sequence, as tmux 3.8
-/// (`interm_buf`, NUL included). A longer one is dropped whole.
+/// At most this many intermediate bytes in one sequence: tmux 3.8's 4-byte
+/// `interm_buf`, whose last byte is the NUL. A longer one is dropped whole.
 pub const MAX_INTERMEDIATES: usize = 3;
 
 /// At most this many subparameters in all, which is all that fits in
@@ -156,6 +156,12 @@ pub trait Sink {
     fn action(&mut self, action: Action<'_>);
 }
 
+impl<S: Sink + ?Sized> Sink for &mut S {
+    fn action(&mut self, action: Action<'_>) {
+        (**self).action(action);
+    }
+}
+
 /// The parser between two calls, to be saved and restored mid-stream.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Saved {
@@ -199,11 +205,11 @@ impl Parser {
     }
 
     /// Parses `bytes`, handing each action to `sink` in order. A cluster that
-    /// is complete when the call ends is printed, so a cluster cut by the end
-    /// of a read arrives as two actions, the second starting with a zero-width
-    /// scalar; the screen combines that with the cell before the cursor, as
-    /// tmux does. A scalar value cut by the end of a read is held until the
-    /// next call.
+    /// is still waiting for its next scalar when the call ends is printed, so
+    /// a cluster cut by the end of a read arrives as two actions, the second
+    /// starting with a zero-width scalar; the screen combines that with the
+    /// cell before the cursor, as tmux does. A scalar value cut by the end of
+    /// a read is held until the next call.
     pub fn advance(&mut self, bytes: &[u8], sink: &mut impl Sink) {
         for &byte in bytes {
             self.step(byte, sink);
@@ -221,8 +227,8 @@ impl Parser {
     /// caller decides when a sequence has waited too long for its end; the
     /// parser has no clock.
     pub fn reset(&mut self) {
-        self.state = machine::State::Ground;
         self.clear();
+        self.enter_ground();
         self.utf8.cut();
         self.cluster.clear();
     }
@@ -324,6 +330,16 @@ mod tests {
             Vec::new(),
             byte,
         )
+    }
+
+    #[test]
+    fn a_sink_behind_a_reference_or_a_box() {
+        let mut collector = Collector::default();
+        let mut sink: &mut dyn Sink = &mut collector;
+        Parser::new().advance(b"x\x1b[31m", &mut sink);
+        assert_eq!(collector.0, [Owned::Print("x".into()), csi(&[31], b'm')]);
+        Parser::new().advance(b"y", &mut &mut collector);
+        assert_eq!(collector.0.last(), Some(&Owned::Print("y".into())));
     }
 
     #[test]

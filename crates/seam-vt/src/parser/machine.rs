@@ -1,4 +1,11 @@
 //! The state machine, byte by byte: tmux 3.8's seventeen states.
+//!
+//! The states and their transitions follow `input.c` of tmux, which is under
+//! the ISC licence (see `NOTICE` at the root), as [area 12] asks; this file is
+//! written anew and not copied. Where it differs from tmux on purpose, the
+//! tests in `tests/parser.rs` and `docs/decisions/emulator-parser.md` say so.
+//!
+//! [area 12]: https://github.com/collisionengineers/seam/blob/main/plans/areas/12-multiplexer.md
 
 use super::utf8::Decoded;
 use super::{Action, End, Limit, MAX_INTERMEDIATES, MAX_STRING_BYTES, Parser, Sequence, Sink};
@@ -272,7 +279,8 @@ impl Parser {
         }
     }
 
-    fn enter_ground(&mut self) {
+    /// Back to the ground state, releasing a string buffer that grew large.
+    pub(super) fn enter_ground(&mut self) {
         self.state = State::Ground;
         if self.string.capacity() > BIG_STRING {
             self.string = Vec::new();
@@ -352,8 +360,15 @@ impl Parser {
         self.enter_ground();
     }
 
+    /// The first cap hit: the one set while collecting, else the one the last
+    /// parameter hit.
+    fn over(&mut self) -> Option<Limit> {
+        let at_end = self.params.finish();
+        self.limit.or(at_end)
+    }
+
     fn dispatch_csi(&mut self, sink: &mut impl Sink, byte: u8) {
-        match self.params.finish().or(self.limit) {
+        match self.over() {
             Some(limit) => sink.action(Action::Dropped {
                 sequence: Sequence::Csi,
                 limit,
@@ -368,7 +383,7 @@ impl Parser {
     }
 
     fn dispatch_dcs(&mut self, sink: &mut impl Sink, end: End) {
-        match self.params.finish().or(self.limit) {
+        match self.over() {
             Some(limit) => sink.action(Action::Dropped {
                 sequence: Sequence::Dcs,
                 limit,

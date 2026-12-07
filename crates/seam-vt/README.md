@@ -26,10 +26,11 @@ The semantics are tmux 3.8's: seventeen states, 7-bit codes, UTF-8, an OSC ended
 contract with the screen:
 
 - `Print` carries one whole grapheme cluster (UAX #29), or U+FFFD for bytes that were not UTF-8.
-  A cluster cut by the end of a read arrives as two actions, the second starting with a zero-width
-  scalar: the screen combines that with the cell before the cursor, as tmux does. A cluster up to
-  64 bytes arrives whole although the grid keeps 31, so the screen can put a placeholder where the
-  grid refused it; beyond 64 bytes the cluster is cut and what follows begins a new one.
+  A cluster cut by the end of a read arrives as two actions, the second starting with the scalar
+  that would have extended the first (a zero-width mark, or the pictographic after a ZWJ): the
+  screen combines that with the cell before the cursor, as tmux does. A cluster up to 64 bytes
+  arrives whole although the grid keeps 31, so the screen can put a placeholder where the grid
+  refused it; beyond 64 bytes the cluster is cut and what follows begins a new one.
 - `Execute` is a C0 control, from anywhere but inside the data of a DCS. `DEL` is ignored.
 - `Csi` and `Dcs` carry `Params`: each parameter with its subparameters (`38:2:1:2:3` is one
   parameter), a parameter left out is `0`, a value above 65535 is `65535`. `Dcs` carries the

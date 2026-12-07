@@ -81,9 +81,10 @@ pub enum Action<'a> {
         /// The final byte of the introducer, for example `q` of DECRQSS.
         byte: u8,
         /// The bytes after it, raw. An `ESC` inside the string that did not
-        /// begin `ESC \` is dropped, as in tmux.
+        /// begin `ESC \` is dropped, as in tmux. `CAN` and `SUB` are data
+        /// inside a DCS.
         text: &'a [u8],
-        /// How it ended.
+        /// How it ended: always [`End::St`], since only `ST` ends it.
         end: End,
     },
     /// An application program command.
@@ -207,9 +208,10 @@ impl Parser {
     /// Parses `bytes`, handing each action to `sink` in order. A cluster that
     /// is still waiting for its next scalar when the call ends is printed, so
     /// a cluster cut by the end of a read arrives as two actions, the second
-    /// starting with a zero-width scalar; the screen combines that with the
-    /// cell before the cursor, as tmux does. A scalar value cut by the end of
-    /// a read is held until the next call.
+    /// starting with the scalar that would have extended the first (a
+    /// zero-width mark, or the pictographic after a ZWJ); the screen combines
+    /// that with the cell before the cursor, as tmux does. A scalar value cut
+    /// by the end of a read is held until the next call.
     pub fn advance(&mut self, bytes: &[u8], sink: &mut impl Sink) {
         for &byte in bytes {
             self.step(byte, sink);

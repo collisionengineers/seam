@@ -341,6 +341,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "seam-safety"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "schemars",
+ "seam-proto",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "seam-store"
 version = "0.0.0"
 dependencies = [

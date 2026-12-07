@@ -3,9 +3,10 @@
 //! `10/P6`'s job.
 
 use schemars::{JsonSchema, schema_for};
+use seam_proto::capabilities::Capabilities;
 use seam_proto::hello::{
-    Capability, CapabilitySet, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits,
-    NodeInfo, Permission, ProtocolVersion, Token,
+    Capability, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits, NodeInfo,
+    Permission, ProtocolVersion, Token,
 };
 use seam_proto::{
     ConflictData, Cursor, Error, ErrorCode, LimitData, LimitKind, UnsupportedData,
@@ -95,7 +96,13 @@ fn structs() {
     let mut properties = result.to_vec();
     properties.push("capability_set");
     object::<HelloResult>(&properties, &result);
-    assert_eq!(schema::<CapabilitySet>()["type"], "object");
+    let set = schema::<Capabilities>();
+    assert_eq!(set["type"], "object");
+    assert_eq!(
+        set["additionalProperties"],
+        serde_json::json!(false),
+        "a set is a ceiling: nothing unknown is dropped"
+    );
     // The node's name is an address name, with its pattern.
     assert_eq!(
         schema::<NodeInfo>()["$defs"]["Name"]["pattern"],

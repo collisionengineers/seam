@@ -5,9 +5,10 @@ use std::fmt::Debug;
 
 use proptest::prelude::*;
 use seam_base::{ClientId, Incarnation, Name, NodeId};
+use seam_proto::capabilities::Capabilities;
 use seam_proto::hello::{
-    Capability, CapabilitySet, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits,
-    NodeInfo, Permission, ProtocolVersion, Token,
+    Capability, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits, NodeInfo,
+    Permission, ProtocolVersion, Token,
 };
 use seam_proto::{Cursor, CursorParts, Error, ErrorCode, LimitData, LimitKind, RawJson};
 use serde::Serialize;
@@ -109,19 +110,62 @@ fn identity() -> impl Strategy<Value = Identity> {
     ]
 }
 
-fn capability_set() -> impl Strategy<Value = Option<CapabilitySet>> {
-    let object = proptest::collection::vec((json_string(), json_text()), 0..4).prop_filter_map(
-        "not an object",
-        |entries| {
-            let entries: Vec<String> = entries
-                .into_iter()
-                .map(|(key, value)| format!("{key}:{value}"))
-                .collect();
-            let text = format!("{{{}}}", entries.join(","));
-            CapabilitySet::new(RawJson::from_text(text).ok()?)
-        },
-    );
-    proptest::option::of(object)
+/// A capability set with every field stated; the full generator, and the oracle that
+/// checks the cut, are `seam-safety`'s. Here the question is only that the set
+/// survives the wire inside `hello`.
+fn capability_set() -> impl Strategy<Value = Option<Capabilities>> {
+    use seam_proto::capabilities::{
+        Budget, Depth, Fs, Hosts, Limit, Mode, Net, Root, Roots, Spawn,
+    };
+    let limit = || prop_oneof![Just(Limit::Unlimited), (0..3u64).prop_map(Limit::Finite)];
+    let roots = |spellings: &'static [&'static str]| {
+        prop::collection::vec(
+            (0..spellings.len()).prop_map(move |i| Root::new(spellings[i]).ok()),
+            0..2,
+        )
+        .prop_map(|roots| roots.into_iter().flatten().collect::<Roots>())
+    };
+    let set = (
+        (0..5u8).prop_map(|i| Mode::ALL[usize::from(i)]),
+        roots(&[
+            "/",
+            "/work",
+            "/work/src",
+            "C:\\work",
+            "\\\\server\\share\\a",
+        ]),
+        roots(&["/tmp", "/work", "D:\\"]),
+        prop_oneof![Just(Hosts::All), Just(Hosts::None)],
+        limit(),
+        limit(),
+    )
+        .prop_map(
+            |(mode, read, write, hosts, max_children, max_depth)| Capabilities {
+                mode,
+                rules: Vec::new(),
+                fs: Fs { read, write },
+                net: Net { hosts },
+                tools: ["read".to_owned()].into(),
+                mcp: Default::default(),
+                spawn: Spawn {
+                    may: false,
+                    max_children,
+                    max_depth: Depth::new(max_depth),
+                    profiles: Default::default(),
+                    nodes: Default::default(),
+                },
+                outward: Default::default(),
+                budget: Budget {
+                    tokens: Limit::Finite(1),
+                    cost: Limit::Unlimited,
+                    wall_time: Limit::Finite(1),
+                    processes: Limit::Finite(1),
+                    memory: Limit::Finite(1),
+                },
+                answer_approvals_for: Default::default(),
+            },
+        );
+    proptest::option::of(set)
 }
 
 fn hello_params() -> impl Strategy<Value = HelloParams> {

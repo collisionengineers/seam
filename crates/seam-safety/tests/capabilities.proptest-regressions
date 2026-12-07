@@ -1,0 +1,16 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+
+# From the first review of #51: requested fs.write {"/a","/a/b"} against a parent with
+# {"/","/a/./b"} — two spellings of one root made the cut differ from the request by
+# spelling only. Roots now have one spelling, so the case passes.
+cc 10a8ad753bb280782c749f3bf04e510d29ae8ae7ba98294776b8609b60020f37
+
+# From the final review of #51: the spelling `\\?/a` was accepted and written as `\\?\a\`, which
+# the decoder refused as a device path. The rule is now applied to the normal form, so the
+# spelling is refused at construction and the case passes.
+cc 891e03e6341aac4b7299abe89e9c8a6d4f4ff5283edeece9dbc8ff0efbbb8b4a # shrinks to spelling = "\\\\?/a"

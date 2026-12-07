@@ -1,0 +1,21 @@
+[package]
+name = "seam-safety"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The capability set's data types and schema live in the protocol crate.
+seam-proto.workspace = true
+# Every public type derives its schema (plans/02, "Rules for code"): the leaf and the grant.
+schemars = { workspace = true }
+# The effective grant is shown on the wire and never read from it.
+serde = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

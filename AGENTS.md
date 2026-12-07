@@ -16,9 +16,7 @@ One work package is one issue and one pull request.
 4. The checks are green, locally and on GitHub, before any review is asked for.
 5. Two reviews in parallel, one by a GLM model and one by a GPT model. Neither sees the other first.
    Each reads the diff, the issue and the plan section, runs the tests, and writes its findings on
-   the pull request as review comments. If a reviewer is blocked (a provider refuses the review, or
-   is unavailable), a Gemini model stands in; the stand-in and the reason are written on the pull
-   request.
+   the pull request as review comments.
 6. The author fixes or answers each finding.
 7. Final review by Opus (Fable only if the owner names it): the diff as it now stands, both reviews,
    how each finding was closed, and the package's own "done" test. It approves or sends it back.
@@ -29,9 +27,18 @@ The state of review is a label: `review:glm`, `review:gpt`, `review:final`.
 
 Rules that keep it honest:
 
-- The author's model family is never one of its own reviewers: a third family stands in. A Gemini
-  model is that third family when a GLM or GPT reviewer is blocked; a stand-in is never of the
-  author's family. Opus does not write code it will be the final reviewer of.
+- The author's model family is never one of its own reviewers: a third family stands in. Opus does
+  not write code it will be the final reviewer of.
+- A blocked reviewer is replaced by a Gemini model. A GLM or GPT reviewer is blocked when its slot
+  was started on the pull request twice and both attempts failed for a reason on the provider's
+  side: a refusal by its safety filter, an outage or a usage limit. A slot that was never started,
+  or is only unavailable, is not blocked. The stand-in fills that one slot, takes that slot's label
+  (`review:glm` or `review:gpt`), and its review's first line says that it stands in, and for which
+  reviewer. The pull request records the slot, the provider's message from each attempt, and the
+  stand-in's model. The two reviews are of two different families, neither the author's: a Gemini
+  model never stands in on a pull request that a Gemini model wrote, and never fills both slots.
+  When no such pair can be formed (a Gemini author with a blocked reviewer, or both reviewers
+  blocked), the pull request waits and the owner is told.
 - A reviewer reports and does not fix. A finding names a file and line and, if it claims a bug, the
   input that shows it.
 - A finding is closed by a change, by a test that shows it does not apply, or by the lead's ruling

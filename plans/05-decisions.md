@@ -68,15 +68,15 @@ The owner answered the five questions that were open after the first round. M0 s
 
 ### Answered on 2026-12-07
 
-The owner answered five build-process questions, on the review of the pull requests and the machines that run them.
+The owner answered five build-process questions.
 
 | # | Question | Answer | What follows |
 |---|---|---|---|
-| N35 | What stands in when a GLM or GPT reviewer is blocked? | **A Gemini model.** The GPT review of #58 was refused twice by the provider's safety filter. | A Gemini model stands in for a blocked reviewer. The stand-in and the reason are written on the pull request. The author's model family is still never its own reviewer ([06](06-build-process.md), rules; [AGENTS.md](../AGENTS.md)). |
-| N36 | #39: where do the checks run during M0? | **On GitHub's hosted runners.** | The checks of [02](02-repo-and-toolchain.md) stay on GitHub's hosted runners during M0, with the limited free minutes that come with them. |
-| N37 | #34: when is the dependency survey finished? | **Before the owner rules on O3.** | The survey is finished first, and the owner rules on O3 with its result (O3 above). Its work so far is on branch `02/dependency-survey`. |
-| N38 | #41: which AppArmor setting does `rowan` keep? | **Ubuntu's stock setting, until gate G3.** | `rowan` keeps Ubuntu's stock AppArmor setting, which restricts unprivileged user namespaces, until gate G3 ([17](areas/17-safety.md)). The sandbox is built and tested against that setting. |
-| N39 | In what order are the open pull requests finished? | **#51, #57, #58, #59, #56, #60.** #57 goes before #59, on the condition that the one that lands second carries the cross-version proof: v1 and v2 complete records, every torn prefix, malformed and unknown versions, and keyed replay across sync and reply failures. Gate G1 is not closed on either alone. | The unfinished review fixes of #57 are on branch `11/s2b-idempotency-recovered` (clippy fails on two missing semicolons). The order is the owner's; each pull request then goes through [06](06-build-process.md). |
+| N35 | What stands in when a GLM or GPT reviewer is blocked? | **A Gemini model**, under the rule in [06](06-build-process.md) and [AGENTS.md](../AGENTS.md). The GPT review of #58 was refused twice by the provider's safety filter. | It applies from the review of the next pull request with a blocked reviewer. |
+| N36 | #39: where do the checks run during M0? | **On GitHub's hosted runners.** | The CI row of the Machines table in [06](06-build-process.md) names them for M0. |
+| N37 | #34: when is the dependency survey finished? | **Before the owner rules on O3.** | The O3 question above waits for the survey's result. |
+| N38 | #41: which AppArmor setting does `rowan` keep? | **Ubuntu's stock setting, until gate G3.** | The setting is recorded for `rowan` in the Machines table of [06](06-build-process.md); gate G3 is in [04](04-roadmap.md). |
+| N39 | In what order are the open pull requests finished? | **#51, #57, #58, #59, #56, #60.** #57 goes before #59, on the condition that the one that lands second carries the cross-version proof: v1 and v2 complete records, every torn prefix, malformed and unknown versions, and keyed replay across sync and reply failures. Gate G1 is not closed on either alone. | The unfinished review fixes of #57 are on branch `11/s2b-idempotency-recovered` (clippy fails on two missing semicolons). |
 
 ### Open now
 

@@ -95,7 +95,7 @@ Each area plan has a "Documentation" section naming its pages. When an area's mi
 | 15 models | guides/models-and-keys, internals/providers | reference/config (models) | profiles (choosing models) |
 | 16 config and extensions | concepts/configuration, guides/write-a-profile, guides/write-an-extension | reference/config | profiles |
 | 17 safety | concepts/safety, guides/approvals, internals/sandbox | reference/modes, reference/rules | safety-and-approvals |
-| 18 orchestration | concepts/teams, guides/lead-a-team, guides/workflows | reference/profiles, reference/workflows, parity | lead-a-team, delegate, workflows, cleanup |
+| 18 orchestration | concepts/teams, concepts/worktrees, guides/lead-a-team, guides/workflows, guides/worktrees-and-cleanup (hand-written and rehearsed, rule 5 above) | reference/profiles, reference/workflows, parity, the `worktree` and `host capacity` commands, methods, tools and settings | lead-a-team, delegate, workflows, cleanup |
 | 19 guests | guides/guests (one section per vendor) | — | guests |
 | 20 mesh | concepts/mesh, guides/pair-a-device, guides/run-coordinator-relay, guides/named-ports | reference/protocol (mesh) | other-machines |
 | 21 ssh | guides/add-a-machine, guides/ssh-into-a-node | — | other-machines |

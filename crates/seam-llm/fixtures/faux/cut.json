@@ -1,0 +1,11 @@
+{
+  "turns": [
+    {
+      "match": "^cut",
+      "once": true,
+      "reply": "This stream is cut after the fifth event, so it never ends.",
+      "cut_after": 5
+    },
+    { "match": "^cut", "reply": "The retry completed." }
+  ]
+}

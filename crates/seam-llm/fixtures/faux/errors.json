@@ -1,0 +1,28 @@
+{
+  "turns": [
+    {
+      "match": "^rate",
+      "once": true,
+      "error": { "kind": "status", "status": 429, "retry_after_ms": 1200 }
+    },
+    { "match": "^rate", "reply": "The second attempt went through." },
+    { "match": "^overload", "error": { "kind": "overload", "retry_after_ms": 500 } },
+    { "match": "^denied", "error": { "kind": "status", "status": 401 } },
+    {
+      "match": "^too long",
+      "error": {
+        "kind": "status",
+        "status": 400,
+        "code": "context_overflow",
+        "message": "prompt is too long: 250000 tokens > 200000 maximum"
+      }
+    },
+    { "match": "^budget", "error": { "kind": "status", "status": 402, "code": "budget_exceeded" } },
+    {
+      "match": "^half",
+      "reply": "This answer stops halfway",
+      "error": { "kind": "status", "status": 500, "message": "internal_error" }
+    },
+    { "reply": "No error here." }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "turns": [
+    { "match": "^long document", "once": true, "reply": "", "stop": "overflow" },
+    { "match": "^long document", "reply": "After compaction: the long document is about persistence." }
+  ]
+}

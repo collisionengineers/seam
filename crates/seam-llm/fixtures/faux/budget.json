@@ -1,0 +1,37 @@
+{
+  "turns": [
+    {
+      "match": "chapter 1",
+      "reply": "Chapter 1 summary.",
+      "usage": {
+        "input": 5000,
+        "cache_read": 4000,
+        "output": 800,
+        "cost": { "input": 0.015, "output": 0.012, "cache_read": 0.001, "total": 0.028 }
+      }
+    },
+    {
+      "match": "chapter 2",
+      "reply": "Chapter 2 summary.",
+      "usage": {
+        "input": 9000,
+        "output": 1500,
+        "cost": { "input": 0.027, "output": 0.0225, "total": 0.0495 }
+      }
+    },
+    {
+      "match": "^summarize",
+      "thinking": "Two workers, one per chapter.",
+      "tool_calls": [
+        { "name": "spawn", "input": {"task": "summarize chapter 1"} },
+        { "name": "spawn", "input": {"task": "summarize chapter 2"} }
+      ],
+      "usage": { "input": 1000, "output": 200, "cost": { "input": 0.003, "output": 0.006, "total": 0.009 } }
+    },
+    {
+      "match": "Chapter 2 summary",
+      "reply": "Both chapters are summarised.",
+      "usage": { "known": false }
+    }
+  ]
+}

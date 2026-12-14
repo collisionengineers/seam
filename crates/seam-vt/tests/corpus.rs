@@ -1,19 +1,15 @@
-//! The seventeen named recordings parse without panic, in one call and in
-//! pieces of any size with the parser saved and restored in between; the
-//! actions are the same both ways, save where a cluster is cut by the end of
-//! a piece, and every cap holds.
-//!
-//! The recordings are synthetic (`support/recordings.rs` says how they are
-//! made and what they stand in for): the real tmux bench recordings arrive
-//! with package 12/M14 and replay through this same test once they are in
-//! `tests/corpus/term/`.
+//! Replay the seventeen synthetic recordings and every file in
+//! `tests/corpus/term/` whole and byte by byte. Compare the actions after
+//! joining adjacent prints and check the parser's bounds in both passes.
+//! The stand-ins also check program-specific coverage and save and restore
+//! across a range of read sizes.
 
 mod support;
 
-use std::time::Instant;
+use std::{fs, io, path::Path, time::Instant};
 
 use support::recordings::CASES;
-use support::{Owned, Random, merged, parse, parse_in_pieces};
+use support::{Collector, Owned, Random, merged, parse, parse_in_pieces};
 use unicode_segmentation::UnicodeSegmentation;
 
 use seam_vt::parser::{Action, Parser, Sink};
@@ -124,7 +120,7 @@ impl Reached {
 }
 
 #[test]
-fn the_seventeen_recordings_parse() {
+fn the_seventeen_recordings_parse() -> io::Result<()> {
     let started = Instant::now();
     let mut bytes = 0;
     for &(program, cols, rows) in CASES {
@@ -133,6 +129,7 @@ fn the_seventeen_recordings_parse() {
         eprintln!("{program} {cols}x{rows}: {} bytes", recording.len());
         bytes += recording.len();
         assert!(recording.len() > 20_000, "{program} {cols}x{rows} is small");
+        assert_replay(&recording, &format!("{program} {cols}x{rows}"));
 
         // In one call: no panic, every cluster whole, every cap kept.
         let mut parser = Parser::new();
@@ -170,7 +167,60 @@ fn the_seventeen_recordings_parse() {
             );
         }
     }
-    println!("{} bytes in {:?}", bytes, started.elapsed());
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/term");
+    let files = replay_files(&directory)?;
+    if files == 0 {
+        println!("Stand-ins only. No files in tests/corpus/term/.");
+    } else {
+        println!("Replayed {files} files from tests/corpus/term/.");
+    }
+    println!("{} stand-in bytes in {:?}", bytes, started.elapsed());
+    Ok(())
+}
+
+fn replay_files(directory: &Path) -> io::Result<usize> {
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error),
+    };
+    let mut count = 0;
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            let path = entry.path();
+            let bytes = fs::read(&path)?;
+            assert_replay(&bytes, &path.display().to_string());
+            println!("Replayed {} ({} bytes).", path.display(), bytes.len());
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn assert_replay(bytes: &[u8], name: &str) {
+    let mut whole = Parser::new();
+    let actions = parse(&mut whole, bytes);
+    let mut split = Parser::new();
+    let mut collector = Collector::default();
+    for byte in bytes.chunks(1) {
+        split.advance(byte, &mut collector);
+    }
+    for action in actions.iter().chain(&collector.actions) {
+        if let Owned::Print(text) = action {
+            assert_eq!(text.graphemes(true).count(), 1, "{name}: {text:?}");
+        }
+    }
+    assert_eq!(merged(collector.actions), merged(actions), "{name}");
+    assert_eq!(split.save(), whole.save(), "{name}: state at end of input");
+}
+
+#[test]
+fn the_corpus_loader_replays_files_when_present() -> io::Result<()> {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    assert!(replay_files(&directory)? > 0);
+    assert_eq!(replay_files(&directory.join("absent-recordings"))?, 0);
+    Ok(())
 }
 
 /// `len` bytes from somewhere inside `bytes`.
@@ -199,6 +249,29 @@ fn a_cluster_cut_by_the_end_of_a_read_is_two_actions() {
         parse(&mut parser, "e\u{301}".as_bytes()),
         [Owned::Print("e\u{301}".into())]
     );
+}
+
+#[test]
+fn emoji_clusters_can_continue_across_several_reads() {
+    for (text, fragments) in [
+        ("👩\u{200D}💻", &["👩", "\u{200D}", "💻"][..]),
+        ("🇺🇸", &["🇺", "🇸"][..]),
+    ] {
+        let mut parser = Parser::new();
+        let mut split = Collector::default();
+        for byte in text.as_bytes() {
+            parser.advance(std::slice::from_ref(byte), &mut split);
+        }
+        let expected: Vec<_> = fragments
+            .iter()
+            .map(|part| Owned::Print((*part).into()))
+            .collect();
+        assert_eq!(split.actions, expected);
+        assert_eq!(
+            parse(&mut Parser::new(), text.as_bytes()),
+            [Owned::Print(text.into())]
+        );
+    }
 }
 
 /// A cluster longer than the grid's 31 bytes is handed over whole, up to the

@@ -1,9 +1,66 @@
-# Date        Issue  Rule         API prefix  Workspace-relative path                  Reason
-2026-12-07    #52    os-api       std::       crates/seam-store/src/files.rs          Journal file operations move into seam-sys.
-2026-12-07    #52    native-path  std::path   crates/seam-store/src/files.rs          The platform adapter takes native paths until it moves into seam-sys.
-2026-12-07    #77    native-path  std::path   crates/seam-store/src/committer.rs      The committer takes a native journal directory.
-2026-12-07    #77    native-path  std::path   crates/seam-store/src/journal.rs        The journal takes and stores a native directory.
-2026-12-07    #77    native-path  std::path   crates/seam-store/src/lib.rs            The journal error carries a native path.
-2026-12-07    #79    native-path  std::path   crates/seam-vt/src/grid/line.rs          Shell marks carry a native working directory.
-2026-12-07    #78    os-api       std::       xtask/                                   Developer tasks inspect the host and run tools, including on a bare machine.
-2026-12-07    #78    native-path  std::path   xtask/                                   Developer tasks use the build host's filesystem and Cargo paths.
+# Date Issue Rule Exact-API[@count] Workspace-relative-source-file Reason
+2026-12-14 #33 cannot-check macro::definition::name_pattern::2ca182d042c1180d crates/seam-base/src/address.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::name_pattern::0f5a6359f0caaf8d@8 crates/seam-base/src/address.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::string_wire::4d4b13accfaadfbc crates/seam-base/src/address.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::string_wire::5ebe684a5847d787 crates/seam-base/src/address.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::definition::object_id::b1244ceb8723005e crates/seam-base/src/id.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::object_id::4888a33c261b93e1 crates/seam-base/src/id.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::object_id::6b5aeaaf03c89995 crates/seam-base/src/id.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::object_id::b8a3238264731f27 crates/seam-base/src/id.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::object_id::c59e943b4c057216 crates/seam-base/src/id.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::object_id::ec74bdc3f167e3f5 crates/seam-base/src/id.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::string_wire::b7f8bf4fcd9d5d8b crates/seam-base/src/id.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::definition::string_wire::113847f3a42f931f crates/seam-base/src/wire.rs Reviewed identifier, address, or wire-format macro.
+2026-12-14 #33 cannot-check macro::invocation::json::f4210e3c96c3f3ae crates/seam-proto/src/capabilities/spawn.rs Reviewed static JSON schema literal.
+2026-12-14 #33 cannot-check macro::definition::error_data::78303803b8970d8a crates/seam-proto/src/error.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::definition::without_data::430f4411dddbb2e0 crates/seam-proto/src/error.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::invocation::error_data::4446cc7075f8d635 crates/seam-proto/src/error.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::invocation::error_data::7aa02f31da42db8d crates/seam-proto/src/error.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::invocation::error_data::950c473098704159 crates/seam-proto/src/error.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::invocation::error_data::c095662f581a4769 crates/seam-proto/src/error.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::invocation::open_enum::52515f91b8887cb8 crates/seam-proto/src/error.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::invocation::open_enum::836b623c875dcfbf crates/seam-proto/src/error.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::invocation::without_data::77bbea791353b3ee crates/seam-proto/src/error.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::invocation::open_enum::3e595daf38895115 crates/seam-proto/src/hello.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::invocation::open_enum::e94867bc97af20bf crates/seam-proto/src/hello.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::definition::open_enum::425de705181d28d9 crates/seam-proto/src/open_enum.rs Reviewed protocol wire enum or error constructor macro.
+2026-12-14 #33 cannot-check macro::definition::cuttable::e65cdfa1f2e7eb63 crates/seam-safety/src/cut/declare.rs Reviewed capability-cut declaration and code generation.
+2026-12-14 #33 cannot-check macro::invocation::cuttable::c9e8ad6f58666dac crates/seam-safety/src/cut/mod.rs Reviewed capability-cut declaration and code generation.
+2026-12-07 #77 native-path std::path::Path@4 crates/seam-store/src/committer.rs Journal passes native paths pending the shared path contract.
+2026-12-07 #52 native-path std::path::Path@8 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #52 native-path std::path::PathBuf@3 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #52 os-api std::fs crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #52 os-api std::fs::File@4 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #52 os-api std::fs::File::open@2 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #52 os-api std::fs::OpenOptions crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #52 os-api std::fs::OpenOptions::new@3 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #52 os-api std::fs::read_dir crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #52 os-api std::os::windows::fs::OpenOptionsExt crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #77 native-path std::path::Path@4 crates/seam-store/src/journal.rs Journal passes native paths pending the shared path contract.
+2026-12-07 #77 native-path std::path::PathBuf@2 crates/seam-store/src/journal.rs Journal passes native paths pending the shared path contract.
+2026-12-07 #77 native-path std::path::PathBuf@2 crates/seam-store/src/lib.rs Journal passes native paths pending the shared path contract.
+2026-12-07 #79 native-path std::path::PathBuf@2 crates/seam-vt/src/grid/line.rs Shell marks carry a native working directory.
+2026-12-07 #78 os-api std::io::stdout@3 xtask/src/check.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 native-path std::path::Path xtask/src/doctor.rs Developer task uses a native build-host path.
+2026-12-07 #78 native-path std::path::Path::new@2 xtask/src/doctor.rs Developer task uses a native build-host path.
+2026-12-07 #78 os-api std::env::var_os xtask/src/doctor.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::fs::read_to_string@2 xtask/src/doctor.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::io::stdout@3 xtask/src/doctor.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::env::args_os xtask/src/main.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::io::stderr@2 xtask/src/main.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::io::stdout xtask/src/main.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::process::ExitCode@2 xtask/src/main.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::process::ExitCode::FAILURE xtask/src/main.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::process::ExitCode::SUCCESS xtask/src/main.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::process::ExitCode::from xtask/src/main.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::env::var_os xtask/src/setup.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::fs::read_to_string xtask/src/setup.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::fs::write xtask/src/setup.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::io::stdout@13 xtask/src/setup.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 native-path std::path::PathBuf@3 xtask/src/system.rs Developer task uses a native build-host path.
+2026-12-07 #78 native-path std::path::PathBuf::from@3 xtask/src/system.rs Developer task uses a native build-host path.
+2026-12-07 #78 os-api std::env::var xtask/src/system.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::env::var_os@4 xtask/src/system.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::fs::read_to_string@3 xtask/src/system.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::process::Command@4 xtask/src/system.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::process::Command::new xtask/src/system.rs Developer task reads the build host or reports its results.

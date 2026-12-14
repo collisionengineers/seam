@@ -29,6 +29,13 @@ including source behind platform `cfg`s. It follows modules from Cargo's build t
 test-only items and test and benchmark targets. The scanner's parser dependencies are for tests;
 `doctor` and `setup` still build without them.
 
-The check prints each entry in [the exception file](../.cargo/portability-exceptions.txt). Keep each
-exception scoped to a rule, API prefix and workspace path, with a date, issue and reason. A trailing
-slash scopes an exception to a directory. Remove an exception when its last matching use is gone.
+Crates under `crates/` must be workspace members. The scan checks direct dependencies of portable
+crates against the reviewed dependencies in the scanner. It resolves imports across both
+target-specific Cargo dependencies and Rust modules, and reports glob imports, `include!`, and
+unrecognized macro expansions as `cannot-check`.
+
+The check prints each entry in [the exception file](../.cargo/portability-exceptions.txt). Each
+entry names an exact API and source file and includes a date, issue, and reason. Use `@N` after the
+API to account for exactly N occurrences. A macro exception names a fingerprint of its reviewed
+tokens, so changes to a definition or call require review. The scanner reports how many occurrences
+it found when the exception count needs updating.

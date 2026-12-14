@@ -9,7 +9,7 @@ mod setup;
 mod system;
 mod tools;
 
-use std::process::ExitCode;
+use std::{num::NonZeroU64, process::ExitCode};
 
 const USAGE: &str = "\
 Developer tasks of the Seam workspace.
@@ -20,7 +20,7 @@ Usage: cargo xtask <task>
   setup           install the pinned cargo tools and write .cargo/local.toml; never uses sudo
   check [--fast]  run what CI runs; --fast skips the documentation build and cargo-deny
   fuzz [--target NAME] [--seconds N] [--seed N]
-                  run each fuzz target for N seconds (600): proto, vt_parser
+                  run each fuzz target for a positive number of seconds (600): proto, vt_parser
 ";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -63,7 +63,8 @@ fn fuzz_task(mut options: &[&str]) -> Option<Task> {
                 }
             }
             "--seconds" => {
-                if seconds.replace(value.parse().ok()?).is_some() {
+                let duration = value.parse::<NonZeroU64>().ok()?;
+                if seconds.replace(duration.get()).is_some() {
                     return None;
                 }
             }
@@ -166,5 +167,10 @@ mod tests {
         ] {
             assert_eq!(task(wrong), None, "{wrong:?}");
         }
+    }
+
+    #[test]
+    fn fuzz_rejects_a_zero_duration() {
+        assert_eq!(task(&["fuzz", "--seconds", "0"]), None);
     }
 }

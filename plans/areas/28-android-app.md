@@ -46,7 +46,7 @@ The completion plan added one package, at M4.
 
 ## Work packages
 
-| ID | What | Crates | Needs | Done when |
+| ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
 | 28/R0 (M4) | Spike, toolkit on Android. What cannot be Rust. An empty app built and installed from `rowan` (M4, first days) · 2 days | mobile | 22/D0 | A signed debug package runs on the owner's phone. The list for N4 is written. Record a Seam-built empty app on rowan and the N4 list. A rollback keeps the project with one allocator. No unapproved foreign-language code. |
 | 28/R1 (M4) | Connection and pairing in M4 using the M2 one-node exchange in `20/N5a`, a device key in the Android keystore, QR scan, three words and reconnect · 3 days | mobile, client | 28/R0, 10/P5a, 20/N5a | Scan the QR displayed by `seam pair` on a reachable node, compare the three words and confirm the chosen grant. Kill the app and reopen it. It reconnects without asking and retains only the approved grant. A revoked phone is refused. |

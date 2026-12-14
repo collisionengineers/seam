@@ -26,6 +26,10 @@ pub const METHOD: &str = "hello";
 /// The protocol version this build speaks.
 pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 0 };
 
+/// The smallest frame limit, in bytes: the ten-byte header and four bytes of
+/// credit ("Framing").
+pub const MIN_FRAME_BYTES: u64 = 14;
+
 /// The largest frame, in bytes; larger payloads are split ("Framing").
 pub const MAX_FRAME_BYTES: u64 = 256 * 1024;
 
@@ -188,7 +192,7 @@ pub struct NodeInfo {
 /// error; the connection stays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Limits {
-    /// The largest frame, in bytes.
+    /// The largest frame, in bytes; at least [`MIN_FRAME_BYTES`].
     pub max_frame_bytes: u64,
     /// The deepest nesting of a JSON message.
     pub max_json_depth: u64,
@@ -203,6 +207,23 @@ pub struct Limits {
     /// After this window, a retry is evaluated as a new call and may commit
     /// again or return a conflict. Re-read the affected state before retrying.
     pub key_retention_seconds: u64,
+}
+
+impl Limits {
+    /// Whether these limits can carry the protocol's frames.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_params` if `max_frame_bytes` is below [`MIN_FRAME_BYTES`].
+    pub fn accept(&self) -> Result<(), Error> {
+        if self.max_frame_bytes < MIN_FRAME_BYTES {
+            return Err(Error::invalid_params(format!(
+                "max_frame_bytes is {}, below the minimum of {MIN_FRAME_BYTES}",
+                self.max_frame_bytes
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// The result of `hello`.

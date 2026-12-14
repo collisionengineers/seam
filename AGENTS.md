@@ -64,6 +64,7 @@ Rules that keep it honest:
 | `cargo xtask doctor` | checks the machine and names the command that fixes each missing thing |
 | `cargo xtask setup` | installs the pinned cargo tools and turns on mold; never uses sudo |
 | `cargo xtask check` | what CI runs; `--fast` skips the documentation build and cargo-deny |
+| `cargo xtask fuzz` | runs the fuzz targets for 600 s (`--seconds`, `--seed`) |
 | `cargo bootstrap-doctor` | `doctor` on a Linux x86-64 machine that has no C compiler yet |
 
 In a fresh worktree, run `cargo xtask setup` first. Every `cargo xtask` run is `--locked`: after

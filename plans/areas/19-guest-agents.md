@@ -125,7 +125,7 @@ Five packages make the guest tiers rest on recorded evidence for the vendor vers
 
 A lead can watch the same guest on two clients, inspect the frame and evidence for a pending approval, let a person take the input lease, or open its structured answers beside a native worker. A remote guest remains associated with its team and can send mail by stable ID after link recovery. The adapter asks the local mux for cells, scrollback and input state directly. A change of vendor version affects one capability record.
 
-## Work packages
+## Guest qualification
 
 **Early guest probes (end of M1 into M2).** These slices use a test node, a real PTY and scoped fixture mail. They can start before the production T4/T5 and MCP packages. Pin each installed binary/config and record the test date, vendor session, two distinct request nonces and their replies. First send while idle, then send during work. Check one final per observed terminal turn, no duplicated request, a fresh permission allow and denial for the exact subject, and a person taking over with a draft. Record separately whether the person had to answer in the vendor UI. Use the baseline sandbox before executing any model-driven effects.
 
@@ -153,6 +153,8 @@ The release matrix starts with these original-TUI rows. Expand each row for ever
 | opencode 2.x · pin installed 2.x (legacy 2.4.3) | Open G13 and G16 to G16b | Open G13 and G16a | Open G13 and G16b | Per outside-lead claim |
 
 Run the discovery slices in the first table above as M2 probes on the M1 G1 and G2 fixtures. They have their own results and no dependency on the later adapter they inform. Record the pinned version and findings before implementation, including separate records for opencode 1.x and 2.x. Missing evidence leaves that capability unqualified. Estimate production work in 1–3 day slices after discovery; split an unproven capability out before committing to its M4 implementation.
+
+## Work packages
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|

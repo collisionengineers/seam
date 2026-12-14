@@ -1,7 +1,14 @@
 # xtask
 
-What it is for: the developer tasks, `cargo xtask doctor | setup | check` (`--help` lists them). Make,
-`just` and shell scripts are not used in this repository.
+What it is for: the developer tasks, `cargo xtask doctor | setup | check | fuzz` (`--help` lists them).
+Make, `just` and shell scripts are not used in this repository.
+
+`cargo xtask fuzz [--seconds N] [--seed N]` runs the fuzz targets of the framing
+(`crates/seam-proto/tests/fuzz.rs`) for N seconds, 600 if not told, in a release build that keeps
+overflow checks and debug assertions. It prints the seed it starts from, and a failing case prints
+`SEAM_FUZZ_CASE=<seed>`, which runs that case alone. The targets are seeded, structure-aware random
+tests, not coverage-guided ones: those need cargo-fuzz and a nightly toolchain, which `setup` does not
+install yet ([#45](https://github.com/collisionengineers/seam/issues/45)).
 
 Must never depend on: any other crate of this workspace, and, in what `doctor` needs, any crate with a
 build script or a proc macro.

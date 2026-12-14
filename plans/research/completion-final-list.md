@@ -30,10 +30,12 @@ No merged area package is deleted or renamed. The merged #71 splits stand. `32/A
 | #34, #36, #38, #42, #45, #44 | 02/B2, B3, B4, B5, B6, B7 |
 | #52, #54, #55, #83, #84 | 11/S14, S15, S16, S17, S18 |
 | #72, #79, #77, #78 | 12/M16, M17, 24/W11, W12 |
-| #80, #81, #41, #74, #50 | 03/X8, X9, 17/F12, F13, 19/G20 |
+| #80, #81, #41, #74 | 03/X8, X9, 17/F12, F13 |
 | #35, #65 | 02/B1 in 18, then the checker already merged by #71. 02/B9 extends that checker |
 
 These are work assignments. Only the tested change and its approval can close an open issue.
+
+Corrected in the review of this plan: #50 was listed here for `19/G20` (and stands in that row below, which is kept as the planners wrote it). It is not that package. It asks for two changes of plan text in 29 and `19/G18` and stays open for them; `19/G20` gets its own issue ([areas/19](../areas/19-guest-agents.md)).
 
 ## 02 · `02/S2` in `plans/areas/31-work-and-context.md`
 

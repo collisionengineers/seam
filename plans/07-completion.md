@@ -2,7 +2,7 @@
 
 **What this is.** The owner asked for the tasks "until full completion of the seam project", with what is done marked ([BRIEF](BRIEF.md) 38). This file is that list: every work package of every area, grouped by milestone and ordered by what it needs, with its state on GitHub. It is made from the package tables in [areas/](areas/) and the package index in [04](04-roadmap.md#package-index), which stay the source: a package is changed there, and this file is made again. The state column is from GitHub on 2026-12-14.
 
-**How it was made.** Three planners (`astra`, `carbon`, `glm`) examined mcode and Scafforge, each proposed a completion plan, and they argued two rounds. The lead ruled on what stayed open ([tasks/completion-4.md](tasks/completion-4.md), decisions 42 to 59 in [05](05-decisions.md#decided-in-this-plan)). The result adds five areas ([33](areas/33-missions-and-evidence.md) missions and evidence, [34](areas/34-context-and-memory.md) context and memory, [35](areas/35-project-secrets.md) project secrets, [36](areas/36-qualification-release-support.md) qualification, release and support, [37](areas/37-editor-bridge.md) the editor bridge) and 173 packages, and changes 168 of the 477 that were there at the head of [#71](https://github.com/collisionengineers/seam/pull/71) (a row counts when any cell of the same ID differs). The rows are in [research/completion-final-list.md](research/completion-final-list.md); the check of the 78 rows that the final list replaced, against the rows they replaced, is in [reviews/completion-row-check.md](reviews/completion-row-check.md).
+**How it was made.** Three planners (`astra`, `carbon`, `glm`) examined mcode and Scafforge, each proposed a completion plan, and they argued two rounds. The lead ruled on what stayed open ([tasks/completion-4.md](tasks/completion-4.md), decisions 42 to 59 in [05](05-decisions.md#decided-in-this-plan)). The result adds five areas ([33](areas/33-missions-and-evidence.md) missions and evidence, [34](areas/34-context-and-memory.md) context and memory, [35](areas/35-project-secrets.md) project secrets, [36](areas/36-qualification-release-support.md) qualification, release and support, [37](areas/37-editor-bridge.md) the editor bridge) and 176 packages (173 in the planners' final list and three added in review: `11/S2e`, `32/A1c`, `36/Q15a`), and changes 169 of the 477 that were there at the head of [#71](https://github.com/collisionengineers/seam/pull/71) (a row counts when any cell of the same ID differs). The rows are in [research/completion-final-list.md](research/completion-final-list.md); the check of the 78 rows that the final list replaced, against the rows they replaced, is in [reviews/completion-row-check.md](reviews/completion-row-check.md).
 
 ## What complete means
 
@@ -14,8 +14,8 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 
 | Milestone | Packages | Merged | In review | Issue open | Not started |
 |---|---|---|---|---|---|
-| M0 | 60 | 12 | 1 | 38 | 9 |
-| M1 | 46 | 0 | 0 | 4 | 42 |
+| M0 | 60 | 12 | 3 | 35 | 10 |
+| M1 | 46 | 0 | 0 | 2 | 44 |
 | M2 | 98 | 0 | 0 | 1 | 97 |
 | M3a | 93 | 0 | 0 | 0 | 93 |
 | M3b | 51 | 0 | 0 | 0 | 51 |
@@ -27,12 +27,13 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 | M6 | 47 | 0 | 0 | 0 | 47 |
 | M7 | 30 | 0 | 0 | 0 | 30 |
 | M8 | 37 | 0 | 0 | 0 | 37 |
-| **All** | **653** | **12** | **1** | **43** | **597** |
+| **All** | **653** | **12** | **3** | **38** | **600** |
 
 - **Merged:** `03/X1`, `10/P1`, `10/P2`, `11/S2`, `11/S2a`, `11/S2b`, `12/M1`, `12/M2`, `14/A1`, `15/L1`, `17/F1`, `24/W0`, the workspace skeleton (#40), the plan checker (#71) and the `serde_json` bump (#87), which are no package rows.
-- **In review:** pull request #70. It is taken up first when the build goes on ([05](05-decisions.md#answered-on-2026-12-14) N43).
+- **In review:** pull requests #70, #103, #104. They are taken up first when the build goes on ([05](05-decisions.md#answered-on-2026-12-14) N43).
 - **Not yet opened:** everything else. A package this plan adds or changes gets its issue after this plan's pull request is merged; the issues that exist already keep their numbers, and the final list says which package each belongs to.
 - **Not counted here:** `32/A6` is unscheduled until the owner decides N29, and has no row.
+- **Notes:** an issue shown as `(notes #n)` holds a reviewer's notes for that package. It is not the package's own issue and does not count as one.
 
 ## How long
 
@@ -65,17 +66,16 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `03/X7` | Seed `docs/parity.md` from section 3 of the tmc study with owner area, milestone and deterministic test per row | — | issue #8 |
 | 1 | `10/P1` | Base types: IDs, addresses, cursors, error enum, `hello` | — | **merged** #46 |
 | 1 | `11/S2` | Journal format and the committer: checksummed records, segments, proposals with expected revisions checked against staged state, sequence numbers… | — | **merged** #47 |
-| 1 | `19/G20` | Create `seam-guest` and its README for the shared manifest types… | — | issue #50 |
+| 1 | `19/G20` | Create `seam-guest` and its README for the shared manifest types… | — |  |
 | 1 | `24/W0` | Portability rules enforced: a lint that our crates above `seam-sys` use no OS API (with a listed exception file), and Windows CI for each portable… | — | **merged** #75 |
 | 2 | `02/B7` | Match 02’s setup and repair guide to the actual pinned tools (#44) | `02/B6` | issue #44 |
 | 2 | `02/B8` | Verify test target discovery and reject orphan sources, hidden suites and stub handlers in CI | `02/B6` |  |
 | 2 | `02/B9` | Extend the merged package checker with an independent inventory of areas, build and documentation IDs, table coverage and mirror checks | `03/X1` |  |
-| 2 | `03/X4` | Create the `seam` binary crate and its README… | `03/X1` | issue #5 |
 | 2 | `03/X8` | Publish the measured build capacity, command limits and troubleshooting guide (#80) | `02/B1`, `03/X1` | issue #80 |
 | 2 | `03/X9` | Pin mdBook for clean local and CI documentation builds (#81) | `03/X1` | issue #81 |
 | 2 | `10/P2` | Framing on a byte stream with stream multiplexing and credit flow control | `10/P1` | **merged** #58 |
 | 2 | `10/P6` | Schema and reference generation, `xtask schema`, stale check | `10/P1` | issue #14 |
-| 2 | `11/S2a` | Durability: group commit, sync before answer, torn-tail cut, the `store_fault` stop on a failed write or sync, blob write order, read-only start on… | `11/S2` | **merged** #59 |
+| 2 | `11/S2a` | Durability: group commit, sync before answer, torn-tail cut, the `store_fault` stop on a failed write or sync, blob write order, read-only start on… | `11/S2` | **merged** #96, #59 |
 | 2 | `11/S2b` | Idempotency keys: scope, fingerprint, stored result, retention, rebuilt before the first write is accepted… | `11/S2` | **merged** #57 |
 | 2 | `11/S16` | Bound committer admission by queued bytes and count (#55) | `11/S2` | issue #55 |
 | 2 | `12/M1` | `seam-vt::grid`: `CellEntry`, `ExtCell`, `Line`, `Grid` with put, scroll, trim, text extraction, absolute line numbers, `frame` | `10/P1` | **merged** #94, #56 |
@@ -87,33 +87,34 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 3 | `02/B4` | Generate the plan overview with `cargo xtask overview` from the package checker’s graph (#38) | `02/B9` | issue #38 |
 | 3 | `02/B10` | Pin task, executable, argv, fixtures and observable outcome outside the candidate | `02/B8`, `02/B9` |  |
 | 3 | `03/X2` | Generate CLI, protocol, config, tool, action and command references… | `10/P6`, `03/X1` | issue #3 |
-| 3 | `10/P3` | Request/response/notification dispatch, both directions, ordering rule 4, `requires`, limits, the per-connection write scheduler; the idempotency and… | `10/P2` | issue #11 |
+| 3 | `10/P3` | Request/response/notification dispatch, both directions, ordering rule 4, `requires`, limits, the per-connection write scheduler; the idempotency and… | `10/P2` | in review #103 |
 | 3 | `10/P5` | Create `seam-sys` and its README… | `10/P2` | issue #13 |
 | 3 | `11/S5` | Projections (`redb`) and snapshots anchored to a journal sequence… | `11/S2b` | issue #24 |
 | 3 | `11/S17` | Use a typed CommitResult at the durable commit boundary (#83) | `11/S2b` | issue #83 |
 | 3 | `12/M2` | `seam-vt::parser`: `Action` enum, state machine (vte or own), UTF-8 with wide and combining, param list of 24, OSC/DCS/APC string collection… | `12/M1` | **merged** #82 |
-| 3 | `15/L2` | The fake provider: scripts, timing, errors, usage; fixtures for areas 14, 17, 18 and the clients | `15/L1` | issue #31 |
+| 3 | `15/L2` | The fake provider: scripts, timing, errors, usage; fixtures for areas 14, 17, 18 and the clients | `15/L1` | in review #104 |
 | 3 | `17/F13` | Resolve the conflicting safety rules in the plan (#74) | `17/F1` | issue #74 |
 | 3 | `20/N0` | Create `seam-net` and its README… | `10/P2` | issue #37 |
 | 3 | `36/Q1` | Register runnable scenarios with independent observers and automate negative controls for skips and false success | `02/B8`, `03/X7` |  |
 | 4 | `02/B11` | Generate neutral review briefs and a queue of eligible current heads as soon as local and hosted checks pass | `02/B10` |  |
+| 4 | `03/X4` | Create the `seam` binary crate and its README… | `03/X1`, `03/X2` | issue #5 |
 | 4 | `10/P3a` | Idempotency and `expect` wired to the journal | `10/P3`, `11/S2b` |  |
 | 4 | `10/P4` | Attach machinery: barrier snapshot, per-subscription bounded queue, cursor with incarnation, filters, paged snapshots, reserved control room, `resync` | `10/P3`, `11/S2` | issue #12 |
 | 4 | `10/P7` | Test client, scripted fake node and independently replayable transcript for first TUI and extension tests | `10/P3` | issue #15 |
-| 4 | `11/S1` | Create `seam-node` and its README… | `10/P5`, `03/X4` | issue #16 |
 | 4 | `11/S2c` | Incarnation and attempts: `state/incarnation`, attempt ids in `started` records and in the child's environment, the library operation for restoring a… | `11/S2`, `10/P5` | issue #20 |
 | 4 | `11/S18` | Validate raw payloads before recording or projecting them (#84) | `11/S17` | issue #84 |
 | 4 | `14/A2` | The loop against the fake provider, streaming, tool batches, both queues, interrupt, dispositions | `14/A1`, `15/L2` | issue #28 |
-| 5 | `02/B5` | Build the Linux musl node on each pull request and check static linkage and startup (#42) | `11/S1` | issue #42 |
-| 5 | `11/S2e` | Wire `seam store repair` and `seam store restore` to the store libraries under the exclusive home lock | `03/X4`, `03/X2`, `11/S1`, `11/S2a`, `11/S2c` |  |
-| 5 | `11/S3` | Bus and supervisor: seq, bounded subscribers, panic capture, named tasks | `11/S2`, `11/S1` | issue #22 |
-| 5 | `11/S14` | Move the store’s filesystem operations into seam-sys (#52) | `11/S2a`, `10/P5`, `11/S1` | issue #52 |
-| 5 | `11/S15` | Separate the configured node display name from stable identity (#54) | `11/S1` | issue #54 |
+| 5 | `11/S1` | Create `seam-node` and its README… | `10/P5`, `03/X4` | issue #16 |
 | 5 | `14/A4` | Versioned tool and broker interfaces in seam-agent with typed outputs, exposure and effect classes… | `14/A2` | issue #29 |
 | 5 | `36/Q3` | Measure occupied minutes by host, test and review stage per accepted head | `02/B1`, `02/B11` |  |
-| 6 | `11/S2d` | At G1 test input acceptance, turn end with mail and wake, task claim and approval answer across S2 through S2c… | `11/S2a`, `11/S2b`, `11/S2c`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18` | issue #100, #21 |
-| 6 | `11/S4` | The front: connections, identity from socket peer, permissions, attach plumbing from `10/P4` | `11/S3`, `10/P4` | issue #23 |
-| 7 | `36/Q2` | Drive seeded protocol, crash and reconnect faults and minimize reproducible failures | `10/P7`, `11/S2d`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18`, `11/S4` |  |
+| 6 | `02/B5` | Build the Linux musl node on each pull request and check static linkage and startup (#42) | `11/S1` | issue #42 |
+| 6 | `11/S2e` | Wire `seam store repair` and `seam store restore` to the store libraries under the exclusive home lock | `03/X4`, `03/X2`, `11/S1`, `11/S2a`, `11/S2c` |  |
+| 6 | `11/S3` | Bus and supervisor: seq, bounded subscribers, panic capture, named tasks | `11/S2`, `11/S1` | issue #22 |
+| 6 | `11/S14` | Move the store’s filesystem operations into seam-sys (#52) | `11/S2a`, `10/P5`, `11/S1` | issue #52 |
+| 6 | `11/S15` | Separate the configured node display name from stable identity (#54) | `11/S1` | issue #54 |
+| 7 | `11/S2d` | At G1 test input acceptance, turn end with mail and wake, task claim and approval answer across S2 through S2c… | `11/S2a`, `11/S2b`, `11/S2c`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18` | issue #21 (notes #100) |
+| 7 | `11/S4` | The front: connections, identity from socket peer, permissions, attach plumbing from `10/P4` | `11/S3`, `10/P4` | issue #23 |
+| 8 | `36/Q2` | Drive seeded protocol, crash and reconnect faults and minimize reproducible failures | `10/P7`, `11/S2d`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18`, `11/S4` |  |
 
 ### M1 · Multiplexer and terminal client · 46 packages
 
@@ -123,7 +124,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `11/S8` | Node log, metrics and offline `seam doctor` with the machine checks from 02 and store checks | `11/S3` |  |
 | 1 | `11/S9` | systemd user service: `seam node install` | `11/S1` |  |
 | 1 | `11/S10` | Snapshot traits and the CI registration check… | `11/S2` |  |
-| 1 | `12/M3` | `seam-vt::screen` part 1: cursor, SGR full, EL/ED/ICH/DCH/IL/DL/ECH/SU/SD, DECSTBM, origin, autowrap, reverse index, tabs, charset graphics | `12/M2` | issue #92 |
+| 1 | `12/M3` | `seam-vt::screen` part 1: cursor, SGR full, EL/ED/ICH/DCH/IL/DL/ECH/SU/SD, DECSTBM, origin, autowrap, reverse index, tabs, charset graphics | `12/M2` | (notes #92) |
 | 1 | `12/M5` | `seam-vt::keys`: `Encoder` (all tables, application modes, bracketed paste, focus, three mouse encodings) and `Decoder`… | `12/M2` |  |
 | 1 | `13/T1` | Create `seam-client` and its README… | `10/P3`, `10/P4`, `10/P5` |  |
 | 1 | `19/G1` | Implement pure plan/effect types, LF-framed fake structured driver, fake terminal transcript and capability manifest. | `10/P1`, `12/M1`, `19/G20` |  |
@@ -137,7 +138,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 3 | `12/M6` | `seam-vt::diff` and `reflow`: `GridOp` coding, grid-to-grid diff, rewrap on resize; the wire-form measurement | `12/M4` |  |
 | 3 | `12/M8` | sessions, windows, `LayoutTree`, floating panes, z-order, modal, zoom, presets, `arrange` with chrome as a pure function in `seam-base`, JSON save… | `12/M7`, `10/P3` |  |
 | 3 | `12/M11` | Capture command panes, `pane/open { kind: Command }`, offsets, status, stable block ID, authenticated launch and input provenance, proof class and… | `12/M7` |  |
-| 3 | `12/M14` | Create the `tests` workspace member (`tests/Cargo.toml`) and its README… | `12/M4`, `12/M7` | issue #92 |
+| 3 | `12/M14` | Create the `tests` workspace member (`tests/Cargo.toml`) and its README… | `12/M4`, `12/M7` | (notes #92) |
 | 3 | `12/M16` | Limit terminal history bytes independently of line count (#72) | `12/M4` | issue #72 |
 | 3 | `12/M17` | Carry portable working directories through pane creation (#79) | `12/M7`, `24/W11` | issue #79 |
 | 3 | `26/U5` | Key presets `simple` and `tmux`; first-run choice; pass-through; all direct keys optional | `26/U1`, `13/T3` |  |
@@ -767,4 +768,3 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 8 | `24/W10` | `seam doctor` for Windows; docs | `24/W0`, `24/W1`, `24/W2`, `24/W3`, `24/W4`, `24/W5`, `24/W6`, `24/W7`, `24/W8`, `24/W9`, `11/S8` |  |
 | 9 | `24/W15` | Publish macOS feasibility, blockers and qualification boundary | `24/W10` |  |
 | 10 | `36/Q22` | Qualify the installed Windows node and each enabled post-v1 platform and depth option with a scheduled package | `36/Q20`, `36/Q21`, `24/W15`, `18/T29`, `18/T16`, `13/T18`, `14/A20`, `20/N22`, `21/S18`, `30/H30a`, `30/H30b`, `28/R11a`, `30/H32`, `30/H12`, `24/W10`, `23/V11`, `34/C17`, `34/C18`, `33/M30`, `37/E3`, `15/L21`, `19/G17`, `27/K12` |  |
-

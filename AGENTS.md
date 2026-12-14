@@ -29,7 +29,8 @@ test is kept and named individually.
    `main`) and is checked again before this review, never after approval: the first-round reviews
    keep the head they read, and a head that changes after the final approval voids it.
 8. Only after that approval the track's lead squash-merges. Never the author, and never in a
-   checkout that running agents use.
+   checkout that running agents use. Work that the lead itself wrote is merged by the lead after a GPT
+   Astra or a Gemini Neon reviewer has read the exact head and approved it.
 
 The state of review is a label: `review:glm`, `review:gpt`, `review:final`.
 

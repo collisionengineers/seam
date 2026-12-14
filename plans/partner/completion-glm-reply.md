@@ -276,4 +276,3 @@ Even if completing v1.0 takes years, delaying M1 (usable multiplexer) and M2a (u
 - **Allowed on the critical path to M2a (first usable native agent):** `17/F1`–`F7`, `17/F12` (`#41` AppArmor), `SM1`–`SM4` (disjoint vault, `.env` deny/import/`/dev/null` bind-mask, `SecretGrant` + `memfd`/`envp`, M2 scrubber — **never** `35/S6a`/`S6b` snapshot copying), `14/A1`–`A5`, `14/A10`, and `14/A13`.
 - **Must NOT block M2a (run in M2b or M3a+ in parallel):** `34/C1`–`C3` (common compiler & explain view -> M2b), `20/N1, N2, N5` + `10/P5a` + `22/D1`–`D5` (M2b), `SM8` (`35/S15a` opt-in Git-history filtered snapshot -> M3a), **all** of Area `33` Missions (`M1`–`M30` -> M3a/M4+), **all** of Area `34` retrieval/revocation/symbols (`C4`–`C17` -> M3a+), and `35/R9` (`Q8`–`Q9` soak -> M3a).
 - **Android `28/R0`:** Starts at the opening of M4 (parallel to workflows, guests, and missions) — never serialized behind `31/S2` or `33/M15`.
-

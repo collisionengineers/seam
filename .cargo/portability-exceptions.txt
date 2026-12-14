@@ -15,7 +15,7 @@
 2026-12-07 #77 native-path std::path::PathBuf@2 crates/seam-store/src/journal.rs Journal passes native paths pending the shared path contract.
 2026-12-07 #77 native-path std::path::PathBuf@2 crates/seam-store/src/lib.rs Journal passes native paths pending the shared path contract.
 2026-12-07 #79 native-path std::path::PathBuf@2 crates/seam-vt/src/grid/line.rs Shell marks carry a native working directory.
-2026-12-07 #78 os-api std::io::stdout@3 xtask/src/check.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::io::stdout@4 xtask/src/check.rs Developer task reports its results.
 2026-12-07 #78 native-path std::path::Path xtask/src/doctor.rs Developer task uses a native build-host path.
 2026-12-07 #78 native-path std::path::Path::new@2 xtask/src/doctor.rs Developer task uses a native build-host path.
 2026-12-07 #78 os-api std::env::var_os xtask/src/doctor.rs Developer task reads the build host or reports its results.
@@ -28,6 +28,12 @@
 2026-12-07 #78 os-api std::process::ExitCode::FAILURE xtask/src/main.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::process::ExitCode::SUCCESS xtask/src/main.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::process::ExitCode::from xtask/src/main.rs Developer task reads the build host or reports its results.
+2026-12-14 #78 native-path std::path::Path@3 xtask/src/plans.rs Plan validation reads files from the build host.
+2026-12-14 #78 native-path std::path::Path::new@2 xtask/src/plans.rs Plan validation reads files from the build host.
+2026-12-14 #78 os-api std::fs xtask/src/plans.rs Plan validation reads files from the build host.
+2026-12-14 #78 os-api std::fs::read_dir xtask/src/plans.rs Plan validation enumerates area plans on the build host.
+2026-12-14 #78 os-api std::fs::read_to_string xtask/src/plans.rs Plan validation reads files from the build host.
+2026-12-14 #78 os-api std::io::stdout@2 xtask/src/plans.rs Plan validation reports its results.
 2026-12-07 #78 os-api std::env::var_os xtask/src/setup.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::fs::read_to_string xtask/src/setup.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::fs::write xtask/src/setup.rs Developer task reads the build host or reports its results.

@@ -45,6 +45,8 @@ area file. For a mirror, the row in its own area defines the package. The
 mirror repeats the milestone and needs. Only when there is no file for that area, use one
 definition with the full ID, as area 18 does for `02/B1`.
 
+The `Needs` column must cover every package whose work the row’s test uses,
+either directly or through the needs of the listed packages.
 Write each package needed as an ID in a comma-separated list. Use `—` for an
 empty list. Spell out each ID in a range. Put conditions, owner decisions and
 fixture descriptions in the package or done-test text. If a package builds

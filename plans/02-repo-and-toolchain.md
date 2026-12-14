@@ -90,6 +90,10 @@ One step is by hand: installing rustup (`xtask` needs cargo to exist). After tha
 
 12 GB with several agents running is tight for Rust release builds with link-time optimisation. Rules: dev builds use mold, `debug = "line-tables-only"` and split debug info; `[profile.release]` uses thin LTO and `codegen-units = 16`; a `dist` profile (fat LTO, one codegen unit, stripped) is built only for releases and only one at a time; `sccache` is on; cargo `jobs` is capped in `.cargo/config.toml` when `xtask doctor` sees less than 16 GB. Heavy builds can go to another node once the mesh exists. Until then a build lock in `xtask` limits how many `xtask` builds run at once (the number is measured in M0: [04](04-roadmap.md), "Build capacity"; what the lock does and does not admit is in [Build capacity](#build-capacity-02b1)), dependencies are built once per toolchain and shared through `sccache`, and the jobs cap follows the machine's memory; a memory limit on one runaway link step is the control group of `17/F7` on Seam's own commands from M2, not part of the `xtask` lock.
 
+### The packages of this file
+
+`02/B1` is defined in [areas/18](areas/18-orchestration.md) and described below. `02/B2` to `02/B11` are defined, with milestone, needs and check, in the second table of [areas/36](areas/36-qualification-release-support.md#work-packages), because `cargo xtask check` reads package rows from the area files: the dependency survey (`B2`, #34), pinned reference sources (`B3`, #36), the plan overview (`B4`, #38), the static musl build on every pull request (`B5`, #42), an owner and a check for every pinned cargo tool (`B6`, #45), the setup guide matched to those tools (`B7`, #44), the inventory of test targets and the checks against hollow code (`B8`), the package checker's later rules (`B9`), checks pinned on the trusted base (`B10`) and the neutral review brief (`B11`). `02/S2` is in [areas/31](areas/31-work-and-context.md).
+
 ### Build capacity (02/B1)
 
 `02/B1` is issue [#35](https://github.com/collisionengineers/seam/issues/35) and is M0 work. It is narrowed to what `xtask` can do without `seam-sys`:

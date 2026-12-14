@@ -107,6 +107,8 @@ Each area plan has a "Documentation" section naming its pages. When an area's mi
 
 ## Work packages (M0)
 
+The table below describes the work. The rows that `cargo xtask check` reads, with milestone and needs for each (`03/X1` to `03/X10`), are in the second table of [areas/36](areas/36-qualification-release-support.md#work-packages): a change is made there. `03/X8` (#80), `03/X9` (#81) and `03/X10` were added after this table was written and are defined only there.
+
 | ID | Package | Done when |
 |---|---|---|
 | X1 | Book skeleton with the folder layout above, `xtask docs`, CI build | the book builds from an empty workspace |

@@ -573,9 +573,6 @@ fn css_links(
             _ => {}
         }
     }
-    if import || quoted_url || close_url {
-        return Err("incomplete CSS URL or import".into());
-    }
     Ok(())
 }
 
@@ -1032,6 +1029,21 @@ mod tests {
         )
         .unwrap();
         assert!(check(&root.path().join("docs"), &root.path().join("book")).is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_css_resource_syntax() {
+        for css in [
+            "a{background:url(\"bad\n)}",
+            "a{background:url(\"x\" y)}",
+            "a{background:url(foo bar)}",
+            "a{content:\"bad\n}",
+            "@import layer(foo);",
+            "@import layer(url(local.css));",
+            "@import foo;",
+        ] {
+            assert!(Page::default().add_css(css, 1).is_err(), "accepted {css:?}");
+        }
     }
 
     #[test]

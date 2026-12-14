@@ -5,51 +5,46 @@ use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream, Parser};
 use syn::punctuated::Punctuated;
 use syn::visit::Visit;
-use syn::{Expr, Macro, Pat, Path, Token};
+use syn::{Expr, Lit, Macro, Meta, Pat, Token};
 
 use crate::names::Target;
 use crate::source::{Rule, Visitor};
 
 pub(super) fn known_derive(path: &[String]) -> bool {
-    let parts: Vec<_> = path.iter().map(String::as_str).collect();
+    let (Some(root), Some(name)) = (path.first(), path.last()) else {
+        return false;
+    };
+    if path.len() > 1 && !matches!(root.as_str(), "std" | "core") {
+        return false;
+    }
     matches!(
-        parts.as_slice(),
-        ["Clone"
-            | "Copy"
-            | "Debug"
-            | "Default"
-            | "Eq"
-            | "Hash"
-            | "Ord"
-            | "PartialEq"
-            | "PartialOrd"]
-            | ["serde", "Deserialize" | "Serialize"]
-            | ["schemars", "JsonSchema"]
-            | ["thiserror", "Error"]
+        name.as_str(),
+        "Clone" | "Copy" | "Debug" | "Default" | "Eq" | "Hash" | "Ord" | "PartialEq" | "PartialOrd"
     )
 }
 
-pub(super) fn known_attribute(path: &Path) -> bool {
-    path.get_ident().is_some_and(|ident| {
-        matches!(
-            ident.unraw().to_string().as_str(),
-            "allow"
-                | "cfg"
-                | "default"
-                | "deny"
-                | "deprecated"
-                | "doc"
-                | "expect"
-                | "forbid"
-                | "from"
-                | "inline"
-                | "link"
-                | "must_use"
-                | "non_exhaustive"
-                | "repr"
-                | "track_caller"
-                | "warn"
-        )
+const DEPENDENCY_MACROS: &[(&str, &str)] = &[
+    ("serde", "Deserialize"),
+    ("serde", "Serialize"),
+    ("serde_json", "json"),
+    ("schemars", "JsonSchema"),
+    ("schemars", "json_schema"),
+    ("thiserror", "Error"),
+    ("tokio", "main"),
+    ("tokio", "test"),
+];
+
+pub(super) fn known_dependency_macro(path: &[String]) -> bool {
+    let [dependency, name] = path else {
+        return false;
+    };
+    DEPENDENCY_MACROS.contains(&(dependency.as_str(), name.as_str()))
+}
+
+pub(super) fn known_template_derive(visitor: &Visitor<'_>, path: &[String]) -> bool {
+    let [name] = path else { return false };
+    DEPENDENCY_MACROS.iter().any(|(dependency, allowed)| {
+        name == allowed && visitor.dependency_path(&[(*dependency).to_owned()])
     })
 }
 
@@ -82,13 +77,13 @@ pub(super) fn visit(visitor: &mut Visitor<'_>, mac: &Macro, platform: bool, toke
             }
             continue;
         };
+        if visitor.workspace_path(&path) || known_dependency_macro(&path) {
+            tokens(visitor, mac.tokens.clone());
+            continue;
+        }
         let parts: Vec<_> = path.iter().map(String::as_str).collect();
         let name = match parts.as_slice() {
             [name] | ["std" | "core", name] => *name,
-            ["schemars", "json_schema"] | ["serde_json", "json"] => {
-                tokens(visitor, mac.tokens.clone());
-                continue;
-            }
             _ => {
                 unknown.insert(path.last().cloned().unwrap_or_else(|| name.to_owned()));
                 continue;
@@ -155,6 +150,7 @@ pub(super) fn visit(visitor: &mut Visitor<'_>, mac: &Macro, platform: bool, toke
             _ if parts.len() > 1 => {
                 unknown.insert(name.to_owned());
             }
+            _ if visitor.declares_macro(name) => tokens(visitor, mac.tokens.clone()),
             _ => unresolved = true,
         }
     }
@@ -228,16 +224,24 @@ impl Parse for Matches {
 
 /// Read spelled paths, imports, and literals without expanding a token tree.
 pub(super) fn tokens(visitor: &mut Visitor<'_>, stream: TokenStream) {
+    scan_tokens(visitor, stream, true, false);
+}
+
+pub(super) fn attribute_tokens(visitor: &mut Visitor<'_>, stream: TokenStream, in_macro: bool) {
+    scan_tokens(visitor, stream, in_macro, true);
+}
+
+fn scan_tokens(visitor: &mut Visitor<'_>, stream: TokenStream, in_macro: bool, in_attribute: bool) {
     let trees: Vec<_> = stream.into_iter().collect();
     let mut index = 0;
     while let Some(tree) = trees.get(index) {
         let start = index;
         index += 1;
         match tree {
-            TokenTree::Group(group) => tokens(visitor, group.stream()),
+            TokenTree::Group(group) => scan_tokens(visitor, group.stream(), in_macro, in_attribute),
             TokenTree::Literal(_) => {
-                if let Ok(literal) = syn::parse2::<syn::LitStr>(tree.clone().into()) {
-                    visitor.visit_lit_str(&literal);
+                if let Ok(literal) = syn::parse2::<Lit>(tree.clone().into()) {
+                    visitor.visit_lit(&literal);
                 }
             }
             TokenTree::Ident(ident) => {
@@ -245,14 +249,14 @@ pub(super) fn tokens(visitor: &mut Visitor<'_>, stream: TokenStream) {
                 if start > 0 && punct(trees.get(start - 1), '$') && first != "crate" {
                     continue;
                 }
-                if first == "use" {
+                if first == "use" && !in_attribute {
                     if let Some(end) = trees[index..]
                         .iter()
                         .position(|tree| punct(Some(tree), ';'))
                     {
                         index += end + 1;
                         let start = import_start(&trees, start);
-                        let tokens = trees[start..index].iter().cloned().collect();
+                        let tokens = without_macro_crate_marker(&trees[start..index]);
                         if let Ok(item) = syn::parse2::<syn::ItemUse>(tokens) {
                             visitor.visit_item_use(&item);
                             continue;
@@ -261,15 +265,27 @@ pub(super) fn tokens(visitor: &mut Visitor<'_>, stream: TokenStream) {
                     visitor.hit(Rule::CannotCheck, ident.span(), "macro use tree".into());
                     continue;
                 }
-                if first == "mod"
-                    || (first == "extern"
-                        && matches!(trees.get(index), Some(TokenTree::Ident(ident)) if ident == "crate"))
+                if !in_attribute
+                    && (first == "mod"
+                        || (first == "extern"
+                            && matches!(trees.get(index), Some(TokenTree::Ident(ident)) if ident == "crate")))
                 {
                     visitor.hit(
                         Rule::CannotCheck,
                         ident.span(),
                         format!("macro {first} declaration"),
                     );
+                }
+                if in_macro
+                    && visitor.portable()
+                    && first == "extern"
+                    && trees.get(index).is_some_and(|token| {
+                        matches!(token, TokenTree::Group(group) if group.delimiter() == Delimiter::Brace)
+                            || (matches!(token, TokenTree::Literal(_))
+                                && syn::parse2::<syn::LitStr>(token.clone().into()).is_ok())
+                    })
+                {
+                    visitor.hit(Rule::Os, ident.span(), "extern-block".into());
                 }
 
                 let absolute = start >= 2 && path_separator(&trees, start - 2);
@@ -293,9 +309,32 @@ pub(super) fn tokens(visitor: &mut Visitor<'_>, stream: TokenStream) {
                 }
                 visitor.token_path(&parts, absolute, ident.span());
             }
+            TokenTree::Punct(mark) if mark.as_char() == '#' => {
+                let bracket = index + usize::from(punct(trees.get(index), '!'));
+                if let Some(TokenTree::Group(group)) = trees.get(bracket)
+                    && group.delimiter() == Delimiter::Bracket
+                    && let Ok(meta) = syn::parse2::<Meta>(group.stream())
+                {
+                    visitor.attribute(&meta, in_macro);
+                    index = bracket + 1;
+                }
+            }
             TokenTree::Punct(_) => {}
         }
     }
+}
+
+fn without_macro_crate_marker(trees: &[TokenTree]) -> TokenStream {
+    let mut trees = trees.iter().peekable();
+    let mut tokens = TokenStream::new();
+    while let Some(token) = trees.next() {
+        if !punct(Some(token), '$')
+            || !matches!(trees.peek(), Some(TokenTree::Ident(ident)) if ident == "crate")
+        {
+            tokens.extend([token.clone()]);
+        }
+    }
+    tokens
 }
 
 fn punct(tree: Option<&TokenTree>, expected: char) -> bool {

@@ -1,13 +1,12 @@
 //! The source check invoked by `cargo xtask check` and its offline fixtures.
 
-mod attributes;
 mod macros;
 mod names;
 #[cfg(test)]
 mod rulings;
 mod source;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -34,6 +33,7 @@ struct Package {
 
 #[derive(Deserialize)]
 struct Target {
+    name: String,
     kind: Vec<String>,
     src_path: PathBuf,
 }
@@ -146,7 +146,16 @@ fn valid_api(rule: Rule, api: &str) -> bool {
         (Rule::CannotCheck, ["workspace-member", name]) => identifier(&name.replace('-', "_")),
         (Rule::CannotCheck, _) => false,
         (Rule::FixedShell, [shell]) => source::is_shell(shell),
-        (Rule::Os, ["extern-block"]) | (Rule::Fork, ["pre_exec" | "before_exec"]) => true,
+        (Rule::Os, ["extern-block"])
+        | (Rule::Fork, ["pre_exec" | "before_exec"])
+        | (
+            Rule::Os,
+            [
+                "attribute",
+                "link" | "link_name" | "no_mangle" | "export_name",
+            ],
+        ) => true,
+        (Rule::Os, _) if source::has_os_module(&parts) => parts.iter().copied().all(identifier),
         (_, _) => parts.iter().copied().all(identifier) && source::path_rule(&parts) == Some(rule),
     }
 }
@@ -188,14 +197,26 @@ fn metadata(root: &Path) -> Result<Metadata, String> {
     serde_json::from_slice(&output.stdout).map_err(|error| format!("cargo metadata: {error}"))
 }
 
-fn first_party_members(root: &Path, metadata: &Metadata) -> Result<BTreeSet<PathBuf>, String> {
+type Members = BTreeMap<PathBuf, String>;
+
+fn first_party_members(root: &Path, metadata: &Metadata) -> Result<Members, String> {
     metadata
         .packages
         .iter()
         .map(|package| {
             let manifest = canonical(&package.manifest_path)?;
             relative(root, &manifest)?;
-            Ok(manifest)
+            let library = package
+                .targets
+                .iter()
+                .find(|target| {
+                    target.kind.iter().any(|kind| {
+                        matches!(kind.as_str(), "lib" | "rlib" | "dylib" | "proc-macro")
+                    })
+                })
+                .map_or(package.name.as_str(), |target| &target.name)
+                .replace('-', "_");
+            Ok((manifest, library))
         })
         .collect()
 }
@@ -211,26 +232,35 @@ fn relative(root: &Path, path: &Path) -> Result<String, String> {
         .map_err(|_| format!("workspace file is outside the checkout: {}", path.display()))
 }
 
-fn dependency_aliases(package: &Package) -> Dependencies {
+fn dependency_aliases(package: &Package, members: &Members) -> (Dependencies, BTreeSet<String>) {
     let mut aliases = Dependencies::new();
+    let mut workspace_crates = BTreeSet::from([package.name.replace('-', "_")]);
+    workspace_crates.extend(members.get(&package.manifest_path).cloned());
     for dependency in &package.dependencies {
+        let library = dependency
+            .path
+            .as_ref()
+            .and_then(|path| canonical(&path.join("Cargo.toml")).ok())
+            .and_then(|manifest| members.get(&manifest));
+        let name = dependency.name.replace('-', "_");
+        if library.is_some() {
+            workspace_crates.insert(name.clone());
+        }
         let alias = dependency
             .rename
             .as_ref()
+            .or(library)
             .unwrap_or(&dependency.name)
             .replace('-', "_");
-        aliases
-            .entry(alias)
-            .or_default()
-            .insert(dependency.name.replace('-', "_"));
+        aliases.entry(alias).or_default().insert(name);
     }
-    aliases
+    (aliases, workspace_crates)
 }
 
-fn reviewed_dependency(dependency: &Dependency, members: &BTreeSet<PathBuf>) -> bool {
+fn reviewed_dependency(dependency: &Dependency, members: &Members) -> bool {
     if let Some(path) = &dependency.path {
         return canonical(&path.join("Cargo.toml"))
-            .is_ok_and(|manifest| members.contains(&manifest));
+            .is_ok_and(|manifest| members.contains_key(&manifest));
     }
     if dependency.source.as_deref() != Some("registry+https://github.com/rust-lang/crates.io-index")
     {
@@ -246,6 +276,7 @@ fn reviewed_dependency(dependency: &Dependency, members: &BTreeSet<PathBuf>) -> 
             | "serde_json"
             | "thiserror"
             | "tokio"
+            | "unicode-segmentation"
             | "unicode-width"
     ) || (dependency.kind.as_deref() == Some("dev")
         && matches!(
@@ -257,7 +288,7 @@ fn reviewed_dependency(dependency: &Dependency, members: &BTreeSet<PathBuf>) -> 
 fn scan_dependencies(
     root: &Path,
     package: &Package,
-    members: &BTreeSet<PathBuf>,
+    members: &Members,
 ) -> Result<BTreeSet<Violation>, String> {
     let mut violations = BTreeSet::new();
     let manifest = relative(root, &canonical(&package.manifest_path)?)?;
@@ -275,9 +306,13 @@ fn scan_dependencies(
     Ok(violations)
 }
 
-fn scan_package(root: &Path, package: &Package) -> Result<BTreeSet<Violation>, String> {
+fn scan_package(
+    root: &Path,
+    package: &Package,
+    members: &Members,
+) -> Result<BTreeSet<Violation>, String> {
     let manifest = canonical(&package.manifest_path)?;
-    let aliases = dependency_aliases(package);
+    let (aliases, workspace_crates) = dependency_aliases(package, members);
     let mut violations = BTreeSet::new();
     let mut scanned = false;
     for target in &package.targets {
@@ -340,6 +375,7 @@ fn scan_package(root: &Path, package: &Package) -> Result<BTreeSet<Violation>, S
                     module,
                     &index,
                     &aliases,
+                    &workspace_crates,
                     package.name == "seam-sys",
                 )
                 .into_iter()
@@ -428,7 +464,7 @@ fn check_workspace() -> Result<(), String> {
     let mut violations = BTreeSet::new();
     for package in &metadata.packages {
         violations.extend(scan_dependencies(&root, package, &members)?);
-        violations.extend(scan_package(&root, package)?);
+        violations.extend(scan_package(&root, package, &members)?);
     }
     verdict(&violations, &exceptions)
 }
@@ -518,6 +554,7 @@ mod regression {
                 name: name.into(),
                 manifest_path: self.file(&format!("crates/{name}/Cargo.toml"), ""),
                 targets: vec![Target {
+                    name: name.replace('-', "_"),
                     kind: vec!["lib".into()],
                     src_path: self.file(&format!("crates/{name}/src/lib.rs"), lib),
                 }],
@@ -562,7 +599,7 @@ mod regression {
             }
         "#,
         );
-        let violations = scan_package(&root.0, &package).unwrap();
+        let violations = scan_package(&root.0, &package, &Members::new()).unwrap();
         let entries = exceptions(
             "2026-12-07 #33 os-api std::fs crates/seam-fixture/src/unix.rs narrow fixture",
         )
@@ -584,7 +621,7 @@ mod regression {
         root.file("crates/nested/unlisted/Cargo.toml", "[package]");
         assert_eq!(
             first_party_members(&root.0, &metadata).unwrap(),
-            BTreeSet::from([manifest])
+            Members::from([(manifest, "seam_fixture".into())])
         );
     }
 
@@ -599,13 +636,13 @@ mod regression {
             {"name":"crc","source":"git+https://example.invalid/crc"},
             {"name":"tempfile","kind":"dev","source":"registry+https://github.com/rust-lang/crates.io-index"}
         ]"#).unwrap();
-        let source = scan_package(&root.0, &package).unwrap();
+        let source = scan_package(&root.0, &package, &Members::new()).unwrap();
         assert!(
             source
                 .iter()
                 .any(|violation| violation.api == "tokio::fs::read")
         );
-        let manifest = scan_dependencies(&root.0, &package, &BTreeSet::new()).unwrap();
+        let manifest = scan_dependencies(&root.0, &package, &Members::new()).unwrap();
         assert_eq!(
             manifest
                 .iter()
@@ -653,7 +690,7 @@ mod regression {
             fn name() { std::path::PathBuf::new(); std::path::PathBuf::new(); }
         "#,
         );
-        let violations = scan_package(&root.0, &package).unwrap();
+        let violations = scan_package(&root.0, &package, &Members::new()).unwrap();
         let reason = "fixture";
         let exact = "2026-12-07 #33 native-path std::path::PathBuf::new";
         let file = "crates/seam-fixture/src/lib.rs";
@@ -671,14 +708,14 @@ mod regression {
     fn a_dependency_macro_exception_is_by_name_and_file() {
         let root = Checkout::new();
         let package = root.package("seam-fixture", "serde_json::emit!(one);");
-        let before = scan_package(&root.0, &package).unwrap();
+        let before = scan_package(&root.0, &package, &Members::new()).unwrap();
         let entries = exceptions("2026-12-07 #33 cannot-check macro::emit crates/seam-fixture/src/lib.rs reviewed fixture").unwrap();
         assert!(verdict(&before, &entries).is_ok());
         root.file("crates/seam-fixture/src/lib.rs", "serde_json::emit!(two);");
-        let after = scan_package(&root.0, &package).unwrap();
+        let after = scan_package(&root.0, &package, &Members::new()).unwrap();
         assert!(verdict(&after, &entries).is_ok());
         root.file("crates/seam-fixture/src/lib.rs", "serde_json::other!(two);");
-        let after = scan_package(&root.0, &package).unwrap();
+        let after = scan_package(&root.0, &package, &Members::new()).unwrap();
         assert!(
             verdict(&after, &entries)
                 .unwrap_err()

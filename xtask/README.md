@@ -36,6 +36,7 @@ dependencies and Rust modules. It reports constructs it cannot follow, including
 
 The check prints each entry in [the exception file](../.cargo/portability-exceptions.txt). Each
 entry includes a date, issue and reason. An API exception identifies the exact API and file.
-Use `@N` after the API to account for exactly N occurrences. First-party macro definitions and
-calls are checked as tokens. Exceptions for unknown dependency macros name the macro and file.
+Use `@N` after the API to account for exactly N occurrences. The scanner checks workspace macro
+definitions and calls across crates and checks paths and literals in attributes. Exceptions for
+unknown dependency macros, including attribute macros and derives, name the macro and file.
 An unscanned workspace member needs an entry naming the package and its manifest.

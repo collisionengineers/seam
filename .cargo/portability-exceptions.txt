@@ -21,6 +21,7 @@
 2026-12-07 #78 os-api std::env::var_os xtask/src/doctor.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::fs::read_to_string@2 xtask/src/doctor.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::io::stdout@3 xtask/src/doctor.rs Developer task reads the build host or reports its results.
+2026-12-14 #78 os-api std::io::stdout xtask/src/fuzz.rs Developer task reports the selected fuzz target and results.
 2026-12-07 #78 os-api std::env::args_os xtask/src/main.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::io::stderr@2 xtask/src/main.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::io::stdout xtask/src/main.rs Developer task reads the build host or reports its results.

@@ -10,8 +10,8 @@ use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Item, Lit, Meta, Token, Visibility};
 
+use crate::macros;
 use crate::names::{Dependencies, Index, Module, Name, Resolver, Scope, Target, use_paths};
-use crate::{attributes, macros};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Rule {
@@ -111,6 +111,20 @@ fn index_module(
         .or_default()
         .merge(Scope::collect(items.iter()));
     for item in items {
+        if let Item::Macro(item) = item
+            && item.mac.path.is_ident("macro_rules")
+            && let Some(ident) = &item.ident
+            && !cfg_test_only(&item.attrs)
+            && item.attrs.iter().any(|attr| exports_macro(&attr.meta))
+        {
+            index
+                .entry(Vec::new())
+                .or_default()
+                .macros
+                .insert(ident.unraw().to_string());
+        }
+    }
+    for item in items {
         let Item::Mod(item) = item else { continue };
         if cfg_test_only(&item.attrs) {
             continue;
@@ -163,12 +177,26 @@ fn index_module(
     }
 }
 
+fn exports_macro(meta: &Meta) -> bool {
+    if meta.path().is_ident("cfg_attr")
+        && let Meta::List(list) = meta
+    {
+        return list
+            .parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+            .is_ok_and(|items| items.iter().skip(1).any(exports_macro));
+    }
+    meta.path().is_ident("macro_export")
+}
+
 pub(super) struct Visitor<'a> {
     platform: bool,
     resolver: Resolver<'a>,
+    workspace_crates: &'a BTreeSet<String>,
     module: Module,
     blocks: Vec<Scope>,
     type_alias: Option<bool>,
+    attribute_strings: bool,
+    in_macro: bool,
     findings: Vec<Finding>,
 }
 
@@ -177,6 +205,7 @@ pub(super) fn scan_indexed(
     module: Module,
     index: &Index,
     dependencies: &Dependencies,
+    workspace_crates: &BTreeSet<String>,
     platform: bool,
 ) -> Vec<Finding> {
     let mut visitor = Visitor {
@@ -185,9 +214,12 @@ pub(super) fn scan_indexed(
             index,
             dependencies,
         },
+        workspace_crates,
         module,
         blocks: Vec::new(),
         type_alias: None,
+        attribute_strings: false,
+        in_macro: false,
         findings: Vec::new(),
     };
     if !cfg_test_only(&file.attrs) {
@@ -208,7 +240,14 @@ fn scan(
     let mut index = Index::new();
     let pending = index_file(file, source, directory, &module, &mut index);
     Scan {
-        findings: scan_indexed(file, module, &index, dependencies, platform),
+        findings: scan_indexed(
+            file,
+            module,
+            &index,
+            dependencies,
+            &BTreeSet::new(),
+            platform,
+        ),
         modules: pending
             .into_iter()
             .map(|child| (child.file, child.directory))
@@ -319,7 +358,46 @@ impl Visitor<'_> {
     }
 
     pub fn macro_targets(&self, path: &syn::Path) -> BTreeSet<Target> {
-        self.resolve(&Name::path(path))
+        let targets = self.resolve(&Name::path(path));
+        if let Some(ident) = path.get_ident() {
+            let name = ident.unraw().to_string();
+            if targets == BTreeSet::from([Target::External(vec![name.clone()])])
+                && (0..self.module.len()).any(|depth| {
+                    self.resolver
+                        .index
+                        .get(&self.module[..depth])
+                        .is_some_and(|scope| scope.macros.contains(&name))
+                })
+            {
+                return BTreeSet::from([Target::Macro]);
+            }
+        }
+        targets
+    }
+
+    pub fn workspace_path(&self, path: &[String]) -> bool {
+        path.first()
+            .is_some_and(|name| self.workspace_crates.contains(name))
+    }
+
+    pub fn declares_macro(&self, name: &str) -> bool {
+        self.resolver
+            .index
+            .values()
+            .any(|scope| scope.macros.contains(name))
+    }
+
+    pub fn dependency_path(&self, path: &[String]) -> bool {
+        path.first().is_some_and(|name| {
+            self.resolver
+                .dependencies
+                .values()
+                .any(|names| names.contains(name))
+        })
+    }
+
+    pub fn portable(&self) -> bool {
+        !self.platform
     }
 
     fn test_function(&self, item: &Item) -> bool {
@@ -364,8 +442,14 @@ impl Visitor<'_> {
     }
 
     pub fn token_macro(&mut self, mac: &syn::Macro) {
+        self.scan_macro(mac, true);
+    }
+
+    fn scan_macro(&mut self, mac: &syn::Macro, token_only: bool) {
         self.visit_path(&mac.path);
-        macros::visit(self, mac, self.platform, true);
+        let previous = std::mem::replace(&mut self.in_macro, true);
+        macros::visit(self, mac, self.platform, token_only);
+        self.in_macro = previous;
     }
 
     fn check(&mut self, name: &Name, span: Span, exported: bool, bare_use: bool) {
@@ -393,12 +477,25 @@ impl Visitor<'_> {
                 );
                 continue;
             }
-            if bare_use && name.same_bare_name(&full) && !is_fork(&parts) {
+            if bare_use
+                && name.same_bare_name(&full)
+                && (self.attribute_strings || symbol_rule(parts[0]).is_none())
+            {
                 continue;
             }
             let rule = path_rule(&parts);
+            let rule = if !matches!(rule, Some(Rule::Fork | Rule::FixedShell))
+                && has_os_module(&parts)
+                && (matches!(parts[0], "std" | "core" | "alloc")
+                    || self.dependency_path(&full)
+                    || self.workspace_path(&full))
+            {
+                Some(Rule::Os)
+            } else {
+                rule
+            };
             if let Some(rule) = rule
-                && (rule == Rule::Fork || !self.platform)
+                && (matches!(rule, Rule::Fork | Rule::FixedShell) || !self.platform)
             {
                 self.hit(rule, span, full.join("::"));
             }
@@ -418,79 +515,101 @@ impl Visitor<'_> {
         }
     }
 
-    fn attribute(&mut self, meta: &Meta) {
+    pub fn attribute(&mut self, meta: &Meta, in_macro: bool) {
         let path = meta.path();
-        if path.is_ident("cfg_attr") {
-            if let Meta::List(list) = meta
-                && let Ok(items) =
-                    list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
-            {
-                for attribute in items.into_iter().skip(1) {
-                    self.attribute(&attribute);
-                    visit::visit_meta(self, &attribute);
-                }
-                return;
+        let span = path.segments[0].ident.span();
+        if in_macro
+            && self.portable()
+            && let Some(name) = path.get_ident().map(IdentExt::unraw)
+            && matches!(
+                name.to_string().as_str(),
+                "link" | "link_name" | "no_mangle" | "export_name"
+            )
+        {
+            self.hit(Rule::Os, span, format!("attribute::{name}"));
+        }
+        if (path.is_ident("cfg_attr") || path.is_ident("unsafe"))
+            && let Meta::List(list) = meta
+            && let Ok(items) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+        {
+            for attribute in items {
+                self.attribute(&attribute, in_macro);
             }
-        } else if path.is_ident("derive") {
-            if let Meta::List(list) = meta
-                && let Ok(derives) =
-                    list.parse_args_with(Punctuated::<syn::Path, Token![,]>::parse_terminated)
-            {
-                for derive in derives {
-                    let paths = self.external(&derive);
-                    if paths.is_empty() || paths.iter().any(|path| !macros::known_derive(path)) {
-                        self.hit(
-                            Rule::CannotCheck,
-                            derive.segments[0].ident.span(),
-                            format!("derive {}", NameDisplay(&derive)),
-                        );
-                    }
-                }
-                return;
-            }
-        } else if path.is_ident("path") {
-            if meta_string(meta, "path").is_some() {
-                return;
-            }
-        } else if path.is_ident("link_name") {
-            if let Some(literal) = meta_string(meta, "link_name") {
-                let name = literal.value();
-                if syn::Ident::parse_any
-                    .parse_str(&name)
-                    .is_ok_and(|ident| ident.unraw() == name)
-                {
-                    if fork_name(&name) {
-                        self.hit(Rule::Fork, literal.span(), name);
-                    }
-                    return;
-                }
-            }
-        } else if path.is_ident("error") || path.is_ident("serde") || path.is_ident("schemars") {
-            if attributes::visit(self, meta) {
-                return;
-            }
-        } else if macros::known_attribute(path) {
             return;
         }
-        self.hit(
-            Rule::CannotCheck,
-            path.segments[0].ident.span(),
-            format!("attribute {}", NameDisplay(path)),
-        );
-    }
-}
-
-struct NameDisplay<'a>(&'a syn::Path);
-
-impl std::fmt::Display for NameDisplay<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for (index, segment) in self.0.segments.iter().enumerate() {
-            if index > 0 {
-                f.write_str("::")?;
+        if path.is_ident("derive")
+            && let Meta::List(list) = meta
+            && let Ok(derives) =
+                list.parse_args_with(Punctuated::<syn::Path, Token![,]>::parse_terminated)
+        {
+            for derive in derives {
+                self.visit_path(&derive);
+                self.attribute_macro(&derive, true, in_macro);
             }
-            write!(f, "{}", segment.ident.unraw())?;
+            return;
         }
-        Ok(())
+        if path.is_ident("path") && meta_string(meta, "path").is_none() {
+            self.hit(
+                Rule::CannotCheck,
+                span,
+                "attribute path requires a string".into(),
+            );
+        }
+        if path.is_ident("link_name") {
+            let name = meta_string(meta, "link_name").map(|literal| {
+                let name = literal.value();
+                self.string_literal(name.as_bytes(), literal.span());
+                name
+            });
+            if let Some(name) = name.filter(|name| {
+                syn::Ident::parse_any
+                    .parse_str(name)
+                    .is_ok_and(|ident| ident.unraw() == name.as_str())
+            }) {
+                if let Some(rule) = symbol_rule(&name) {
+                    self.hit(rule, span, name);
+                }
+            } else {
+                self.hit(
+                    Rule::CannotCheck,
+                    span,
+                    "attribute link_name requires a plain identifier string".into(),
+                );
+            }
+            return;
+        }
+        // Documentation strings are prose. Helper values may encode Rust paths.
+        let previous = std::mem::replace(&mut self.attribute_strings, !path.is_ident("doc"));
+        self.visit_path(path);
+        self.attribute_macro(path, false, in_macro);
+        match meta {
+            Meta::Path(_) => {}
+            Meta::List(list) => macros::attribute_tokens(self, list.tokens.clone(), in_macro),
+            Meta::NameValue(value) => self.visit_expr(&value.value),
+        }
+        self.attribute_strings = previous;
+    }
+
+    fn attribute_macro(&mut self, path: &syn::Path, derive: bool, in_macro: bool) {
+        for resolved in self.external(path) {
+            let is_macro = derive || (resolved.len() > 1 && self.dependency_path(&resolved));
+            let compiler_derive = derive && macros::known_derive(&resolved);
+            let template_derive =
+                derive && in_macro && macros::known_template_derive(self, &resolved);
+            if is_macro
+                && !self.workspace_path(&resolved)
+                && !macros::known_dependency_macro(&resolved)
+                && !compiler_derive
+                && !template_derive
+                && let Some(name) = resolved.last()
+            {
+                self.hit(
+                    Rule::CannotCheck,
+                    path.segments[0].ident.span(),
+                    format!("macro::{name}"),
+                );
+            }
+        }
     }
 }
 
@@ -505,8 +624,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_attribute(&mut self, attr: &'ast Attribute) {
-        self.attribute(&attr.meta);
-        visit::visit_attribute(self, attr);
+        self.attribute(&attr.meta, self.in_macro);
     }
 
     fn visit_block(&mut self, block: &'ast syn::Block) {
@@ -569,7 +687,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_item_foreign_mod(&mut self, item: &'ast syn::ItemForeignMod) {
-        if !self.platform {
+        if !self.platform && (!self.in_macro || item.abi.name.is_none()) {
             self.hit(
                 Rule::Os,
                 item.abi.extern_token.span,
@@ -577,6 +695,13 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             );
         }
         visit::visit_item_foreign_mod(self, item);
+    }
+
+    fn visit_abi(&mut self, abi: &'ast syn::Abi) {
+        if self.in_macro && self.portable() && abi.name.is_some() {
+            self.hit(Rule::Os, abi.extern_token.span, "extern-block".into());
+        }
+        visit::visit_abi(self, abi);
     }
 
     fn visit_foreign_item_fn(&mut self, item: &'ast syn::ForeignItemFn) {
@@ -636,8 +761,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_macro(&mut self, item: &'ast syn::Macro) {
-        self.visit_path(&item.path);
-        macros::visit(self, item, self.platform, false);
+        self.scan_macro(item, false);
     }
 
     fn visit_expr_method_call(&mut self, expr: &'ast syn::ExprMethodCall) {
@@ -649,19 +773,42 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_lit_str(&mut self, literal: &'ast syn::LitStr) {
-        let value = literal.value();
-        if is_shell(&value) {
-            self.hit(Rule::FixedShell, literal.span(), value.to_ascii_lowercase());
-        }
+        self.string_literal(literal.value().as_bytes(), literal.span());
+    }
+
+    fn visit_lit_byte_str(&mut self, literal: &'ast syn::LitByteStr) {
+        self.string_literal(&literal.value(), literal.span());
+    }
+
+    fn visit_lit_cstr(&mut self, literal: &'ast syn::LitCStr) {
+        self.string_literal(literal.value().as_bytes_with_nul(), literal.span());
     }
 }
 
 impl Visitor<'_> {
+    fn string_literal(&mut self, bytes: &[u8], span: Span) {
+        let bytes = bytes.strip_suffix(&[0]).unwrap_or(bytes);
+        let Ok(value) = std::str::from_utf8(bytes) else {
+            return;
+        };
+        if is_shell(value) {
+            self.hit(Rule::FixedShell, span, value.to_ascii_lowercase());
+        }
+        if self.attribute_strings {
+            let literal = syn::LitStr::new(value, span);
+            if let Ok(path) = literal.parse::<syn::Path>() {
+                self.visit_path(&path);
+            } else if let Ok(ty) = literal.parse::<syn::Type>() {
+                self.visit_type(&ty);
+            }
+        }
+    }
+
     fn foreign_symbol(&mut self, ident: &syn::Ident) {
         let name = ident.unraw().to_string();
         self.reserved_binding(&name, ident.span());
-        if fork_name(&name) {
-            self.hit(Rule::Fork, ident.span(), name);
+        if let Some(rule) = symbol_rule(&name) {
+            self.hit(rule, ident.span(), name);
         }
     }
 }
@@ -671,7 +818,17 @@ fn exec_hook(name: &str) -> bool {
 }
 
 fn fork_name(name: &str) -> bool {
-    matches!(name, "fork" | "vfork" | "forkpty" | "_Fork")
+    matches!(name, "fork" | "vfork" | "forkpty" | "_Fork" | "daemon")
+}
+
+fn symbol_rule(name: &str) -> Option<Rule> {
+    if fork_name(name) {
+        Some(Rule::Fork)
+    } else if matches!(name, "system" | "popen" | "wordexp") {
+        Some(Rule::FixedShell)
+    } else {
+        None
+    }
 }
 
 fn is_fork(parts: &[&str]) -> bool {
@@ -741,9 +898,22 @@ fn is_os(parts: &[&str]) -> bool {
     }
 }
 
+pub(super) fn has_os_module(parts: &[&str]) -> bool {
+    parts.iter().skip(1).any(|part| {
+        matches!(
+            *part,
+            "unix" | "windows" | "linux" | "macos" | "android" | "wasi" | "fd" | "os"
+        )
+    })
+}
+
 pub(super) fn path_rule(parts: &[&str]) -> Option<Rule> {
     if is_fork(parts) {
         Some(Rule::Fork)
+    } else if let [name] | ["libc" | "nix" | "rustix" | "linux_raw_sys", .., name] = parts
+        && let Some(rule) = symbol_rule(name)
+    {
+        Some(rule)
     } else if is_signal(parts) {
         Some(Rule::Signal)
     } else if matches!(parts, ["std", "path", ..] | ["camino", ..]) {
@@ -1007,7 +1177,18 @@ mod regression {
             struct Generated;
         "#;
         for platform in [true, false] {
-            assert_eq!(rules(input, platform), [Rule::CannotCheck; 5]);
+            let findings = rules(input, platform);
+            assert_eq!(
+                findings
+                    .iter()
+                    .filter(|rule| **rule == Rule::CannotCheck)
+                    .count(),
+                4
+            );
+            assert_eq!(
+                findings.iter().filter(|rule| **rule == Rule::Os).count(),
+                usize::from(!platform)
+            );
         }
     }
 

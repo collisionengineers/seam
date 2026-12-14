@@ -152,10 +152,7 @@ fn structs() {
         &["model", "messages"],
     );
     all_required::<Message>(&["role", "content"]);
-    object::<Lineage>(
-        &["provider", "model", "account", "prefix"],
-        &["provider", "model"],
-    );
+    all_required::<Lineage>(&["family", "provider", "model", "account", "prefix"]);
     object::<ProviderData>(&["lineage", "opaque"], &["lineage"]);
     object::<TextBlock>(&["text", "provider_data"], &["text"]);
     object::<ThinkingBlock>(&["text", "signature", "provider_data"], &["text"]);
@@ -164,7 +161,13 @@ fn structs() {
         &["id", "name", "input"],
     );
     object::<ToolResultBlock>(
-        &["tool_use_id", "content", "is_error", "provider_data"],
+        &[
+            "tool_use_id",
+            "name",
+            "content",
+            "is_error",
+            "provider_data",
+        ],
         &["tool_use_id", "content"],
     );
     object::<ImageBlock>(
@@ -261,11 +264,112 @@ fn enums_and_tagged_unions() {
     );
 }
 
+/// The public items of `lib.rs` that are not wire types with a schema of their
+/// own: the schema list itself, the nesting constant, and the payload types of
+/// unknown values, which are part of the schema of the type that holds them.
+const NOT_WIRE_TYPES: &[&str] = &[
+    "ExportedSchema",
+    "schemas",
+    "MAX_BLOCK_DEPTH",
+    "UnknownApiErrorCode",
+    "UnknownBlock",
+    "UnknownCacheTtl",
+    "UnknownFamilyId",
+    "UnknownImageDetail",
+    "UnknownStopReason",
+    "UnknownStreamEvent",
+];
+
+/// The names a public type is exported under: `snake_case` of its own name,
+/// except for the two that would collide with `seam-proto` in one `$defs`.
+fn export_name(type_name: &str) -> String {
+    match type_name {
+        "Usage" => "llm_usage".to_owned(),
+        "RawJson" => "llm_raw_json".to_owned(),
+        other => {
+            let mut name = String::new();
+            for (index, letter) in other.chars().enumerate() {
+                if letter.is_uppercase() && index > 0 {
+                    name.push('_');
+                }
+                name.extend(letter.to_lowercase());
+            }
+            name
+        }
+    }
+}
+
+/// R1: every public wire type of the crate is in `schemas()`, and the list holds
+/// nothing else. The inventory comes from the `pub use` items of `lib.rs`.
 #[test]
-fn exported_schema_list_is_complete_unique_and_documented() {
-    let exported = schemas();
+fn exported_schema_list_is_the_complete_public_inventory() {
+    let lib = include_str!("../src/lib.rs");
+    let mut public: BTreeSet<String> = BTreeSet::new();
+    for item in lib.split("pub use ").skip(1) {
+        let item = item.split(';').next().unwrap_or_default();
+        let names = item.split_once('{').map_or(item, |(_, rest)| rest);
+        for name in names.split([',', '{', '}', ':']) {
+            let name = name.trim();
+            if !name.is_empty()
+                && !name.contains(char::is_whitespace)
+                && name.chars().next().is_some_and(char::is_alphabetic)
+                && !NOT_WIRE_TYPES.contains(&name)
+                && !matches!(
+                    name,
+                    "error"
+                        | "message"
+                        | "model"
+                        | "raw"
+                        | "request"
+                        | "schema"
+                        | "stream"
+                        | "usage"
+                )
+            {
+                public.insert(name.to_owned());
+            }
+        }
+    }
+    assert!(public.len() >= 25, "the inventory was not read: {public:?}");
+    let exported: BTreeSet<String> = schemas().iter().map(|e| e.name.to_owned()).collect();
+    let expected: BTreeSet<String> = public.iter().map(|name| export_name(name)).collect();
+    assert_eq!(
+        expected.difference(&exported).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "public wire types missing from schemas()"
+    );
+    assert_eq!(
+        exported.difference(&expected).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "schemas() lists names that are not public types"
+    );
+    // Each entry is the schema of the type its name says: its title is the
+    // type's own name, or the collision-free name of the two renamed.
+    for entry in schemas() {
+        let value = entry.schema.to_value();
+        let title = value["title"].as_str().unwrap_or_default();
+        let type_name = public
+            .iter()
+            .find(|name| export_name(name) == entry.name)
+            .map(String::as_str)
+            .unwrap_or_default();
+        let wanted = match type_name {
+            "Usage" => "LlmUsage",
+            "RawJson" => "LlmRawJson",
+            other => other,
+        };
+        assert_eq!(
+            title, wanted,
+            "{} exports another type's schema",
+            entry.name
+        );
+    }
+}
+
+#[test]
+fn exported_schema_names_are_unique_documented_and_cannot_collide() {
     let mut names = BTreeSet::new();
-    for entry in exported {
+    for entry in schemas() {
         assert!(
             names.insert(entry.name),
             "duplicate exported schema name: {}",
@@ -278,26 +382,326 @@ fn exported_schema_list_is_complete_unique_and_documented() {
             "{} has no description: {value}",
             entry.name
         );
+        // R6: the names `seam-proto` uses never appear in this crate's schemas.
+        for taken in ["Usage", "RawJson"] {
+            assert_ne!(value["title"], taken, "{}", entry.name);
+            assert!(
+                value.pointer(&format!("/$defs/{taken}")).is_none(),
+                "{} defines {taken}",
+                entry.name
+            );
+        }
     }
-    for required_name in [
-        "model_ref",
-        "family_id",
-        "request",
-        "message",
-        "block",
-        "stream_event",
-        "stop_reason",
-        "done",
-        "usage",
-        "cost",
-        "api_error",
-        "api_error_code",
+}
+
+/// R5: a description is documentation of the wire format. It has no rustdoc
+/// link syntax, no Rust path and no name of a Rust function.
+#[test]
+fn descriptions_say_nothing_of_rust() {
+    fn walk(path: &str, value: &Value, found: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                if let Some(text) = map.get("description").and_then(Value::as_str) {
+                    for bad in [
+                        "[`",
+                        "](",
+                        "from_wire",
+                        "as_str",
+                        "crate::",
+                        "::",
+                        "rustdoc",
+                        "Block::",
+                        "Option<",
+                        "Vec<",
+                        "fn ",
+                    ] {
+                        if text.contains(bad) {
+                            found.push(format!("{path}: {bad:?} in {text:?}"));
+                        }
+                    }
+                }
+                for (key, child) in map {
+                    walk(&format!("{path}/{key}"), child, found);
+                }
+            }
+            Value::Array(list) => {
+                for (index, child) in list.iter().enumerate() {
+                    walk(&format!("{path}/{index}"), child, found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for entry in schemas() {
+        walk(entry.name, &entry.schema.to_value(), &mut found);
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// A small validator for the parts of JSON Schema this crate's schemas use,
+/// so the exported schema and the decoder can be asked the same question.
+fn accepts(root: &Value, schema: &Value, instance: &Value) -> bool {
+    // Draft 2020-12: a `$ref` applies together with its sibling keywords.
+    if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
+        let target = if reference == "#" {
+            Some(root)
+        } else {
+            reference
+                .strip_prefix("#/$defs/")
+                .and_then(|n| root.pointer(&format!("/$defs/{n}")))
+        };
+        let Some(target) = target else {
+            panic!("unresolved {reference}");
+        };
+        if !accepts(root, target, instance) {
+            return false;
+        }
+    }
+    if schema.as_bool() == Some(true) {
+        return true;
+    }
+    if let Some(branches) = schema.get("oneOf").and_then(Value::as_array) {
+        let n = branches
+            .iter()
+            .filter(|b| accepts(root, b, instance))
+            .count();
+        if n != 1 {
+            return false;
+        }
+    }
+    if let Some(branches) = schema.get("anyOf").and_then(Value::as_array)
+        && !branches.iter().any(|b| accepts(root, b, instance))
+    {
+        return false;
+    }
+    if let Some(constant) = schema.get("const")
+        && constant != instance
+    {
+        return false;
+    }
+    if let Some(list) = schema.get("enum").and_then(Value::as_array)
+        && !list.contains(instance)
+    {
+        return false;
+    }
+    if let Some(not) = schema.get("not")
+        && accepts(root, not, instance)
+    {
+        return false;
+    }
+    if let Some(types) = schema.get("type") {
+        let names: Vec<&str> = match types {
+            Value::String(one) => vec![one.as_str()],
+            Value::Array(list) => list.iter().filter_map(Value::as_str).collect(),
+            _ => vec![],
+        };
+        let matches_type = |name: &&str| match *name {
+            "object" => instance.is_object(),
+            "array" => instance.is_array(),
+            "string" => instance.is_string(),
+            "boolean" => instance.is_boolean(),
+            "null" => instance.is_null(),
+            "integer" => instance.as_u64().is_some() || instance.as_i64().is_some(),
+            "number" => instance.is_number(),
+            _ => true,
+        };
+        if !names.iter().any(matches_type) {
+            return false;
+        }
+    }
+    if let Some(number) = instance.as_u64()
+        && schema
+            .get("maximum")
+            .and_then(Value::as_u64)
+            .is_some_and(|max| number > max)
+    {
+        return false;
+    }
+    if instance.as_i64().is_some_and(|n| n < 0)
+        && schema.get("minimum").and_then(Value::as_i64) == Some(0)
+    {
+        return false;
+    }
+    if let Some(object) = instance.as_object() {
+        if let Some(required) = schema.get("required").and_then(Value::as_array)
+            && !required
+                .iter()
+                .filter_map(Value::as_str)
+                .all(|k| object.contains_key(k))
+        {
+            return false;
+        }
+        if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+            for (key, value) in object {
+                if let Some(property) = properties.get(key)
+                    && !accepts(root, property, value)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+    if let (Some(items), Some(list)) = (schema.get("items"), instance.as_array())
+        && !list.iter().all(|item| accepts(root, items, item))
+    {
+        return false;
+    }
+    if let Some(condition) = schema.get("if")
+        && accepts(root, condition, instance)
+        && let Some(then) = schema.get("then")
+        && !accepts(root, then, instance)
+    {
+        return false;
+    }
+    true
+}
+
+fn exported(name: &str) -> Value {
+    let Some(entry) = schemas().into_iter().find(|e| e.name == name) else {
+        panic!("no exported schema {name}");
+    };
+    entry.schema.to_value()
+}
+
+/// R1: for each type, the decoder and the exported schema give the same answer
+/// on the same instance: known and valid, unknown (kept or refused), known and
+/// malformed.
+fn same_answer<T: serde::de::DeserializeOwned>(schema_name: &str, instance: &str, expect: bool) {
+    let root = exported(schema_name);
+    let value: Value = match serde_json::from_str(instance) {
+        Ok(value) => value,
+        Err(error) => panic!("{error}: {instance}"),
+    };
+    let decoded = serde_json::from_str::<T>(instance).is_ok();
+    let validated = accepts(&root, &root, &value);
+    assert_eq!(decoded, expect, "decoder, {schema_name}: {instance}");
+    assert_eq!(validated, expect, "schema, {schema_name}: {instance}");
+}
+
+#[test]
+fn schema_and_decoder_agree_on_unknown_kinds() {
+    // Open tagged unions keep an unknown kind: both accept it.
+    for instance in [
+        r#"{"kind":"audio","media":"audio/opus"}"#,
+        r#"{"kind":"redacted_thinking","data":"AA=="}"#,
+        r#"{"kind":"TEXT","text":"x"}"#,
     ] {
-        assert!(
-            names.contains(required_name),
-            "missing exported schema {required_name}"
-        );
+        same_answer::<Block>("block", instance, true);
     }
+    for instance in [
+        r#"{"kind":"citation_delta","index":0}"#,
+        r#"{"kind":"future_event"}"#,
+    ] {
+        same_answer::<StreamEvent>("stream_event", instance, true);
+    }
+    // A known kind keeps its own requirements: both refuse the malformed one.
+    for instance in [
+        r#"{"kind":"text"}"#,
+        r#"{"kind":"image","media":"image/png"}"#,
+        r#"{"kind":"tool_use","id":"i","name":"n"}"#,
+        r#"{"kind":"tool_result","tool_use_id":"c"}"#,
+        r#"{"kind":"thinking","text":"t","signature":"s"}"#,
+        r#"{"kind":"thinking","text":"t","signature":"s","provider_data":{"lineage":{"provider":"p","model":"m"}}}"#,
+        r#"{"text":"no kind"}"#,
+        r#"{"kind":1}"#,
+    ] {
+        same_answer::<Block>("block", instance, false);
+    }
+    for instance in [
+        r#"{"kind":"text_delta","index":0}"#,
+        r#"{"kind":"stop"}"#,
+        r#"{"kind":"usage","input":1}"#,
+        r#"{"kind":"error","code":"server"}"#,
+    ] {
+        same_answer::<StreamEvent>("stream_event", instance, false);
+    }
+    for instance in [
+        r#"{"kind":"text","text":"x"}"#,
+        r#"{"kind":"thinking","text":"t"}"#,
+        r#"{"kind":"thinking","text":"t","signature":"s","provider_data":{"lineage":{"family":"faux","provider":"p","model":"m","account":"a","prefix":"x"}}}"#,
+        r#"{"kind":"tool_result","tool_use_id":"c","content":[{"kind":"text","text":"x"}]}"#,
+    ] {
+        same_answer::<Block>("block", instance, true);
+    }
+    same_answer::<StreamEvent>("stream_event", r#"{"kind":"stop","reason":"x"}"#, true);
+    // Closed tagged unions (request parameters) refuse an unknown kind, in both.
+    same_answer::<ToolChoice>("tool_choice", r#"{"kind":"auto"}"#, true);
+    same_answer::<ToolChoice>("tool_choice", r#"{"kind":"future"}"#, false);
+    same_answer::<ToolChoice>("tool_choice", r#"{"kind":"tool"}"#, false);
+    same_answer::<CacheBreakpoints>("cache_breakpoints", r#"{"kind":"system"}"#, true);
+    same_answer::<CacheBreakpoints>("cache_breakpoints", r#"{"kind":"future"}"#, false);
+    same_answer::<CacheBreakpoints>("cache_breakpoints", r#"{"kind":"last_turns"}"#, false);
+    // Closed enums refuse an unknown value; open ones keep it.
+    same_answer::<Role>("role", r#""system""#, false);
+    same_answer::<Role>("role", r#""user""#, true);
+    same_answer::<Thinking>("thinking", r#""extreme""#, false);
+    same_answer::<FamilyId>("family_id", r#""future_family""#, true);
+    same_answer::<FamilyId>("family_id", r#""faux""#, true);
+    same_answer::<FamilyId>("family_id", "1", false);
+    same_answer::<StopReason>("stop_reason", r#""new_reason""#, true);
+    same_answer::<ApiErrorCode>("api_error_code", r#""new_code""#, true);
+    same_answer::<ImageDetail>("image_detail", r#""ultra""#, true);
+    same_answer::<CacheTtl>("cache_ttl", r#""24h""#, true);
+}
+
+#[test]
+fn schema_and_decoder_agree_on_integer_bounds_and_stream() {
+    let request = |field: &str, value: &str| {
+        format!(r#"{{"model":{{"id":"m"}},"messages":[],"{field}":{value}}}"#)
+    };
+    for (value, expect) in [
+        ("0", true),
+        ("18446744073709551615", true),
+        ("18446744073709551616", false),
+        ("-1", false),
+        ("1.5", false),
+    ] {
+        same_answer::<Request>("request", &request("max_tokens", value), expect);
+    }
+    same_answer::<Request>("request", &request("stream", "true"), true);
+    same_answer::<Request>("request", &request("stream", "false"), false);
+    let usage = |value: &str| {
+        format!(
+            r#"{{"input":{value},"output":0,"cache_read":0,"cache_write":0,"reasoning":0,"known":true}}"#
+        )
+    };
+    for (value, expect) in [
+        ("0", true),
+        ("18446744073709551615", true),
+        ("18446744073709551616", false),
+        ("-1", false),
+    ] {
+        same_answer::<Usage>("llm_usage", &usage(value), expect);
+    }
+    let error = |field: &str, value: &str| {
+        format!(r#"{{"code":"server","message":"m","{field}":{value}}}"#)
+    };
+    for (field, max, over) in [
+        (
+            "retry_after_ms",
+            "18446744073709551615",
+            "18446744073709551616",
+        ),
+        ("status", "65535", "65536"),
+    ] {
+        same_answer::<ApiError>("api_error", &error(field, max), true);
+        same_answer::<ApiError>("api_error", &error(field, over), false);
+        same_answer::<ApiError>("api_error", &error(field, "-1"), false);
+    }
+    let turns = |value: &str| format!(r#"{{"kind":"last_turns","turns":{value}}}"#);
+    same_answer::<CacheBreakpoints>("cache_breakpoints", &turns("4294967295"), true);
+    same_answer::<CacheBreakpoints>("cache_breakpoints", &turns("4294967296"), false);
+    let index = |value: &str| format!(r#"{{"kind":"text_start","index":{value}}}"#);
+    same_answer::<StreamEvent>("stream_event", &index("4294967295"), true);
+    same_answer::<StreamEvent>("stream_event", &index("4294967296"), false);
+    // Lineage needs all five fields, in the schema as in the decoder.
+    same_answer::<Lineage>(
+        "lineage",
+        r#"{"family":"faux","provider":"p","model":"m","account":"a","prefix":"x"}"#,
+        true,
+    );
+    same_answer::<Lineage>("lineage", r#"{"provider":"p","model":"m"}"#, false);
 }
 
 /// Checks that every serialized instance of a tagged enum (`Block` or
@@ -371,10 +775,11 @@ fn manual_tagged_serializers_match_derived_schemas() {
     };
     let pd = ProviderData {
         lineage: Lineage {
+            family: FamilyId::AnthropicMessages,
             provider: "anthropic".into(),
             model: "claude-sonnet-4-5".into(),
-            account: Some("acct".into()),
-            prefix: Some("p".into()),
+            account: "acct".into(),
+            prefix: "p".into(),
         },
         opaque: Some(raw_obj.clone()),
     };
@@ -386,11 +791,7 @@ fn manual_tagged_serializers_match_derived_schemas() {
             provider_data: Some(pd.clone()),
         }),
         Block::thinking("hmm"),
-        Block::Thinking(ThinkingBlock {
-            text: "hmm".into(),
-            signature: Some("sig".into()),
-            provider_data: Some(pd.clone()),
-        }),
+        Block::thinking_replayable("hmm", Some("sig".into()), pd.clone()),
         Block::tool_use("id1", "read", raw_obj.clone()),
         Block::ToolUse(ToolUseBlock {
             id: "id1".into(),
@@ -401,6 +802,7 @@ fn manual_tagged_serializers_match_derived_schemas() {
         Block::tool_result("id1", vec![Block::text("ok")], false),
         Block::ToolResult(ToolResultBlock {
             tool_use_id: "id1".into(),
+            name: Some("read".into()),
             content: vec![Block::text("ok")],
             is_error: true,
             provider_data: Some(pd.clone()),

@@ -24,7 +24,10 @@ where
     T: Debug + PartialEq + Serialize + DeserializeOwned,
 {
     let json = serde_json::to_string(value)?;
-    prop_assert_eq!(&serde_json::from_str::<T>(&json)?, value, "{}", json);
+    let back = serde_json::from_str::<T>(&json)?;
+    prop_assert_eq!(&back, value, "{}", json);
+    // `PartialEq` on floats cannot tell `-0.0` from `0.0`; the text can.
+    prop_assert_eq!(serde_json::to_string(&back)?, json);
     Ok(())
 }
 
@@ -83,12 +86,14 @@ fn model_ref() -> impl Strategy<Value = ModelRef> {
 
 fn lineage() -> impl Strategy<Value = Lineage> {
     (
+        open_value!(FamilyId),
         any::<String>(),
         any::<String>(),
-        proptest::option::of(any::<String>()),
-        proptest::option::of(any::<String>()),
+        any::<String>(),
+        any::<String>(),
     )
-        .prop_map(|(provider, model, account, prefix)| Lineage {
+        .prop_map(|(family, provider, model, account, prefix)| Lineage {
+            family,
             provider,
             model,
             account,
@@ -124,72 +129,91 @@ fn unknown_block() -> impl Strategy<Value = Block> {
     })
 }
 
-fn block() -> impl Strategy<Value = Block> {
-    let leaf = prop_oneof![
-        (any::<String>(), proptest::option::of(provider_data())).prop_map(
-            |(text, provider_data)| Block::Text(TextBlock {
-                text,
-                provider_data
-            })
-        ),
+fn text_block() -> impl Strategy<Value = TextBlock> {
+    (any::<String>(), proptest::option::of(provider_data())).prop_map(|(text, provider_data)| {
+        TextBlock {
+            text,
+            provider_data,
+        }
+    })
+}
+
+/// A thinking block as the constructors allow it: plain, or replayable with a
+/// signature or without.
+fn thinking_block() -> impl Strategy<Value = ThinkingBlock> {
+    prop_oneof![
+        any::<String>().prop_map(ThinkingBlock::plain),
         (
             any::<String>(),
             proptest::option::of(any::<String>()),
-            proptest::option::of(provider_data()),
+            provider_data()
         )
-            .prop_map(|(text, signature, provider_data)| {
-                Block::Thinking(ThinkingBlock {
-                    text,
-                    signature,
-                    provider_data,
-                })
-            }),
-        (
-            any::<String>(),
-            any::<String>(),
-            raw_json(),
-            proptest::option::of(provider_data()),
+            .prop_map(|(text, signature, pd)| ThinkingBlock::replayable(text, signature, pd)),
+    ]
+}
+
+fn tool_use_block() -> impl Strategy<Value = ToolUseBlock> {
+    (
+        any::<String>(),
+        any::<String>(),
+        raw_json(),
+        proptest::option::of(provider_data()),
+    )
+        .prop_map(|(id, name, input, provider_data)| ToolUseBlock {
+            id,
+            name,
+            input,
+            provider_data,
+        })
+}
+
+fn image_block() -> impl Strategy<Value = ImageBlock> {
+    (
+        any::<String>(),
+        any::<String>(),
+        proptest::option::of(open_value!(ImageDetail)),
+        proptest::option::of(provider_data()),
+    )
+        .prop_map(|(media, data, detail, provider_data)| ImageBlock {
+            media,
+            data,
+            detail,
+            provider_data,
+        })
+}
+
+fn tool_result_block(
+    content: impl Strategy<Value = Vec<Block>>,
+) -> impl Strategy<Value = ToolResultBlock> {
+    (
+        any::<String>(),
+        proptest::option::of(any::<String>()),
+        content,
+        any::<bool>(),
+        proptest::option::of(provider_data()),
+    )
+        .prop_map(
+            |(tool_use_id, name, content, is_error, provider_data)| ToolResultBlock {
+                tool_use_id,
+                name,
+                content,
+                is_error,
+                provider_data,
+            },
         )
-            .prop_map(|(id, name, input, provider_data)| {
-                Block::ToolUse(ToolUseBlock {
-                    id,
-                    name,
-                    input,
-                    provider_data,
-                })
-            }),
-        (
-            any::<String>(),
-            any::<String>(),
-            proptest::option::of(open_value!(ImageDetail)),
-            proptest::option::of(provider_data()),
-        )
-            .prop_map(|(media, data, detail, provider_data)| {
-                Block::Image(ImageBlock {
-                    media,
-                    data,
-                    detail,
-                    provider_data,
-                })
-            }),
+}
+
+fn block() -> impl Strategy<Value = Block> {
+    let leaf = prop_oneof![
+        text_block().prop_map(Block::Text),
+        thinking_block().prop_map(Block::Thinking),
+        tool_use_block().prop_map(Block::ToolUse),
+        image_block().prop_map(Block::Image),
         unknown_block(),
     ];
 
     leaf.prop_recursive(3, 16, 3, |inner| {
-        (
-            any::<String>(),
-            proptest::collection::vec(inner, 0..3),
-            any::<bool>(),
-            proptest::option::of(provider_data()),
-        )
-            .prop_map(|(tool_use_id, content, is_error, provider_data)| {
-                Block::ToolResult(ToolResultBlock {
-                    tool_use_id,
-                    content,
-                    is_error,
-                    provider_data,
-                })
-            })
+        tool_result_block(proptest::collection::vec(inner, 0..3)).prop_map(Block::ToolResult)
     })
 }
 
@@ -285,7 +309,7 @@ fn request() -> impl Strategy<Value = Request> {
         proptest::option::of(finite_f64()),
         cache_policy(),
         metadata(),
-        any::<bool>(),
+        Just(true),
     )
         .prop_map(
             |(
@@ -620,7 +644,7 @@ proptest! {
             .as_deref()
             .map_or_else(String::new, |p| format!(r#","opaque":{p}"#));
         let pd_wire = format!(
-            r#"{{"lineage":{{"provider":"p","model":"m"}}{opaque_part}}}"#
+            r#"{{"lineage":{{"family":"faux","provider":"p","model":"m","account":"a","prefix":"x"}}{opaque_part}}}"#
         );
         let pd: ProviderData = serde_json::from_str(&pd_wire)?;
         prop_assert_eq!(pd.opaque.as_ref().map(RawJson::get), payload.as_deref());

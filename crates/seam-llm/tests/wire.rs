@@ -4,9 +4,9 @@
 use seam_base::{Incarnation, NodeId, ThreadId};
 use seam_llm::{
     ApiError, ApiErrorCode, Block, CacheBreakpoints, CachePolicy, CacheTtl, Cost, Done, FamilyId,
-    ImageBlock, ImageDetail, Lineage, Message, Metadata, ModelRef, ProviderData, RawJson, Request,
-    Role, StopReason, StreamEvent, SystemSection, TextBlock, Thinking, ThinkingBlock, ToolChoice,
-    ToolResultBlock, ToolSpec, ToolUseBlock, Usage,
+    ImageBlock, ImageDetail, Lineage, MAX_BLOCK_DEPTH, Message, Metadata, ModelRef, ProviderData,
+    RawJson, Request, Role, StopReason, StreamEvent, SystemSection, TextBlock, Thinking,
+    ThinkingBlock, ToolChoice, ToolResultBlock, ToolSpec, ToolUseBlock, Usage,
 };
 use serde::Serialize;
 
@@ -121,10 +121,11 @@ fn minimal_request_defaults_match_constructor() {
 fn full_request_with_tools_thinking_images_and_lineage() {
     let thread = ThreadId::new(NodeId(0xab), Incarnation(3), 17);
     let lineage = Lineage {
+        family: FamilyId::AnthropicMessages,
         provider: "anthropic".into(),
         model: "claude-sonnet-4-5".into(),
-        account: Some("acct_primary".into()),
-        prefix: Some(thread.to_string()),
+        account: "acct_primary".into(),
+        prefix: thread.to_string(),
     };
     let tool_schema = raw(r#"{"type":"object","properties":{"path":{"type":"string"}}}"#);
     let tool_input = raw(r#"{"path":"screenshot.png","limit":18446744073709551617}"#);
@@ -147,14 +148,14 @@ fn full_request_with_tools_thinking_images_and_lineage() {
                 }),
             ]),
             Message::assistant(vec![
-                Block::Thinking(ThinkingBlock {
-                    text: "Let me inspect the attachment.".into(),
-                    signature: Some("sig_123".into()),
-                    provider_data: Some(ProviderData {
+                Block::thinking_replayable(
+                    "Let me inspect the attachment.",
+                    Some("sig_123".into()),
+                    ProviderData {
                         lineage: lineage.clone(),
                         opaque: Some(opaque.clone()),
-                    }),
-                }),
+                    },
+                ),
                 Block::ToolUse(ToolUseBlock {
                     id: "call_1".into(),
                     name: "attachment_read".into(),
@@ -167,6 +168,7 @@ fn full_request_with_tools_thinking_images_and_lineage() {
             ]),
             Message::user(vec![Block::ToolResult(ToolResultBlock {
                 tool_use_id: "call_1".into(),
+                name: Some("attachment_read".into()),
                 content: vec![
                     Block::text("Attached image:"),
                     Block::image("image/png", "iVBORw0KGgo="),
@@ -251,10 +253,11 @@ fn stream_events_wire_shapes() {
             index: 0,
             provider_data: Some(ProviderData {
                 lineage: Lineage {
+                    family: FamilyId::AnthropicMessages,
                     provider: "anthropic".into(),
                     model: "claude-sonnet-4-5-20250929".into(),
-                    account: None,
-                    prefix: None,
+                    account: "acct".into(),
+                    prefix: "prefix".into(),
                 },
                 opaque: None,
             }),
@@ -481,8 +484,12 @@ fn raw_json_fields_keep_null_vs_absent_and_exact_bytes() {
     assert_ne!(absent_err, null_err);
 
     // ProviderData.opaque null vs absent.
-    let absent_pd: ProviderData = parse(r#"{"lineage":{"provider":"p","model":"m"}}"#);
-    let null_pd: ProviderData = parse(r#"{"lineage":{"provider":"p","model":"m"},"opaque":null}"#);
+    let absent_pd: ProviderData = parse(
+        r#"{"lineage":{"family":"faux","provider":"p","model":"m","account":"a","prefix":"x"}}"#,
+    );
+    let null_pd: ProviderData = parse(
+        r#"{"lineage":{"family":"faux","provider":"p","model":"m","account":"a","prefix":"x"},"opaque":null}"#,
+    );
     assert_eq!(absent_pd.opaque, None);
     assert_eq!(null_pd.opaque.as_ref().map(RawJson::get), Some("null"));
     assert_ne!(absent_pd, null_pd);
@@ -579,4 +586,582 @@ fn malformed_tagged_inputs_and_deep_nesting_fail_cleanly() {
         deep.push_str("]}");
     }
     assert!(serde_json::from_str::<Block>(&deep).is_err());
+}
+
+// ---- Rulings R2, R3, R4, R5, R6, R7 on the first reviews ----
+
+const LINEAGE_WIRE: &str =
+    r#"{"family":"anthropic_messages","provider":"p","model":"m","account":"a","prefix":"x"}"#;
+
+fn lineage_value() -> Lineage {
+    Lineage {
+        family: FamilyId::AnthropicMessages,
+        provider: "p".into(),
+        model: "m".into(),
+        account: "a".into(),
+        prefix: "x".into(),
+    }
+}
+
+/// R2 (GPT 3): an unknown field with a number no `f64` holds is skipped, not
+/// parsed, in every known tagged variant and every struct, and the request
+/// still decodes.
+#[test]
+fn unknown_fields_with_huge_numbers_never_refuse_a_known_shape() {
+    let future = r#""future":1e400,"deep":{"n":18446744073709551617,"x":[1.50e+999]}"#;
+    let wire = format!(
+        concat!(
+            r#"{{"model":{{"id":"m",{f}}},"#,
+            r#""messages":[{{"role":"user",{f},"content":["#,
+            r#"{{"kind":"text","text":"t",{f}}},"#,
+            r#"{{"kind":"tool_result","tool_use_id":"c","content":[{{"kind":"text","text":"x",{f}}}],{f}}}"#,
+            r#"]}}],"#,
+            r#""tool_choice":{{"kind":"tool","name":"n",{f}}},"#,
+            r#""cache":{{"breakpoints":{{"kind":"last_turns","turns":2,{f}}},{f}}},"#,
+            r#""metadata":{{{f}}},{f}}}"#
+        ),
+        f = future
+    );
+    let request: Request = parse(&wire);
+    assert_eq!(
+        request.tool_choice,
+        Some(ToolChoice::Tool { name: "n".into() })
+    );
+    assert_eq!(
+        request.cache.breakpoints,
+        CacheBreakpoints::LastTurns { turns: 2 }
+    );
+    // The two shapes the first review named, alone.
+    for bad_known in [
+        r#"{"model":{"id":"m"},"messages":[],"tool_choice":{"kind":"auto","future":1e400}}"#,
+        r#"{"model":{"id":"m"},"messages":[],"cache":{"breakpoints":{"kind":"system","future":1e400}}}"#,
+    ] {
+        let request: Request = parse(bad_known);
+        assert!(request.messages.is_empty());
+    }
+    // Unknown fields on the stream events and the error are skipped the same way.
+    for event in [
+        r#"{"kind":"stop","reason":"end_turn","future":1e400}"#,
+        r#"{"kind":"error","code":"server","message":"m","retryable":false,"future":1e400}"#,
+        r#"{"kind":"usage","input":1,"output":1,"cache_read":0,"cache_write":0,"reasoning":0,"known":true,"future":1e400}"#,
+    ] {
+        let _: StreamEvent = parse(event);
+    }
+    // An unknown kind of tool_choice or cache breakpoints is refused, as before.
+    assert!(
+        serde_json::from_str::<ToolChoice>(r#"{"kind":"future","x":1e400}"#).is_err(),
+        "an unknown tool_choice kind must be refused"
+    );
+    assert!(serde_json::from_str::<CacheBreakpoints>(r#"{"kind":"future"}"#).is_err());
+}
+
+/// R3 (GPT 2): a signature is replayable only with the lineage the plan names
+/// (family, provider, model, account, prefix), and a block that lacks it does
+/// not decode, encode or construct.
+#[test]
+fn a_signature_needs_full_lineage() {
+    let with_signature = |provider_data: &str| {
+        format!(r#"{{"kind":"thinking","text":"","signature":"sig"{provider_data}}}"#)
+    };
+    // GPT's first input: signature without provider data.
+    assert!(serde_json::from_str::<Block>(&with_signature("")).is_err());
+    assert!(serde_json::from_str::<ThinkingBlock>(r#"{"text":"","signature":"sig"}"#).is_err());
+    // GPT's second input: provider data whose lineage lacks account and prefix.
+    let partial = with_signature(r#","provider_data":{"lineage":{"provider":"p","model":"m"}}"#);
+    assert!(serde_json::from_str::<Block>(&partial).is_err());
+    for missing in ["family", "provider", "model", "account", "prefix"] {
+        let mut fields: Vec<(String, String)> = [
+            ("family", "anthropic_messages"),
+            ("provider", "p"),
+            ("model", "m"),
+            ("account", "a"),
+            ("prefix", "x"),
+        ]
+        .iter()
+        .filter(|(key, _)| *key != missing)
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .collect();
+        fields.sort();
+        let lineage: Vec<String> = fields
+            .iter()
+            .map(|(k, v)| format!(r#""{k}":"{v}""#))
+            .collect();
+        let wire = with_signature(&format!(
+            r#","provider_data":{{"lineage":{{{}}}}}"#,
+            lineage.join(",")
+        ));
+        assert!(
+            serde_json::from_str::<Block>(&wire).is_err(),
+            "lineage without {missing} decoded"
+        );
+    }
+    // Full lineage decodes and round-trips, with and without opaque data.
+    let full = with_signature(&format!(
+        r#","provider_data":{{"lineage":{LINEAGE_WIRE},"opaque":{{"enc":"x"}}}}"#
+    ));
+    let block: Block = parse(&full);
+    assert_eq!(block.lineage(), Some(&lineage_value()));
+    assert_eq!(json(&block), full);
+    // A summary without signature and provider data is plain and not replayable.
+    let plain: Block = parse(r#"{"kind":"thinking","text":"t"}"#);
+    assert_eq!(plain, Block::thinking("t"));
+    let Block::Thinking(plain) = plain else {
+        panic!("thinking")
+    };
+    assert!(!plain.is_replayable());
+    assert_eq!(plain.signature(), None);
+    // Provider data without a signature (encrypted reasoning items) is allowed.
+    let encrypted = Block::thinking_replayable(
+        "",
+        None,
+        ProviderData {
+            lineage: lineage_value(),
+            opaque: Some(raw(r#"{"encrypted_content":"abc"}"#)),
+        },
+    );
+    assert_eq!(parse::<Block>(&json(&encrypted)), encrypted);
+    // The encoder refuses what the decoder refuses: a signature cannot be
+    // forged without lineage because the fields are private; the constructor
+    // always attaches provider data.
+    let signed = ThinkingBlock::replayable(
+        "t",
+        Some("sig".into()),
+        ProviderData {
+            lineage: lineage_value(),
+            opaque: None,
+        },
+    );
+    assert_eq!(signed.signature(), Some("sig"));
+    assert!(signed.is_replayable());
+}
+
+/// R4 (GPT 4): one nesting limit, both ways, at the deepest accepted value and
+/// the first refused one, standalone and inside a request.
+#[test]
+fn the_nesting_limit_is_the_same_when_writing_and_reading() {
+    let nested = |wrappers: usize| {
+        let mut block = Block::text("leaf");
+        for _ in 0..wrappers {
+            block = Block::tool_result("c", vec![block], false);
+        }
+        block
+    };
+    let deepest = MAX_BLOCK_DEPTH - 1;
+    let ok = nested(deepest);
+    let text = json(&ok);
+    assert_eq!(parse::<Block>(&text), ok);
+    // Inside a message inside a request it still fits serde_json's own limit.
+    let request = Request::new(ModelRef::alias("m"), vec![Message::user(vec![ok.clone()])]);
+    assert_eq!(parse::<Request>(&json(&request)), request);
+    // The first refused value: refused by the encoder, and its text, built by
+    // hand, by the decoder.
+    let too_deep = nested(deepest + 1);
+    assert!(serde_json::to_string(&too_deep).is_err());
+    assert!(serde_json::to_vec(&Message::user(vec![too_deep.clone()])).is_err());
+    let mut hand = String::new();
+    for _ in 0..=deepest {
+        hand.push_str(r#"{"kind":"tool_result","tool_use_id":"c","content":["#);
+    }
+    hand.push_str(r#"{"kind":"text","text":"leaf"}"#);
+    for _ in 0..=deepest {
+        hand.push_str("]}");
+    }
+    assert!(serde_json::from_str::<Block>(&hand).is_err());
+    // The standalone result block counts from depth 2 in both directions.
+    let Block::ToolResult(standalone) = nested(deepest) else {
+        panic!("tool_result")
+    };
+    assert_eq!(
+        parse::<ToolResultBlock>(&json(&standalone)),
+        standalone,
+        "deepest standalone"
+    );
+    let Block::ToolResult(over) = nested(deepest + 1) else {
+        panic!("tool_result")
+    };
+    assert!(serde_json::to_string(&over).is_err());
+    // GPT's input: 64 wrappers are refused when written, not at the next read.
+    assert!(serde_json::to_string(&nested(64)).is_err());
+}
+
+/// R4 (GPT 5): `stream` is `true` or absent; `false` is refused both ways with
+/// a stable message (`plans/areas/15-models.md`, "Request and messages":
+/// `stream: true`, and "Public Responses requires ... `stream:true`").
+#[test]
+fn streaming_only() {
+    let off = r#"{"model":{"id":"m"},"messages":[],"stream":false}"#;
+    let error = serde_json::from_str::<Request>(off)
+        .err()
+        .map(|e| e.to_string());
+    assert!(
+        error
+            .as_deref()
+            .is_some_and(|e| e.starts_with("invalid_request: stream must be true")),
+        "{error:?}"
+    );
+    let mut request = Request::new(ModelRef::alias("m"), vec![]);
+    request.stream = false;
+    let error = serde_json::to_string(&request).err().map(|e| e.to_string());
+    assert!(
+        error
+            .as_deref()
+            .is_some_and(|e| e.starts_with("invalid_request: stream must be true")),
+        "{error:?}"
+    );
+    for good in [
+        r#"{"model":{"id":"m"},"messages":[]}"#,
+        r#"{"model":{"id":"m"},"messages":[],"stream":true}"#,
+    ] {
+        let parsed: Request = parse(good);
+        assert!(parsed.stream);
+        assert!(json(&parsed).ends_with(r#""stream":true}"#));
+    }
+    assert!(
+        serde_json::from_str::<Request>(r#"{"model":{"id":"m"},"messages":[],"stream":null}"#)
+            .is_err()
+    );
+}
+
+/// R6 (GLM c): a tool result may carry the tool's name, and absent differs
+/// from empty.
+#[test]
+fn a_tool_result_may_carry_the_tool_name() {
+    let named: Block = parse(
+        r#"{"kind":"tool_result","tool_use_id":"c","name":"read","content":[],"is_error":false}"#,
+    );
+    let Block::ToolResult(named) = named else {
+        panic!("tool_result")
+    };
+    assert_eq!(named.name.as_deref(), Some("read"));
+    let unnamed: ToolResultBlock = parse(r#"{"tool_use_id":"c","content":[]}"#);
+    assert_eq!(unnamed.name, None);
+    assert!(!json(&unnamed).contains("name"));
+    let empty: ToolResultBlock = parse(r#"{"tool_use_id":"c","name":"","content":[]}"#);
+    assert_eq!(empty.name.as_deref(), Some(""));
+    assert!(json(&empty).contains(r#""name":"""#));
+}
+
+/// R6 (GLM a): an unknown block or event exposes the lineage of its
+/// `provider_data` when the wire object carries a valid one, and never fails
+/// to decode because of a `provider_data` of a shape this build does not know.
+#[test]
+fn unknown_kinds_expose_lineage_when_they_carry_it() {
+    let wire = format!(
+        r#"{{"kind":"redacted_thinking","data":"AA==","provider_data":{{"lineage":{LINEAGE_WIRE},"opaque":1e400}}}}"#
+    );
+    let block: Block = parse(&wire);
+    assert_eq!(block.lineage(), Some(&lineage_value()));
+    let Block::Unknown(unknown) = &block else {
+        panic!("unknown block")
+    };
+    assert_eq!(unknown.kind(), "redacted_thinking");
+    assert_eq!(json(&block), wire);
+    let event: StreamEvent = parse(&wire);
+    let StreamEvent::Unknown(event_unknown) = &event else {
+        panic!("unknown event")
+    };
+    assert_eq!(event_unknown.lineage(), Some(&lineage_value()));
+    assert_eq!(json(&event), wire);
+    // A provider_data in a future shape: still decodes, lineage unknown, bytes kept.
+    let future = r#"{"kind":"redacted_thinking","provider_data":{"lineage":{"v":2}}}"#;
+    let block: Block = parse(future);
+    assert_eq!(block.lineage(), None);
+    assert_eq!(json(&block), future);
+}
+
+/// R6 (GLM b): `Role` is closed, because the plan fixes it at `User | Assistant`
+/// ("Request and messages") and a system prompt travels in `system`.
+#[test]
+fn role_is_closed() {
+    assert!(serde_json::from_str::<Message>(r#"{"role":"system","content":[]}"#).is_err());
+}
+
+fn assert_refused<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) {
+    assert!(
+        serde_json::from_str::<T>(text).is_err(),
+        "{text} decoded as {}",
+        std::any::type_name::<T>()
+    );
+}
+
+/// R7 (GPT 6, 7): unsigned integers keep their bounds on decode: 0 and the
+/// maximum decode and round-trip; the maximum plus one, a negative, a fraction
+/// and an exponent form are refused.
+#[test]
+fn integer_edges() {
+    let max64 = u64::MAX.to_string();
+    let over64 = "18446744073709551616";
+    let request =
+        |value: &str| format!(r#"{{"model":{{"id":"m"}},"messages":[],"max_tokens":{value}}}"#);
+    for good in ["0", &max64] {
+        let parsed: Request = parse(&request(good));
+        assert_eq!(parsed.max_tokens, good.parse().ok());
+        assert!(json(&parsed).contains(&format!(r#""max_tokens":{good}"#)));
+    }
+    for bad in [over64, "-1", "1.5", "1e2", "1.0", r#""1""#, "true"] {
+        assert_refused::<Request>(&request(bad));
+    }
+    let usage = |value: &str| {
+        format!(
+            r#"{{"input":{value},"output":0,"cache_read":0,"cache_write":0,"reasoning":0,"known":true}}"#
+        )
+    };
+    for good in ["0", &max64] {
+        let parsed: Usage = parse(&usage(good));
+        assert_eq!(json(&parsed), usage(good));
+    }
+    for bad in [over64, "-1", "0.5", "2e1"] {
+        assert_refused::<Usage>(&usage(bad));
+    }
+    let error = |field: &str, value: &str| {
+        format!(r#"{{"code":"server","message":"m","{field}":{value}}}"#)
+    };
+    for (field, max, over) in [
+        ("retry_after_ms", max64.as_str(), over64),
+        ("status", "65535", "65536"),
+    ] {
+        let parsed: ApiError = parse(&error(field, max));
+        assert!(json(&parsed).contains(&format!(r#""{field}":{max}"#)));
+        let parsed: ApiError = parse(&error(field, "0"));
+        assert!(json(&parsed).contains(&format!(r#""{field}":0"#)));
+        for bad in [over, "-1", "1.5"] {
+            assert_refused::<ApiError>(&error(field, bad));
+        }
+    }
+    let turns = |value: &str| format!(r#"{{"kind":"last_turns","turns":{value}}}"#);
+    for good in ["0", "4294967295"] {
+        let parsed: CacheBreakpoints = parse(&turns(good));
+        assert_eq!(json(&parsed), turns(good));
+    }
+    for bad in ["4294967296", "-1", "2.5"] {
+        assert_refused::<CacheBreakpoints>(&turns(bad));
+    }
+    let index = |value: &str| format!(r#"{{"kind":"text_start","index":{value}}}"#);
+    for good in ["0", "4294967295"] {
+        let parsed: StreamEvent = parse(&index(good));
+        assert_eq!(json(&parsed), index(good));
+    }
+    for bad in ["4294967296", "-1", "0.5"] {
+        assert_refused::<StreamEvent>(&index(bad));
+    }
+}
+
+/// R7: empty, very large and sign-of-zero content survives.
+#[test]
+fn empty_large_and_signed_zero_content() {
+    // Empty strings and lists are kept, not turned into absence.
+    let empty = Request {
+        system: vec![SystemSection {
+            name: String::new(),
+            text: String::new(),
+        }],
+        stop: vec![String::new()],
+        ..Request::new(
+            ModelRef::new("", ""),
+            vec![Message::user(vec![Block::text("")])],
+        )
+    };
+    assert_eq!(parse::<Request>(&json(&empty)), empty);
+    assert_eq!(
+        parse::<Message>(&json(&Message::user(vec![]))),
+        Message::user(vec![])
+    );
+    // One mebibyte of text and of image data.
+    let big = "x".repeat(1 << 20);
+    let message = Message::user(vec![
+        Block::text(big.clone()),
+        Block::image("image/png", big),
+    ]);
+    assert_eq!(parse::<Message>(&json(&message)), message);
+    // Negative zero and the extreme finite floats keep their bits.
+    for value in [
+        -0.0_f64,
+        0.0,
+        f64::MAX,
+        f64::MIN,
+        f64::MIN_POSITIVE,
+        5e-324,
+        -5e-324,
+    ] {
+        let mut request = Request::new(ModelRef::alias("m"), vec![]);
+        request.temperature = Some(value);
+        let back: Request = parse(&json(&request));
+        assert_eq!(
+            back.temperature.map(f64::to_bits),
+            Some(value.to_bits()),
+            "{value:e}"
+        );
+        let cost = Cost {
+            input: value,
+            output: value,
+            cache_read: value,
+            cache_write: value,
+            total: value,
+        };
+        let back: Cost = parse(&json(&cost));
+        assert_eq!(back.total.to_bits(), value.to_bits(), "{value:e}");
+        assert_eq!(back.input.to_bits(), value.to_bits(), "{value:e}");
+    }
+}
+
+/// R7: absent, `null` and empty for every optional field. An optional field
+/// that is a plain value reads `null` as absent and writes nothing; an empty
+/// value is a value. The fields that hold raw JSON keep `null` as a value.
+#[test]
+fn absent_null_and_empty_for_optional_fields() {
+    // (type decoder, a wire object with the field absent, the field name)
+    fn check<T: serde::de::DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(
+        base: &str,
+        field: &str,
+        empty_value: &str,
+    ) {
+        let sep = if base.is_empty() { "" } else { "," };
+        let absent: T = parse(&format!("{{{base}}}"));
+        let null: T = parse(&format!(r#"{{{base}{sep}"{field}":null}}"#));
+        assert_eq!(absent, null, "{field}: null reads as absent");
+        assert!(
+            !json(&null).contains(&format!(r#""{field}""#)),
+            "{field}: written"
+        );
+        let empty: T = parse(&format!(r#"{{{base}{sep}"{field}":{empty_value}}}"#));
+        assert_ne!(absent, empty, "{field}: empty is a value");
+        assert!(
+            json(&empty).contains(&format!(r#""{field}":{empty_value}"#)),
+            "{field}: empty not written"
+        );
+    }
+    let req = r#""model":{"id":"m"},"messages":[]"#;
+    check::<Request>(req, "tool_choice", r#"{"kind":"none"}"#);
+    check::<Request>(req, "thinking", r#""off""#);
+    check::<Request>(req, "max_tokens", "0");
+    check::<Request>(req, "temperature", "0.0");
+    check::<ModelRef>(r#""id":"m""#, "provider", r#""""#);
+    check::<ToolSpec>(
+        r#""name":"n","description":"d","parameters":{}"#,
+        "strict",
+        "false",
+    );
+    check::<CachePolicy>("", "ttl", r#""""#);
+    check::<CachePolicy>("", "key", r#""""#);
+    check::<Metadata>("", "turn", r#""""#);
+    check::<Metadata>("", "call", r#""""#);
+    check::<ImageBlock>(r#""media":"i","data":"d""#, "detail", r#""""#);
+    check::<ToolResultBlock>(r#""tool_use_id":"c","content":[]"#, "name", r#""""#);
+    check::<ApiError>(r#""code":"server","message":"m""#, "status", "0");
+    check::<ApiError>(r#""code":"server","message":"m""#, "retry_after_ms", "0");
+    check::<ApiError>(r#""code":"server","message":"m""#, "provider_code", r#""""#);
+    check::<ApiError>(r#""code":"server","message":"m""#, "request_id", r#""""#);
+    check::<Done>("", "stop_raw", r#""""#);
+    // Raw JSON fields: null is a value, absence is not, and empty containers are kept.
+    let tool_use: ToolUseBlock = parse(r#"{"id":"i","name":"n","input":null}"#);
+    assert_eq!(tool_use.input.get(), "null");
+    assert!(serde_json::from_str::<ToolUseBlock>(r#"{"id":"i","name":"n"}"#).is_err());
+    for empty in ["{}", "[]", r#""""#] {
+        let wire = format!(r#"{{"id":"i","name":"n","input":{empty}}}"#);
+        assert_eq!(json(&parse::<ToolUseBlock>(&wire)), wire);
+    }
+    let done: Done = parse(r#"{"raw_usage":null}"#);
+    assert_eq!(done.raw_usage.as_ref().map(RawJson::get), Some("null"));
+    let tool_spec: ToolSpec = parse(r#"{"name":"n","description":"d","parameters":null}"#);
+    assert_eq!(tool_spec.parameters.get(), "null");
+    // Optional blocks inside a message: provider_data null reads as absent.
+    let text: Block = parse(r#"{"kind":"text","text":"","provider_data":null}"#);
+    assert_eq!(text, Block::text(""));
+    // is_error defaults to false when absent, and the encoder writes it.
+    let result: ToolResultBlock = parse(r#"{"tool_use_id":"c","content":[]}"#);
+    assert!(!result.is_error);
+    assert!(json(&result).contains(r#""is_error":false"#));
+}
+
+/// R7 (GPT 7): the five standalone block structs have codecs of their own;
+/// each writes the same fields as the same block inside `Block`, minus the tag.
+#[test]
+fn standalone_block_codecs_match_the_tagged_ones() {
+    let pd = ProviderData {
+        lineage: lineage_value(),
+        opaque: Some(raw(r#"{"a":1.50}"#)),
+    };
+    let blocks = [
+        Block::Text(TextBlock {
+            text: "t".into(),
+            provider_data: Some(pd.clone()),
+        }),
+        Block::thinking_replayable("t", Some("s".into()), pd.clone()),
+        Block::ToolUse(ToolUseBlock {
+            id: "i".into(),
+            name: "n".into(),
+            input: raw(r#"{"x":18446744073709551617}"#),
+            provider_data: Some(pd.clone()),
+        }),
+        Block::ToolResult(ToolResultBlock {
+            tool_use_id: "i".into(),
+            name: Some("n".into()),
+            content: vec![Block::text("ok")],
+            is_error: true,
+            provider_data: Some(pd.clone()),
+        }),
+        Block::Image(ImageBlock {
+            media: "image/png".into(),
+            data: "AA==".into(),
+            detail: Some(ImageDetail::from_wire("future")),
+            provider_data: Some(pd),
+        }),
+    ];
+    for block in &blocks {
+        let tagged = json(block);
+        let standalone = match block {
+            Block::Text(b) => json(b),
+            Block::Thinking(b) => json(b),
+            Block::ToolUse(b) => json(b),
+            Block::ToolResult(b) => json(b),
+            Block::Image(b) => json(b),
+            Block::Unknown(_) => unreachable!("not in the list"),
+        };
+        let kind = block_kind(block);
+        assert_eq!(
+            tagged,
+            standalone.replacen('{', &format!(r#"{{"kind":"{kind}","#), 1),
+            "standalone codec drifted from the tagged one"
+        );
+        match block {
+            Block::Text(b) => assert_eq!(&parse::<TextBlock>(&standalone), b),
+            Block::Thinking(b) => assert_eq!(&parse::<ThinkingBlock>(&standalone), b),
+            Block::ToolUse(b) => assert_eq!(&parse::<ToolUseBlock>(&standalone), b),
+            Block::ToolResult(b) => assert_eq!(&parse::<ToolResultBlock>(&standalone), b),
+            Block::Image(b) => assert_eq!(&parse::<ImageBlock>(&standalone), b),
+            Block::Unknown(_) => unreachable!("not in the list"),
+        }
+    }
+}
+
+fn block_kind(block: &Block) -> &'static str {
+    match block {
+        Block::Text(_) => "text",
+        Block::Thinking(_) => "thinking",
+        Block::ToolUse(_) => "tool_use",
+        Block::ToolResult(_) => "tool_result",
+        Block::Image(_) => "image",
+        Block::Unknown(_) => "unknown",
+    }
+}
+
+/// R6 (GLM f): data that goes through `serde_json::Value` is changed without an
+/// error, which is why `RawJson` says to decode from text.
+#[test]
+fn data_through_a_value_is_changed_without_an_error() {
+    let text =
+        r#"{"kind":"tool_use","id":"c","name":"n","input":{"b":1,"a":18446744073709551617}}"#;
+    let block: Block = parse(text);
+    let Ok(value) = serde_json::to_value(&block) else {
+        panic!("to_value")
+    };
+    let Ok(back) = serde_json::from_value::<Block>(value) else {
+        panic!("from_value")
+    };
+    assert_ne!(
+        json(&back),
+        text,
+        "a Value round trip cannot keep the bytes"
+    );
+    assert_eq!(json(&parse::<Block>(text)), text);
 }

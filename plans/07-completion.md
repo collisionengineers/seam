@@ -14,7 +14,7 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 
 | Milestone | Packages | Merged | In review | Issue open | Not started |
 |---|---|---|---|---|---|
-| M0 | 59 | 8 | 5 | 38 | 8 |
+| M0 | 59 | 9 | 4 | 38 | 8 |
 | M1 | 46 | 0 | 0 | 4 | 42 |
 | M2 | 98 | 0 | 0 | 1 | 97 |
 | M3a | 93 | 0 | 0 | 0 | 93 |
@@ -27,10 +27,10 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 | M6 | 47 | 0 | 0 | 0 | 47 |
 | M7 | 30 | 0 | 0 | 0 | 30 |
 | M8 | 37 | 0 | 0 | 0 | 37 |
-| **All** | **652** | **8** | **5** | **43** | **596** |
+| **All** | **652** | **9** | **4** | **43** | **596** |
 
-- **Merged:** `10/P1`, `10/P2`, `11/S2`, `11/S2b`, `12/M1`, `12/M2`, `15/L1`, `17/F1`, the workspace skeleton (#40), the plan checker (#71) and the `serde_json` bump (#87), which are no package rows.
-- **In review:** pull requests #59, #60, #70, #75, #76. They are taken up first when the build goes on ([05](05-decisions.md#answered-on-2026-12-14) N43).
+- **Merged:** `10/P1`, `10/P2`, `11/S2`, `11/S2a`, `11/S2b`, `12/M1`, `12/M2`, `15/L1`, `17/F1`, the workspace skeleton (#40), the plan checker (#71) and the `serde_json` bump (#87), which are no package rows.
+- **In review:** pull requests #60, #70, #75, #76. They are taken up first when the build goes on ([05](05-decisions.md#answered-on-2026-12-14) N43).
 - **Not yet opened:** everything else. A package this plan adds or changes gets its issue after this plan's pull request is merged; the issues that exist already keep their numbers, and the final list says which package each belongs to.
 - **Not counted here:** `32/A6` is unscheduled until the owner decides N29, and has no row.
 
@@ -38,11 +38,11 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 
 The owner's word is that the calendar cuts nothing: "years is fine" (N42). These are scenarios, not promises, and they are estimated again after ten more merges.
 
-| Pace | Through M7 (607 packages left) | Through M8 (644 left) |
+| Pace | Through M7 (606 packages left) | Through M8 (643 left) |
 |---|---|---|
 | Six authors at once and three reviewed merges a day, every day (`astra`'s floor per milestone: the longest chain, the author-days and the merges, plus a fifth for overhead and the weeks of use) | about a year | a month more |
 | The same at five days a week | about 16 months | about 17 months |
-| The pace so far: 8 merged packages in the 9 days since 2026-12-05 | about 1.9 years | about 2.0 years |
+| The pace so far: 9 merged packages in the 9 days since 2026-12-05 | about 1.7 years | about 1.8 years |
 
 What holds the pace down is known: one cargo command at a time on each of two machines until #35 measures more (`02/B1`), one final reviewer (N45), and pull requests that wait. [06](06-build-process.md) now sends reviews out as soon as checks are green and keeps at most two green heads waiting per track; N45 and N46 ask the owner for a second final reviewer and a third machine.
 
@@ -75,7 +75,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `03/X9` | Pin mdBook for clean local and CI documentation builds (#81) | `03/X1` | issue #81 |
 | 2 | `10/P2` | Framing on a byte stream with stream multiplexing and credit flow control | `10/P1` | **merged** #58 |
 | 2 | `10/P6` | Schema and reference generation, `xtask schema`, stale check | `10/P1` | issue #14 |
-| 2 | `11/S2a` | Durability: group commit, sync before answer, torn-tail cut, the `store_fault` stop on a failed write or sync, blob write order, read-only start on… | `11/S2` | in review #59 |
+| 2 | `11/S2a` | Durability: group commit, sync before answer, torn-tail cut, the `store_fault` stop on a failed write or sync, blob write order, read-only start on… | `11/S2` | **merged** #59 |
 | 2 | `11/S2b` | Idempotency keys: scope, fingerprint, stored result, retention, rebuilt before the first write is accepted… | `11/S2` | **merged** #57 |
 | 2 | `11/S16` | Bound committer admission by queued bytes and count (#55) | `11/S2` | issue #55 |
 | 2 | `12/M1` | `seam-vt::grid`: `CellEntry`, `ExtCell`, `Line`, `Grid` with put, scroll, trim, text extraction, absolute line numbers, `frame` | `10/P1` | **merged** #56 |
@@ -201,7 +201,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `26/U13` | Settings view, key editor with conflict check, theme preview | `16/C1`, `26/U1`, `13/T3` |  |
 | 2 | `34/C1` | Compile typed request groups deterministically for ordinary, streaming, compaction and standalone paths | `14/A6`, `15/L1`, `15/L2` |  |
 | 2 | `35/S2` | Store encrypted project entries with random immutable versions, a human-selected class and atomic replacement | `35/S1`, `11/S2b`, `35/S9` |  |
-| 2 | `35/S10` | Filter before holder retention, grid, replay, title, recording and tool publication | `35/S9`, `12/M13`, `12/M10`, `11/S12` |  |
+| 2 | `35/S10` | Filter holder replay and PTY output before grid, title, recording, export and tool publication | `35/S9`, `12/M13`, `12/M10`, `11/S12` |  |
 | 2 | `35/S11` | Filter before tools, hooks and journal… | `35/S9`, `14/A6`, `14/A8`, `15/L3` |  |
 | 3 | `10/P5a` | Direct TCP with TLS and local device grants from `20/N2a`; listening is off by default and binds to loopback unless configured | `10/P5`, `20/N2a` |  |
 | 3 | `11/S24` | Authenticated status and bounded audit observations | `17/F10`, `11/S5`, `35/S9` |  |
@@ -345,7 +345,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 10 | `23/V4` | Show team tree, mail, job and run states and the build slot queue… | `23/V1`, `18/T1`, `18/T6`, `18/T8`, `31/B1`, `18/T23`, `18/W3a` |  |
 | 10 | `27/K4` | Branch attachments, read-only checkout as a worktree lease, review request and verdict objects, the optional private round barrier and the retention… | `27/K1`, `18/W1b`, `18/W2b` |  |
 | 10 | `32/A4` | The M3a scenario: the exit check and walk-throughs 1 and 3 end to end on one node, with no team and no board (M3a, 1 to 2 days) | `32/A1a`, `32/A1b`, `32/A2a`, `32/A2b`, `32/A3a`, `32/A3b`, `32/A3c` |  |
-| 10 | `35/S15` | Exercise content policy at board, mail, shared files, image send and artifact admission | `35/S9`, `27/K5`, `27/K2`, `31/A3`, `32/A1a`, `31/A9` |  |
+| 10 | `35/S15` | Exercise content policy at board, mail, shared files, image send and artifact admission | `35/S9`, `27/K5`, `27/K2`, `31/A3`, `32/A1a`, `31/A9`, `35/S4`, `35/S6`, `15/L25` |  |
 | 11 | `18/W2d` | Authorised discard, output purge, and refusal of adoption without a handoff record (test with a fixture of `25/X6`'s record). | `18/W2a`, `18/W2c`, `18/W2e`, `18/W3a`, `18/W3c`, `17/F5` |  |
 | 11 | `26/U10` | The overview: tree on one node, state, "needs you" on top, filter, live preview, actions | `26/U3`, `13/T4`, `23/V4`, `12/M10`, `17/F5` |  |
 | 11 | `27/K11` | Seven collaboration scenarios as scripted tests, part of M3a's exit (M3a) | `27/K2`, `27/K3`, `27/K4`, `27/K5`, `27/K6`, `27/K7`, `27/K13` |  |
@@ -413,7 +413,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 7 | `29/MC8h` | Optional roots and sampling for old servers, conditional on 05 N10 | `29/MC8e`, `17/F3` |  |
 | 7 | `29/MC9` | Client forms and links in the terminal inbox | `29/MC8e`, `17/F5`, `26/U9` |  |
 | 7 | `29/MC11b` | Headless/client login command | `29/MC11a`, `15/L17b`, `17/F3` |  |
-| 7 | `35/S16` | Protect history and extensions… | `35/S15`, `16/C8`, `29/MC8e`, `30/H3`, `29/MC8`, `29/MC11` |  |
+| 7 | `35/S16` | Protect history and extensions… | `35/S15`, `16/C8`, `29/MC8e`, `30/H3`, `29/MC8`, `29/MC11`, `30/H2`, `30/H5`, `35/S8`, `35/S9a` |  |
 | 8 | `26/U16c` | M3b short usability pass, using U16's procedure | `26/U16`, `16/C11`, `30/H8` |  |
 | 8 | `29/MC10` | Client tasks and one durable completion wake | `29/MC9`, `11/S2` |  |
 | 8 | `29/MC16` | Consume Events poll/push under a wake policy | `29/MC8f`, `29/MC11`, `27/K13`, `17/F3` |  |
@@ -501,7 +501,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 5 | `29/MC14` | Serve Events discovery and poll | `29/MC5`, `17/F3` |  |
 | 5 | `29/MC14c` | Serve Skills extension | `29/MC5`, `18/T14a`, `17/F3` |  |
 | 5 | `31/B6` | Expose `seam_task_*`, `seam_post` and `seam_ask` through the board role manifest with scoped work cards and overlap warnings… | `31/A2`, `31/A3`, `31/A4`, `29/MC3`, `19/G3`, `31/A6`, `27/K6` |  |
-| 5 | `35/S17` | Expose only separately granted broker operations to guests and inbound MCP seats… | `35/S16`, `19/G3`, `29/MC3`, `17/F8` |  |
+| 5 | `35/S17` | Expose only separately granted broker operations to guests and inbound MCP seats… | `35/S16`, `19/G3`, `29/MC3`, `17/F8`, `35/S7`, `35/S8`, `35/S9a`, `35/S23`, `35/S25` |  |
 | 5 | `35/S18` | Phone private-use card, actor and target recheck after unlock, rotation or reconnect | `35/S12`, `28/R3` |  |
 | 6 | `18/T14b` | Settings editor compatibility, view actions and Markdown journal. | `18/T12`, `18/T14a` |  |
 | 6 | `19/G16b` | opencode reconnect and original TUI arbitration. | `19/G16a` |  |
@@ -649,7 +649,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `30/H21` | Rule schema and first-open discovery | `16/C1`, `16/C2`, `16/C3`, `26/U1`, `17/F3`, `17/F6` |  |
 | 1 | `30/H35` | Node action handler table from the shared registry | `26/U1`, `17/F3`, `17/F5` |  |
 | 1 | `32/A7` | Support the owner’s multi-file page with relative assets under a bounded, versioned manifest | `32/A3b`, `32/A3d`, `35/S15` |  |
-| 1 | `37/E1` | Expose board context, overlap, range mentions, diff decisions and undo over the Rust `seam ide` stdio JSON-RPC bridge with generated schemas | `13/T1`, `23/V1`, `23/V3`, `27/K6`, `30/H6`, `31/A6`, `17/F5`, `10/P6`, `03/X2`, `16/C2`, `26/U8`, `23/V4`, `27/K2`, `11/S21`, `03/X3`, `26/U1`, `23/V2` |  |
+| 1 | `37/E1` | Expose board context, overlap, range mentions, diff decisions and undo over the Rust `seam ide` stdio JSON-RPC bridge with generated schemas | `13/T1`, `23/V1`, `23/V3`, `27/K6`, `30/H6`, `31/A6`, `17/F5`, `10/P6`, `03/X2`, `16/C2`, `26/U8`, `23/V4`, `27/K2`, `11/S21`, `03/X3`, `26/U1`, `23/V2`, `11/S4`, `35/S4`, `35/S11`, `35/S12` |  |
 | 2 | `22/D2b` | Terminal view, input: keys, mouse, selection, copy and paste, scrollback by range | `22/D2a` |  |
 | 2 | `22/D3b` | Composer: real text field, input methods, `/` and `@` menus, attachments with upload, drafts | `22/D3a`, `26/U6`, `26/U7`, `26/U8` |  |
 | 2 | `28/R10` | Terminal panes with a key bar; the pane wall (M6, shared with the desktop) | `28/R4`, `22/D2a` |  |
@@ -718,7 +718,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 6 | `25/X8` | Peer/cloud qualification and retirement audit | `25/X7`, `18/T15a`, `18/T15b`, `18/T15c`, `18/T17a`, `18/T17b`, `19/G14`, `19/G14a`, `20/N9`, `21/S17`, `33/M23`, `28/R8a` |  |
 | 6 | `33/M25` | Replay an approved counterexample across speculative candidates and the joined tree | `30/H17`, `33/M14` |  |
 | 6 | `34/C16` | Limit historical forks and speculative judges to then-visible evidence and current permissions | `30/H13`, `30/H17`, `34/C15` |  |
-| 6 | `35/S21` | Independent end-to-end disclosure audit with a known failing sink | `35/S20`, `21/S17`, `30/H17`, `35/S24` |  |
+| 6 | `35/S21` | Independent end-to-end disclosure audit with a known failing sink | `35/S20`, `21/S17`, `30/H17`, `35/S24`, `11/S8`, `29/MC5a`, `29/MC8g`, `15/L12`, `11/S8a`, `21/S14`, `21/S16`, `30/H11`, `31/B7`, `34/C11`, `36/Q13`, `30/H15`, `35/S14`, `37/E1`, `37/E2`, `36/Q1`, `35/S25` |  |
 | 7 | `30/H18` | Read-only model judgment and one durable decision | `30/H17`, `27/K4`, `17/F3`, `17/F6`, `17/F7`, `17/F9`, `33/M25`, `34/C16` |  |
 | 7 | `36/Q19` | Independent security review and key-loss drill across the actual trust boundary | `35/S21`, `17/F11a`, `36/Q16`, `21/S9`, `11/S8a`, `36/Q26` |  |
 | 8 | `30/H19` | Winner hand-over and loser lifecycle | `30/H18`, `27/K2`, `27/K4`, `17/F3`, `17/F6`, `17/F7` |  |

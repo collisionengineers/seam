@@ -86,6 +86,11 @@ pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
     fs::read(path)
 }
 
+/// The length of a file in bytes, from its metadata.
+pub(crate) fn len(path: &Path) -> io::Result<u64> {
+    Ok(fs::metadata(path)?.len())
+}
+
 pub(crate) fn exists(path: &Path) -> io::Result<bool> {
     path.try_exists()
 }

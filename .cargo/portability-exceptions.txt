@@ -4,11 +4,12 @@
 2026-12-14 #77 native-path std::path::Path@2 crates/seam-store/src/blobs.rs Blob storage uses native directory paths pending the shared path contract.
 2026-12-14 #77 native-path std::path::PathBuf@2 crates/seam-store/src/blobs.rs Blob storage uses native directory paths pending the shared path contract.
 2026-12-07 #77 native-path std::path::Path@5 crates/seam-store/src/committer.rs Journal passes native paths pending the shared path contract.
-2026-12-07 #52 native-path std::path::Path@23 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-07 #52 native-path std::path::Path@24 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
 2026-12-07 #52 native-path std::path::PathBuf@3 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
 2026-12-07 #52 os-api std::fs crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
 2026-12-07 #52 os-api std::fs::File@7 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
 2026-12-07 #52 os-api std::fs::File::open@2 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
+2026-12-14 #95 os-api std::fs::metadata crates/seam-store/src/files.rs Journal adapter reads a file's length so that recovery counts what it does not read.
 2026-12-07 #52 os-api std::fs::OpenOptions crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
 2026-12-07 #52 os-api std::fs::OpenOptions::new@3 crates/seam-store/src/files.rs Journal adapter uses host file operations and native paths until it moves to seam-sys.
 2026-12-14 #52 os-api std::fs::read@2 crates/seam-store/src/files.rs Journal adapter reads files for verification and recovery.
@@ -19,8 +20,8 @@
 2026-12-07 #77 native-path std::path::Path@7 crates/seam-store/src/journal.rs Journal passes native paths pending the shared path contract.
 2026-12-07 #77 native-path std::path::PathBuf@3 crates/seam-store/src/journal.rs Journal passes native paths pending the shared path contract.
 2026-12-07 #77 native-path std::path::PathBuf@2 crates/seam-store/src/lib.rs Journal passes native paths pending the shared path contract.
-2026-12-14 #77 native-path std::path::Path@22 crates/seam-store/src/recovery.rs Journal recovery and repair use native paths pending the shared path contract.
-2026-12-14 #77 native-path std::path::PathBuf@11 crates/seam-store/src/recovery.rs Journal recovery and repair use native paths pending the shared path contract.
+2026-12-14 #77 native-path std::path::Path@30 crates/seam-store/src/recovery.rs Journal recovery and repair use native paths pending the shared path contract.
+2026-12-14 #77 native-path std::path::PathBuf@16 crates/seam-store/src/recovery.rs Journal recovery and repair use native paths pending the shared path contract.
 2026-12-14 #77 native-path std::path::PathBuf::from@3 crates/seam-store/src/recovery.rs Journal recovery and repair use native paths pending the shared path contract.
 2026-12-07 #79 native-path std::path::PathBuf@2 crates/seam-vt/src/grid/line.rs Shell marks carry a native working directory.
 2026-12-07 #78 os-api std::io::stdout@4 xtask/src/check.rs Developer task reports its results.

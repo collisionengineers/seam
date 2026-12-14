@@ -369,6 +369,45 @@ mod tests {
         }
     }
 
+    /// RUSTSEC-2026-0650: a correctly checksummed record whose payload nests
+    /// `serde_json`'s marker key a few hundred layers deep is refused as an
+    /// invalid record, and does not overflow the stack. The input grows linearly
+    /// with the layers (a few KB).
+    #[test]
+    fn checksummed_record_with_hundreds_of_nested_marker_layers_is_refused() {
+        const LAYERS: usize = 400;
+        let layer = r#"{"$serde_json::private::RawValue":"0","a":"#;
+        let payload = format!("{}0{}", layer.repeat(LAYERS), "}".repeat(LAYERS));
+        let json = format!(
+            r#"{{"seq":1,"incarnation":5,"time":1000,"events":[{{"seq":1,"time":1000,"object":"thread-1","kind":"change","payload":{payload}}}],"call":null}}"#
+        );
+        assert!(json.len() < 100_000, "{} bytes", json.len());
+        let mut line = format!(
+            "{VERSION} {:08x} {:08x} ",
+            json.len(),
+            checksum(json.as_bytes(), false)
+        )
+        .into_bytes();
+        line.extend_from_slice(json.as_bytes());
+        line.push(b'\n');
+        assert_eq!(decode(&line).unwrap_err(), "invalid record JSON");
+
+        let directory = tempdir().unwrap();
+        fs::write(directory.path().join(segment_name(1)), &line).unwrap();
+        let result = scan(directory.path(), |_| panic!("no record is accepted"));
+        assert!(
+            matches!(
+                result,
+                Err(Error::InvalidRecord {
+                    segment: 1,
+                    offset: 0,
+                    reason: "invalid record JSON"
+                })
+            ),
+            "{result:?}"
+        );
+    }
+
     #[test]
     fn every_cut_in_last_segment_requires_complete_records() {
         let directory = tempdir().unwrap();

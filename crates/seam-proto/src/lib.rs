@@ -14,7 +14,9 @@ mod error;
 pub mod frame;
 pub mod hello;
 pub mod item;
+pub mod message;
 pub mod mux;
+pub mod mutation;
 mod raw;
 
 pub use cursor::{Cursor, CursorParts, UnreadableCursor};

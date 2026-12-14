@@ -148,18 +148,18 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 5 | `12/M15` | budgets: `benches/vt/{parse,diff}`, `benches/mux/{attach,flood,resize}` and the holder against `Direct` | `12/M7`, `12/M7a`, `12/M10`, `12/M14` |  |
 | 5 | `13/T2` | `PaneGrid`: apply `grid/snapshot` and `grid/frame` by the epoch and base-frame rule, viewport, paged history cache, clip and letterbox views, the `Thu | `13/T1`, `12/M10` |  |
 | 5 | `19/G2` | Add revision-guarded input and evidence recognizers. | `19/G1`, `12/M5`, `12/M10` |  |
-| 6 | `11/S13` | Planned upgrade through the holder | `11/S12a` |  |
 | 6 | `12/M12` | `pane/read` (grid and recording, by lines or bytes, `complete | `12/M10`, `12/M11`, `12/M13` |  |
 | 6 | `13/T4` | `Compositor` core and chrome | `13/T2`, `13/T3`, `12/M8`, `23/V2` |  |
 | 7 | `12/M9` | size lease and resizer: `client/resize`, `window/lease`, `window/resize`, default holder, coalesced PTY resizes, reflow before resize | `12/M6`, `12/M8`, `10/P4`, `13/T4` |  |
 | 7 | `13/T13a` | Headless mode: the compositor and `CellWriter` over an in-memory connection and a virtual terminal | `13/T4` |  |
-| 7 | `26/U3` | Tab bar, title buttons, hints line and the local session overview | `13/T4`, `23/V2` |  |
 | 8 | `13/T5` | Keys and mouse: the registry's bindings with the two default presets compiled in, `InputRouter`, prefix handling and pass-through, optional direct key | `13/T4`, `26/U1`, `26/U5`, `12/M9` |  |
+| 8 | `26/U3` | Tab bar, title buttons, hints line and local session overview on the terminal client’s compositor | `13/T4`, `23/V2`, `13/T13a` |  |
 | 9 | `13/T6` | Terminal pane input path: `pane/input`, `client/resize`, `window/lease` and `window/resize` as holder, per-client zoom, `pane/input-lease`, side-effec | `13/T5`, `12/M9`, `12/M10`, `12/M11`, `23/V2` |  |
-| 9 | `13/T8` | Build menus and a live-preview picker from the list panel | `13/T5`, `26/U1` |  |
-| 9 | `26/U4` | Mouse in the terminal client | `13/T5`, `12/M8` |  |
+| 9 | `13/T8` | Build menus and a live-preview picker from the list panel | `13/T5`, `26/U1`, `13/T13a` |  |
+| 9 | `26/U4` | Mouse input in the terminal client, including focus, border drag, wheel history, selection, menus and the fallback for terminals that keep the right b | `13/T5`, `12/M8`, `13/T13a` |  |
+| 10 | `11/S13` | Planned upgrade through the holder with `seam node restart` | `11/S12a`, `13/T1`, `13/T6` |  |
 | 10 | `13/T7` | Copy mode and search: paging, cursor, selection by char, word and line, search through `pane/search`, copy on release, yank with OSC 52, follow | `13/T6`, `12/M12` |  |
-| 10 | `26/U2` | The menu: panel with groups and keys, search, mouse | `26/U1`, `13/T8` |  |
+| 10 | `26/U2` | Build the menu panel with groups, keys, search and mouse support | `26/U1`, `13/T8`, `13/T13a` |  |
 | 11 | `13/T16` | Discover or start one node, attach two terminals, detach and resume after restart | `13/T7`, `13/T8`, `26/U2`, `26/U3`, `26/U4`, `12/M12`, `11/S13`, `11/S1`, `11/S4`, `11/S8`, `10/P7` |  |
 | 11 | `26/U16` | M1 usability pass and its task-list format, reused by U16a to U16e | `26/U2`, `26/U3`, `26/U4`, `26/U5`, `13/T13a` |  |
 | 12 | `36/Q4` | Install and remove a staged Linux build from a clean home preserving user state | `02/B5`, `13/T16`, `11/S9`, `11/S13` |  |
@@ -213,13 +213,12 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 3 | `15/L13` | `GoogleGemini`: SSE stream, function declarations, thought signatures, usage and Vertex variant | `15/L6`, `15/L7`, `15/L8` |  |
 | 3 | `15/L14` | Budgets and wakeups: memory per in-flight stream, idle timers, adapter overhead | `15/L5` |  |
 | 3 | `17/F12` | Probe Ubuntu 24.04 AppArmor | `17/F6`, `17/F7` |  |
-| 3 | `20/N5a` | Pair/join on reachable addresses | `20/N2a` |  |
 | 3 | `35/S3` | Provide person-only local set, list, rotate, remove and lock through private input | `35/S2`, `17/F5`, `13/T4` |  |
 | 3 | `35/S6` | Enforce the live command root and descriptor boundary without copying a clean project | `35/S4`, `17/F6`, `17/F7` |  |
 | 3 | `35/S7` | Bind a private use grant to class, version, person, operation, inputs, destination, attempt and count | `35/S2`, `17/F5`, `17/F3` |  |
 | 4 | `11/S8a` | Preview and export an explicitly selected incident bundle with `seam doctor --bundle` | `11/S8`, `11/S3`, `11/S24`, `35/S11` |  |
 | 4 | `15/L12` | Replay tooling, `seam llm replay`, redaction, the committed corpus per family with synthetic prompts | `15/L6`, `15/L7`, `15/L8`, `15/L13`, `35/S11` |  |
-| 4 | `22/D5` | Local connection to a WSL node over authenticated device TLS | `22/D1`, `10/P5a`, `20/N1a`, `20/N2a`, `20/N5a` |  |
+| 4 | `20/N5a` | One-node pairing on a reachable address over `10/P5a` | `20/N2a`, `10/P5a` |  |
 | 4 | `23/V3` | "Needs you" list in the node with the five kinds, clear rules and urgency, filtered per person | `17/F5`, `14/A9`, `14/A12` |  |
 | 4 | `35/S5` | Preview and import literal dotenv entries privately with an idempotent migration and Git-history report | `35/S3`, `35/S4` |  |
 | 4 | `35/S9a` | Release only a bounded status or independently verified result from a strict operation | `35/S7`, `35/S9` |  |
@@ -228,6 +227,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 5 | `11/S21` | Join attach on pane, inbox, grants and attempt after a drain or crash | `14/A9`, `17/F5`, `23/V3`, `11/S6`, `11/S12`, `13/T16` |  |
 | 5 | `16/C2` | Trust, `trust.toml`, `workspace/trust(s)`, project-layer gating, the notice in threads, the audit entry | `16/C1`, `17/F10`, `14/A6`, `35/S4`, `35/S23` |  |
 | 5 | `17/F11` | Adversarial review of the baseline path by a model from another family, then a fix round | `17/F1`, `17/F2`, `17/F3`, `17/F4`, `17/F5`, `17/F6`, `17/F7`, `17/F12`, `17/F13`, `35/S6`, `35/S9`, `35/S23` |  |
+| 5 | `22/D5` | Local connection to a WSL node over authenticated device TLS | `22/D1`, `10/P5a`, `20/N1a`, `20/N2a`, `20/N5a` |  |
 | 5 | `34/C2` | Recheck grants, route and encoded size after the last hook | `34/C1`, `35/S11`, `14/A8`, `35/S23` |  |
 | 6 | `14/A4a` | `read`/`write`/`edit`/`search` on the real broker | `14/A4`, `17/F3`, `17/F11`, `35/S11`, `35/S23` |  |
 | 6 | `14/A7` | Compaction with parts by origin class, instruction budget, `context_full`, overflow recovery | `14/A6`, `34/C2` |  |
@@ -243,12 +243,12 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 7 | `16/C7` | Keys, themes and the status format as data for the clients | `16/C4`, `13/T5` |  |
 | 7 | `19/G9a` | Run the early pi discovery probe against its original TUI and record RPC evidence separately | `19/G2`, `17/F6`, `19/G21` |  |
 | 7 | `19/G22` | Record early Claude and Codex bridge limits using installed versions | `19/G21` |  |
-| 7 | `19/G23` | Record early agy and opencode bridge limits using installed versions | `19/G21` |  |
+| 7 | `19/G23` | Probe installed agy and independently probe opencode 1.x and 2.x in their original TUIs | `19/G21` |  |
 | 8 | `13/T12` | Themes; the settings list, key editor with conflict check and theme preview of 26/U13 drawn here | `16/C7`, `26/U13` |  |
 | 8 | `14/A16` | Result windows with a bounded continuation read | `14/A13`, `14/A5` |  |
 | 8 | `18/W3a` | Per-`shell`-command Cargo slot admission, holder identity and crash recovery, and the capacity status record | `02/B1`, `14/A5`, `17/F3`, `17/F6`, `17/F7`, `11/S2c`, `11/S2d` |  |
 | 8 | `23/V6` | Command-block navigation and the two-way link to tool calls | `12/M7`, `12/M11`, `14/A5` |  |
-| 9 | `13/T9` | Transcript model, drawing and interaction, text, markdown, reasoning, tool calls with verbosity and a link to the command pane, file changes, approval | `14/A9`, `13/T4`, `17/F5`, `23/V3`, `23/V6` |  |
+| 9 | `13/T9` | Transcript model, drawing and interaction handlers tested through the headless driver in `26/U9` | `14/A9`, `13/T4`, `17/F5`, `23/V3`, `23/V6` |  |
 | 9 | `13/T14` | Budgets: attach path, redraw cost, input latency, idle check | `13/T12`, `13/T13a` |  |
 | 9 | `18/W0` | The Git-isolation spike (may finish at the start of M3a) | `18/W3a`, `17/F3`, `17/F6`, `17/F7`, `16/C2` |  |
 | 9 | `18/W3c` | Controlled environment of an admitted build command, idle eviction, the memory limit of the agent's control group, and `seam host capacity` | `18/W3a`, `17/F6`, `17/F7` |  |
@@ -256,16 +256,16 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 10 | `26/U9` | Transcript interaction: fold and unfold, open file, show a command's pane, copy, edit and resend, fork from here | `13/T9`, `13/T13a`, `17/F5` |  |
 | 10 | `35/S12` | Approve a named secret use in the terminal with class, actor, target, manifest, lifetime and output policy | `35/S8`, `35/S10`, `35/S11`, `14/A4`, `13/T9`, `17/F11`, `35/S23`, `35/S5`, `14/A5` |  |
 | 11 | `13/T17` | Share request preparation in the resident and standalone paths | `13/T10`, `14/A10`, `11/S21`, `14/A12`, `14/A7`, `14/A19`, `18/W3a` |  |
-| 11 | `26/U6` | Composer behaviour: the key table, steering and follow-up queue display, modes with Shift+Tab, history and its search, `$EDITOR`, attachments | `13/T10`, `14/A9` |  |
-| 11 | `26/U7` | `/` commands: the M2 built-in set, aliases, templates and skills as commands, argument hints, the picker | `26/U1`, `16/C4`, `13/T10`, `13/T13a` |  |
-| 11 | `26/U8` | `@` mentions: the resolver interface and local kinds for files with ranges, folders, panes, threads, diffs and commits | `14/A6`, `14/A9`, `12/M12`, `13/T10`, `13/T13a` |  |
+| 11 | `26/U6` | Composer behavior including the key table, steering and follow-up queue display, modes with Shift+Tab, history and its search, `$EDITOR` and attachmen | `13/T10`, `14/A9`, `13/T13a` |  |
+| 11 | `26/U7` | Register M2 `/` commands over the composer, including the M1 screen and program actions | `26/U1`, `16/C4`, `13/T10`, `13/T13a`, `13/T8`, `13/T12` |  |
+| 11 | `26/U8` | Resolve `@` mentions on the node and return chips with sizes | `14/A6`, `14/A9`, `12/M12`, `13/T10`, `13/T13a` |  |
 | 11 | `34/C3` | Explain omissions and prefix changes through a viewer-scoped `seam context explain` and reproduce authorized selections | `34/C2`, `13/T10`, `15/L26` |  |
 | 11 | `35/S13` | Rotate and revoke at M2, cancel owned uses, reconcile late effects, audit without values | `35/S12`, `11/S6`, `17/F10`, `11/S24`, `35/S22` |  |
-| 12 | `26/U15` | Agent first run, hints, `/help`, tmux aliases | `26/U7` |  |
-| 12 | `26/U17` | Check registrations, offline completion, preview, JSON output or interactive exception | `26/U7`, `26/U8`, `03/X2` |  |
+| 12 | `26/U15` | Agent first run, hints, `/help` and tmux aliases | `26/U7` |  |
 | 12 | `35/S25` | Direct use of one person-declared disposable fixture by one approved command | `35/S9`, `35/S13`, `14/A5`, `18/W3a` |  |
 | 12 | `36/Q6` | Build an independent coding corpus with held-out tasks, refusal controls and external oracles | `13/T17`, `10/P7`, `14/A14`, `36/Q1`, `11/S2d`, `34/C3` |  |
 | 13 | `14/A11` | Establish the opt-in two-provider coding baseline with repeated held-out trials and independent oracles | `14/A5`, `15/L3`, `15/L6`, `15/L7`, `36/Q6`, `15/L11`, `15/L12`, `16/C6`, `34/C2`, `15/L26`, `35/S25` |  |
+| 13 | `26/U17` | Check registrations, offline completion, preview, JSON output or interactive exception | `26/U7`, `26/U8`, `03/X2`, `26/U15` |  |
 | 14 | `26/U16a` | Run the M2 native-agent usability pass under U16, including production two-client recovery and the week of real use | `26/U16`, `26/U6`, `26/U7`, `26/U8`, `26/U9`, `26/U13`, `26/U15`, `36/Q25`, `14/A11`, `11/S21`, `35/S13`, `18/W3c` |  |
 
 ### M3a · Native teams, boards, artifacts and worktrees · 92 packages
@@ -292,7 +292,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `32/A1a` | Define `Artifact`, `Version`, `QuestionSet`, `ArtifactId`, `Attachment.kind::Artifact` and the schemas and generated reference for `artifact_publish` | `10/P1`, `14/A12`, `27/K1a`, `11/S2a`, `17/F3`, `35/S4`, `35/S9` |  |
 | 2 | `35/S6b` | Return protected snapshot edits with preimage checks and refusal of excluded files | `35/S6`, `14/A13`, `35/S6a` |  |
 | 3 | `15/L27` | Keep an uncertain reservation on restart | `15/L5a`, `15/L26`, `11/S6` |  |
-| 3 | `18/T3` | Lifecycle and local placement port, reusing 12’s layouts and 14’s thread/fork. | `18/T2`, `12/M8`, `14/A1` |  |
+| 3 | `18/T3` | Lifecycle and local placement port, reusing 12’s layouts and 14’s thread/fork | `18/T2`, `12/M8`, `14/A1`, `14/A2`, `14/A9` |  |
 | 3 | `31/A2` | `seam board` and `seam task` commands | `31/A1`, `31/A3`, `14/A12` |  |
 | 3 | `31/A4` | `ask` on boards: `task`, `audience` and `attach` | `31/A3`, `14/A12`, `17/F5`, `27/K1a` |  |
 | 3 | `31/B2` | Board search: substring over the projection · 1–2 days | `31/A1`, `31/A3` |  |
@@ -300,7 +300,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 4 | `16/C16` | Preview `seam init` and `/init` as data with explicit trust and sensitive-file choices | `16/C4`, `31/A2`, `35/S5`, `31/A1` |  |
 | 4 | `18/T4` | Local mail proposals, receipts and ordinary/urgent queues. | `18/T3`, `11/S2d` |  |
 | 4 | `18/W1b` | Brokered creation and reuse, `spawn --worktree auto\|BRANCH`, the repo-relative working folder, trusted setup links | `18/W1a`, `18/W0`, `18/T3`, `11/S2c`, `17/F3`, `17/F6`, `17/F7`, `16/C2`, `35/S6` |  |
-| 4 | `26/U11` | Automatic layout: smart split, `/layout` with preview, team layout rules as data, "too small" handling | `12/M8`, `18/T3` |  |
+| 4 | `26/U11` | Automatic layout with smart split, `/layout` with preview, team layout rules as data and handling for a screen that is too small | `12/M8`, `18/T3`, `26/U7` |  |
 | 4 | `31/A5` | Badges and `next`; start-up reconciliation to `interrupted` | `31/A1`, `31/A4`, `23/V3`, `14/A3` |  |
 | 4 | `31/A6` | Build scoped work cards and folder board lines for agents | `31/A1`, `31/A2`, `31/A3`, `31/A4`, `14/A6`, `34/C2` |  |
 | 4 | `31/B3` | Questions: "lead first" with a timeout, where the node forwards the same approval | `31/A4` |  |
@@ -442,16 +442,16 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `15/L23` | Public SIWC registration and custody behind N6 | `15/L17b`, `15/L18a`, `15/L19`, `17/F3` |  |
 | 2 | `18/T10` | Run durable steps, loops and outputs with bounded rework and a next action | `18/T8`, `18/T9`, `33/M5` |  |
 | 2 | `18/W6` | Optional read-only provider evidence for externally performed squash merges and exact-head reconciliation, over the provider connection, which is the | `18/W2a`, `18/W2c`, `17/F3`, `17/F5`, `31/S1a` |  |
-| 2 | `19/G4` | Claude TUI and wake. | `19/G2`, `19/G3`, `18/T5` |  |
+| 2 | `19/G4` | Claude TUI and wake | `19/G2`, `19/G3`, `18/T5`, `19/G22` |  |
 | 2 | `19/G6` | Codex structured client. | `19/G1`, `19/G3` |  |
 | 2 | `19/G8` | Implement the pi RPC and scoped tool capabilities that passed the early G9a probe. | `19/G1`, `19/G3`, `19/G9a`, `17/F3` |  |
 | 2 | `19/G10` | agy ACP/stream-JSON probe. | `19/G1`, `19/G3` |  |
-| 2 | `19/G12` | Implement the qualified opencode 1.x bridge and TUI. | `19/G2`, `19/G3` |  |
+| 2 | `19/G12` | Implement the qualified opencode 1.x bridge and TUI | `19/G2`, `19/G3`, `19/G23` |  |
 | 2 | `19/G18` | Copilot guest via the published CLI protocol from Rust. | `19/G1`, `15/L19`, `17/F3`, `17/F6`, `17/F7`, `17/F8` |  |
 | 2 | `25/X2` | Independent launchers, namespace checks and visible backend identity. | `25/X1`, `11/S1` |  |
 | 2 | `25/X3` | Read-only snapshot planner and type/size/path guards. | `25/X1` |  |
 | 2 | `27/K9` | Guests: inbox folder, `attach` on the MCP tools, schema compatibility | `27/K2`, `19/G3`, `18/W2b` |  |
-| 2 | `28/R1` | Connection and pairing: device key in the Android keystore, QR scan, the three words and reconnect using the one-node pairing of `20/N5a` | `28/R0`, `10/P5a`, `20/N5a` |  |
+| 2 | `28/R1` | Connection and pairing in M4 using the M2 one-node exchange in `20/N5a`, a device key in the Android keystore, QR scan, three words and reconnect | `28/R0`, `10/P5a`, `20/N5a` |  |
 | 2 | `29/MC2a` | Legacy Streamable HTTP sessions | `29/MC2`, `17/F3` |  |
 | 2 | `29/MC16a` | Consume scoped Skills extension | `29/MC8e`, `18/T14a`, `17/F3` |  |
 | 2 | `31/S1b` | Merge suggestions on `next`, accepted by the ordinary `accept` or dismissed | `31/S1a`, `31/A7` |  |
@@ -460,10 +460,10 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 3 | `18/T11` | Worktree use by workflow steps, review, resume and cancellation, qualified guests, and the brokered `worktree commit`, built over W1b, W2a and W2b | `18/T3`, `18/T10`, `17/F3`, `17/F6`, `18/W1b`, `18/W2a`, `18/W2b`, `19/G3` |  |
 | 3 | `18/T18` | Durable runtime step choice and insertion under the frozen workflow bounds | `18/T10`, `11/S2`, `17/F3` |  |
 | 3 | `19/G5` | Claude stream-JSON probe and headless decoder. | `19/G1`, `19/G4` |  |
-| 3 | `19/G7` | Codex TUI and jobs. | `19/G2`, `19/G6` |  |
+| 3 | `19/G7` | Codex TUI and jobs | `19/G2`, `19/G6`, `19/G22` |  |
 | 3 | `19/G9` | pi TUI and jobs. | `19/G2`, `19/G8` |  |
-| 3 | `19/G11` | agy TUI and paused turns. | `19/G2`, `19/G10` |  |
-| 3 | `19/G13` | opencode 2.x and major-version gate. | `19/G12` |  |
+| 3 | `19/G11` | agy TUI and paused turns | `19/G2`, `19/G10`, `19/G23` |  |
+| 3 | `19/G13` | opencode 2.x and major-version gate | `19/G12`, `19/G23` |  |
 | 3 | `19/G19` | Copilot OAuth App or GitHub App account handoff to the official guest path. | `19/G18`, `15/L17b`, `15/L18`, `17/F3`, `17/F5` |  |
 | 3 | `25/X4` | Configuration, profiles, hosts and catalogue conversion. | `25/X3`, `16/C1`, `16/C4`, `18/T2` |  |
 | 3 | `25/X5` | Workflow import and archive/board conversion. | `25/X3`, `18/T6`, `18/T9` |  |
@@ -604,6 +604,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `27/K10` | Attachments over the mesh | `27/K1`, `20/N10` |  |
 | 1 | `28/R9` | Mesh membership on the phone | `28/R1`, `20/N9` |  |
 | 2 | `13/T11` | Views as text: extend `26/U10`'s local overview across nodes | `13/T4`, `23/V4`, `23/V9`, `17/F5`, `18/T6`, `12/M10`, `26/U10` |  |
+| 2 | `18/W4` | Cross-node worktree inventory and locally rechecked cleanup with receipts | `18/W1a`, `18/W2a`, `18/W5`, `18/T15a`, `20/N4` |  |
 | 2 | `21/S2` | Host profile and single effective host-key trust source | `21/S1`, `11/S2` |  |
 | 2 | `21/S8` | Connection/session/forward objects and subscriptions | `21/S1`, `10/P4` |  |
 | 2 | `26/U8b` | Add the other-node mention resolver over the nodes view | `26/U8`, `23/V9` |  |
@@ -623,18 +624,17 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 6 | `21/S7` | Pairing challenge and authenticated mesh handoff over direct or relayed paths | `21/S6`, `20/N2`, `20/N5`, `20/N3`, `20/N9` |  |
 | 6 | `31/B9c` | Promoting a replica with the home epoch fence | `31/B9b`, `20/N18` |  |
 | 6 | `34/C15` | Authorize every remote refill at home and reconcile corrections with active workers across a home move | `31/B9b`, `18/T15d`, `14/A9`, `33/M12` |  |
-| 7 | `13/T15` | The connect view (26/U12, M5) | `13/T8`, `13/T12`, `20/N5`, `20/N14`, `21/S3`, `21/S7` |  |
+| 7 | `13/T15` | Build the M5 connect view for `26/U12`, with link state beside the node name in the tab bar, known machines, the add-machine checklist and pairing cod | `13/T8`, `13/T12`, `20/N5`, `20/N14`, `21/S3`, `21/S7` |  |
 | 7 | `18/T15c` | Project and artifact transfers, host sync and drift | `18/T15b`, `27/K10`, `35/S15` |  |
 | 7 | `35/S19` | Execute on the named custodian and recheck live authority on every retry or promotion | `35/S14`, `20/N10`, `18/T15a`, `31/B8b`, `31/B9c`, `23/V12`, `35/S24` |  |
-| 8 | `18/W4` | Cross-node worktree inventory and locally rechecked cleanup with receipts | `18/W1a`, `18/W2a`, `18/W5`, `18/T15a`, `20/N4`, `18/T15c`, `27/K10` |  |
 | 8 | `19/G14` | Guests on remote machines with a Seam node. | `19/G3`, `19/G4`, `19/G4a`, `19/G5`, `19/G6`, `19/G7`, `19/G8`, `19/G9`, `19/G10`, `19/G11`, `19/G12`, `19/G13`, `18/T15a`, `18/T15b`, `18/T15c`, `20/N9`, `21/S8` |  |
 | 8 | `26/U12` | The connect view and the commands behind it | `13/T15`, `20/N5`, `20/N14`, `21/S7` |  |
+| 8 | `31/B10` | Reserve a remote task claim at home and confirm an exclusive worktree lease at the intended base | `31/B4`, `31/B8b`, `18/T15c`, `18/W4`, `27/K10`, `31/B9c` |  |
 | 9 | `26/U16d` | M5 remote usability pass, using U16's procedure | `26/U16`, `26/U8b`, `26/U12`, `13/T11` |  |
-| 9 | `31/B10` | Reserve a remote task claim at home and confirm an exclusive worktree lease at the intended base | `31/B4`, `31/B8b`, `18/T15c`, `18/W4`, `27/K10`, `31/B9c` |  |
-| 10 | `27/K14` | Transfer an authorized review bundle with a requester pin and run the blind review on another host | `27/K4`, `27/K10`, `18/W2c`, `31/B10`, `33/M6`, `18/W4` |  |
-| 10 | `33/M23` | Reconcile late results and unknown spend for cloud and guest attempts by handle | `18/T17a`, `18/T17b`, `19/G14`, `31/B10` |  |
-| 11 | `33/M22` | Recheck remote evidence against host, producer, current claim and selected inputs | `27/K10`, `34/C15`, `33/M14`, `31/B10`, `27/K14`, `33/M11`, `35/S19` |  |
-| 12 | `36/Q16` | Qualify a three-host team with relay loss, promotion and a phone decision using system SSH | `33/M22`, `33/M23`, `23/V12`, `28/R11b`, `31/B9c`, `35/S19`, `20/N15`, `21/S7`, `20/N19`, `32/A5`, `29/MC12d`, `26/U16d`, `20/N13`, `27/K14`, `31/B10`, `34/C15` |  |
+| 9 | `27/K14` | Transfer an authorized review bundle with a requester pin and run the blind review on another host | `27/K4`, `27/K10`, `18/W2c`, `31/B10`, `33/M6`, `18/W4` |  |
+| 9 | `33/M23` | Reconcile late results and unknown spend for cloud and guest attempts by handle | `18/T17a`, `18/T17b`, `19/G14`, `31/B10` |  |
+| 10 | `33/M22` | Recheck remote evidence against host, producer, current claim and selected inputs | `27/K10`, `34/C15`, `33/M14`, `31/B10`, `27/K14`, `33/M11`, `35/S19` |  |
+| 11 | `36/Q16` | Qualify a three-host team with relay loss, promotion and a phone decision using system SSH | `33/M22`, `33/M23`, `23/V12`, `28/R11b`, `31/B9c`, `35/S19`, `20/N15`, `21/S7`, `20/N19`, `32/A5`, `29/MC12d`, `26/U16d`, `20/N13`, `27/K14`, `31/B10`, `34/C15` |  |
 
 ### M6 · Desktop app (Windows) · 47 packages
 
@@ -680,7 +680,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 6 | `30/H25` | Spawn with permitted trigger evidence | `30/H24`, `30/H26`, `27/K2`, `17/F3`, `17/F6`, `17/F7`, `33/M8`, `30/H23` |  |
 | 6 | `30/H25a` | Brokered command action from eligible triggers | `30/H24`, `30/H26`, `14/A5`, `17/F3`, `17/F5`, `17/F6`, `17/F7` |  |
 | 6 | `36/Q26` | Qualify the signed Windows and Android packages against the dependency and target inventory | `36/Q15`, `22/D10`, `36/Q12` |  |
-| 7 | `22/D14` | Test nonempty extension, task, evidence and health views against a live node | `16/C12`, `22/D6`, `22/D-b2`, `33/M14` |  |
+| 7 | `22/D14` | Test nonempty extension, task, evidence and link health views against a live node | `16/C12`, `22/D6`, `22/D-b2`, `33/M14`, `22/D9` |  |
 | 7 | `30/H29` | Rule list, status and receipts in the overview | `30/H24`, `30/H25`, `30/H25a`, `30/H27`, `30/H28`, `26/U14` |  |
 | 7 | `36/Q18` | Rehearse recovery from incidents with the shipped operator guide and an allow-listed support bundle | `11/S8a`, `36/Q16`, `36/Q13`, `36/Q26` |  |
 | 8 | `33/M24` | Desktop evidence, cancellation and pivot controls | `22/D14`, `33/M13`, `33/M20` |  |
@@ -704,7 +704,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `30/H11` | Git turn checkpoints and coarse reverse diff | `30/H5`, `30/H33`, `30/H34`, `18/T11`, `27/K6`, `17/F3`, `17/F6`, `17/F7` |  |
 | 2 | `30/H16a` | Bounded private copy of the verified Git manifest | `30/H34`, `17/F3`, `17/F6` |  |
 | 2 | `36/Q21` | Run a support drill using the original failed input | `36/Q11`, `11/S8a`, `36/Q16`, `33/M26`, `36/Q18` |  |
-| 3 | `13/T13b` | The headless client as the ssh session program | `13/T12`, `13/T13a`, `21/S12` |  |
+| 3 | `13/T13b` | Run the ordinary headless terminal client as the SSH session program | `13/T12`, `13/T13a`, `21/S12`, `11/S13` |  |
 | 3 | `21/S15a` | SFTP extensions and `scp` | `21/S14` |  |
 | 3 | `21/S15b` | Git and rsync command policy and integration | `21/S12`, `21/S14` |  |
 | 3 | `30/H13` | Fork a verified item or boundary into a new workspace | `30/H11`, `30/H16`, `30/H16a`, `14/A1`, `16/C2`, `18/T3`, `17/F3`, `17/F6` |  |
@@ -727,7 +727,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 
 | Step | Package | What | Needs | State |
 |---|---|---|---|---|
-| 1 | `13/T18` | Exercise the editor bridge across a real worktree handoff and return to a finding | `13/T17`, `33/M14`, `37/E2` |  |
+| 1 | `13/T18` | Exercise the editor bridge across a real worktree handoff and return to a finding | `13/T17`, `33/M14`, `37/E2`, `37/E1` |  |
 | 1 | `14/A20` | Compare bounded call composition with direct tools under the same grants | `14/A17`, `17/F8`, `29/MC8e` |  |
 | 1 | `15/L21` | Conditional Bedrock Converse wire, tool and usage mapping | `15/L13`, `15/L16` |  |
 | 1 | `17/F14` | Per-principal mesh egress rules | `17/F8`, `20/N18`, `20/N11` |  |

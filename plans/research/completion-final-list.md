@@ -1,6 +1,6 @@
 # Seam completion · Final package list
 
-This is the application list for the [phase 4 rulings](../tasks/completion-4.md) against the area files at `0e1aad9`. It supplies **173 added definitions and 75 replacements** in the checker’s input. The existing 477 IDs remain scheduled. Seven of the added definitions make existing documentation assignments visible to the checker. Reuse its existing issue where present.
+This is the application list for the [phase 4 rulings](../tasks/completion-4.md) against the area files at `0e1aad9`. It supplies **173 added definitions and 95 replacements** in the checker’s input. The existing 477 IDs remain scheduled. Seven of the added definitions make existing documentation assignments visible to the checker. Reuse its existing issue where present.
 
 ## Applying the rows
 
@@ -92,7 +92,7 @@ Replace `10/P7`, `10/P9`, `10/P8`. Add the other rows in this table.
 
 ## 11 · `plans/areas/11-node-and-store.md`
 
-Replace `11/S2d`, `11/S7`, `11/S8`. Add the other rows in this table.
+Replace `11/S2d`, `11/S7`, `11/S8`, `11/S13`. Add the other rows in this table.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
@@ -104,6 +104,7 @@ Replace `11/S2d`, `11/S7`, `11/S8`. Add the other rows in this table.
 | 11/S15 (M0) | Separate the configured node display name from stable identity (#54) · 1 day | node, sys | 11/S1 | Two configured display names collide without aliasing identities. Restart on a renamed host preserves local ownership. |
 | 11/S7 (M1) | Store typed node keys and credential handles behind a protected backend with disjoint namespaces · 3 days | store, sys | 11/S1, 11/S2a | Keys never appear in logs, events, snapshots or process arguments (test greps a full run). Swap a project handle into a provider call, restore a stale file or lose the keyring. No fallback to plaintext or export of key material. |
 | 11/S8 (M1) | Node log, metrics and offline `seam doctor` with the machine checks from [02](../02-repo-and-toolchain.md) and store checks · 2 days | node, sys | 11/S3 | Start on a fresh home without provider credentials or a running node. Identify every missing kernel feature, suggest the exact repair and label live-only probes unavailable. |
+| 11/S13 (M1) | Planned upgrade through the holder with `seam node restart` · 2 days | node, sys | 11/S12a, 13/T1, 13/T6 | Run vim and a build in panes through 100 planned restarts. Drop the local Seam client connection on each restart, reconnect from the saved cursor and reattach. Check pane identities, running processes, contents and input after each handoff. |
 | 11/S24 (M2) | Authenticated status and bounded audit observations · 2 days | node, store | 17/F10, 11/S5, 35/S9 | Lose audit durability during a grant. Refuse that operation and expose read-only state. Real and rebuilt views show the same reason and never include raw secret values. |
 | 11/S8a (M2) | Preview and export an explicitly selected incident bundle with `seam doctor --bundle` · 2 days | seam, node, sys | 11/S8, 11/S3, 11/S24, 35/S11 | After a synthetic panic inspect the proposed entries offline. Exclude prompts, raw logs, pane bytes, credentials and sealed material. No upload. A revoked reader or unavailable filter cannot export protected data. |
 | 11/S21 (M2) | Join attach on pane, inbox, grants and attempt after a drain or crash · 3 days | node, client | 14/A9, 17/F5, 23/V3, 11/S6, 11/S12, 13/T16 | Attach during an approval and a resize on separate windows. Kill after answering and restore a slow subscriber. Exactly one current screen, attempt and answer without exposing another draft. |
@@ -111,6 +112,7 @@ Replace `11/S2d`, `11/S7`, `11/S8`. Add the other rows in this table.
 - `11/S2d` — Include restored incarnations and the #57/#59 cross-version boundary at G1.
 - `11/S7` — Typed node handles with separate namespaces and refusal of wrong-kind use.
 - `11/S8` — Offline diagnostics without node or login. Mark live-only checks unavailable.
+- `11/S13` — Test a local client across planned restart. The node’s SSH login test belongs to `13/T13b` in M7.
 
 ## 12 · `plans/areas/12-multiplexer.md`
 
@@ -129,18 +131,22 @@ Replace `12/M11`, `12/M14`. Add the other rows in this table.
 
 ## 13 · `plans/areas/13-terminal-client.md`
 
-Replace `13/T8`, `13/T9`. Add the other rows in this table.
+Replace `13/T8`, `13/T9`, `13/T15`, `13/T13b`. Add the other rows in this table.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
-| 13/T8 (M1) | Build menus and a live-preview picker from the list panel. Add an argument prompt with hints, confirmation and messages. Share the command parser with the binary. Complete local commands in the tmux preset’s `:` prompt against the `26/U1` descriptor interface shared with `18/T12` (name, typed arguments, help and dispatch target). Use a fixture catalogue in the picker until `15/L9` · 2 days | tui, client, seam | 13/T5, 26/U1 | Run `:split -h`, `:kill-window` with confirmation and the model picker in the headless driver. Complete installed actions and fixture targets only. Reject unknown actions and invalid arguments. Check that hints and completion agree with the binary. At M2 exercise a production model route with the `15/L9` catalogue in `13/T17`. |
+| 13/T8 (M1) | Build menus and a live-preview picker from the list panel. Add an argument prompt with hints, confirmation and messages. Share the command parser with the binary. Complete local commands in the tmux preset’s `:` prompt against the `26/U1` descriptor interface shared with `18/T12` (name, typed arguments, help and dispatch target). Use a fixture catalogue in the picker until `15/L9`. `13/T17` owns the M2 production route test · 2 days | tui, client, seam | 13/T5, 26/U1, 13/T13a | Run `:split -h`, `:kill-window` with confirmation and the model picker in the headless driver. Complete installed actions and fixture targets only. Reject unknown actions and invalid arguments. Check that hints and completion agree with the binary. |
 | 13/T16 (M1) | Discover or start one node, attach two terminals, detach and resume after restart · 3 days | seam, tui, node | 13/T7, 13/T8, 26/U2, 26/U3, 26/U4, 12/M12, 11/S13, 11/S1, 11/S4, 11/S8, 10/P7 | Start in a new home, launch a real interactive program, detach and reattach from two clients with different sizes. Verify cursor, input owner, layout and command output after restart where supported. |
-| 13/T9 (M2) | Transcript model, drawing and interaction, text, markdown, reasoning, tool calls with verbosity and a link to the command pane, file changes, approval and question cards with buttons and keys, a local inbox over `23/V3`, fold and unfold, open file, copy, edit and resend, fork from here, follow-scroll · 3 days | client, tui | 14/A9, 13/T4, 17/F5, 23/V3, 23/V6 | `insta` snapshots at 80 and 40 columns for a fixture thread with every item kind and its local inbox. A 10,000-item thread lays out in under 5 ms from the cached prefix. Drop and reorder events in the delivered stream. Recover from the cursor or show a visible gap without duplicate items. |
+| 13/T9 (M2) | Transcript model, drawing and interaction handlers tested through the headless driver in `26/U9`. Render text, markdown, reasoning, tool calls with verbosity and a link to the command pane, file changes, approval and question cards with buttons and keys, and a local inbox over `23/V3`. Support fold and unfold, open file, copy, edit and resend, fork from here and follow-scroll · 3 days | client, tui | 14/A9, 13/T4, 17/F5, 23/V3, 23/V6 | `insta` snapshots at 80 and 40 columns for a fixture thread with every item kind and its local inbox. A 10,000-item thread lays out in under 5 ms from the cached prefix. Drop and reorder events in the delivered stream. Recover from the cursor or show a visible gap without duplicate items. |
 | 13/T17 (M2) | Share request preparation in the resident and standalone paths. Keep stores separate · 2 days | seam, tui, node | 13/T10, 14/A10, 11/S21, 14/A12, 14/A7, 14/A19, 18/W3a | Start in a trusted project, steer from the second client, answer a question after restart. Check typed events and final disk contents against exec. Account-free help and login discovery work offline. Select a production model route from the real `15/L9` catalogue in the `13/T8` picker and complete one turn through that route. Run an admitted test after editing and check that the resumed thread retains the right approval and command outcome. |
-| 13/T18 (M8) | Exercise the editor bridge across a real worktree handoff and return to a finding · 2 days | seam, client | 13/T17, 33/M14, 37/E2 | From an installed editor send a selected revision to a scoped task. Move the worker, jump back to the corresponding finding and preserve reader scope. Deny an unsaved or stale selection even when both copies have the same file name. Use E1 and E2 throughout. |
+| 13/T15 (M5) | Build the M5 connect view for `26/U12`, with link state beside the node name in the tab bar, known machines, the add-machine checklist and pairing codes. Extend `20/N5a`’s `seam pair` and `seam join` to mesh enrollment with coordinator discovery. Add `seam @node`, `seam node add` and `seam ssh`. `13/T15a` adds the M7 panel for access from another device · 3 days | tui, client, seam | 13/T8, 13/T12, 20/N5, 20/N14, 21/S3, 21/S7 | Run every connecting row of area 26 available by M5 from a clean machine and record the time. Each of ten injected failures names the fix. The connect view and CLI show the same invitation. Verify half-block QR rendering and repeat local pairing without a coordinator. |
+| 13/T13b (M7) | Run the ordinary headless terminal client as the SSH session program. The node starts a sandboxed child per login bound to the channel, with a short-lived client credential scoped to that person. Keep terminal UI out of the node process · 3 days | tui, client, seam | 13/T12, 13/T13a, 21/S12, 11/S13 | Compare grids from a stock SSH login to Seam’s server and the local client for the same fixture. Two stock clients keep independent views and losing one leaves the other intact. List what the child holds and check that only its credential gives it node access. Record the cost per login including one process and one connection. Run `seam node restart` with a login attached to a pane. The SSH session drops. Log in again, reattach and find the same pane, contents and running process. |
+| 13/T18 (M8) | Exercise the editor bridge across a real worktree handoff and return to a finding · 2 days | seam, client | 13/T17, 33/M14, 37/E2, 37/E1 | From an installed editor send a selected revision to a scoped task. Move the worker, jump back to the corresponding finding and preserve reader scope. Deny an unsaved or stale selection even when both copies have the same file name. Run the handoff through both the `37/E1` stdio bridge and the `37/E2` language server. Compare the ticket, revision, finding and refusals across both paths. |
 
-- `13/T8` — Use 26/U1 as the M1 descriptor authority and remove the 18/T12 interface dependency.
-- `13/T9` — Feed the transcript a delivered stream. Drop and reorder events to prove detection.
+- `13/T8` — Use `26/U1` as the M1 descriptor authority, run fixtures through `13/T13a` and give the production route test to `13/T17`.
+- `13/T9` — Feed the transcript a delivered stream and test event recovery here. `26/U9` drives the handlers by key and mouse.
+- `13/T15` — Extend the M2 pairing commands and QR display to the mesh and the connect view.
+- `13/T13b` — Drop a Seam-hosted SSH login on node restart and verify the reattached pane on a fresh login.
 
 ## 14 · `plans/areas/14-agent-core.md`
 
@@ -148,7 +154,7 @@ Replace `14/A2`, `14/A4`, `14/A3`, `14/A6`, `14/A12`, `14/A4a`, `14/A7`, `14/A5`
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
-| 14/A2 (M0) | The loop against the fake provider, streaming, tool batches, both queues, interrupt, dispositions · 3 days | agent, llm | 14/A1, 15/L2 | The fake provider runs scripted conversations (data files) produce exact item sequences. Interrupt at every await point leaves a consistent thread. Script a tool pair finishing backwards, steer, interrupt and retry. The exact next wire request contains each result once in call order or records the held input. A fabricated call in text never runs. |
+| 14/A2 (M0) | The loop against the fake provider, streaming, tool batches, both queues, interrupt, dispositions · 3 days | agent, llm | 14/A1, 15/L2 | Scripted conversations from data files produce exact item sequences with the fake provider. Interrupt at every await point leaves a consistent thread. Script a tool pair finishing backwards, steer, interrupt and retry. The exact next wire request contains each result once in call order or records the held input. A fabricated call in text never runs. |
 | 14/A4 (M0) | Versioned tool and broker interfaces in seam-agent with typed outputs, exposure and effect classes. Restrict the fake broker to a fixture folder · 2 days | agent | 14/A2 | The loop runs scripted tool calls against the fake broker. A denied call reaches the model with its reason. Malformed input and result fixtures fail schema checks. Invalid output after an effect retains the observation and never retries a write. |
 | 14/A3 (M2) | Commit rules and recovery, intent/effect/outcome with attempt ids, each parallel outcome committed as it happens, show-after-commit, unknown outcome · 3 days | agent, store | 14/A2, 11/S2d, 11/S2c | Fault injection at every commit point, including "call 2 finished, call 1 hanging". Each case matches the table in areas/11. Crash between every intent, observation, publication and turn end. No fabricated failure for an interleaved result and no duplicate write. Every observer loses the same uncommitted deltas. |
 | 14/A6 (M2) | Build typed context groups for sections, files, skills, attachments and `system_change` with source revision, origin, priority and permitted readers · 2 days | agent | 14/A2, 14/A1 | Snapshot tests of requests. A section change mid-thread leaves the request bytes before that section identical. Two forks share immutable references, then diverge. Reclassifying a tool result as a person instruction fails. A private sibling is absent. |
@@ -231,10 +237,11 @@ Replace `17/F3`, `17/F5`, `17/F11`, `17/F11a`. Add the other rows in this table.
 
 ## 18 · `plans/areas/18-orchestration.md`
 
-Replace `18/W1b`, `18/T8`, `18/W2b`, `18/T13`, `18/T10`, `18/T12`, `18/T15a`, `18/T15c`, `18/T16`. Add the other rows in this table.
+Replace `18/T3`, `18/W1b`, `18/T8`, `18/W2b`, `18/T13`, `18/T10`, `18/T12`, `18/T15a`, `18/W4`, `18/T15c`, `18/T16`. Add the other rows in this table.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
+| 18/T3 (M3a) | Lifecycle and local placement port, reusing 12’s layouts and 14’s thread/fork · 3 days | team, node, mux | 18/T2, 12/M8, 14/A1, 14/A2, 14/A9 | Create/respawn/interrupt/kill/remove, fork at an item, then attach two views to a hidden worker and close both while it runs. |
 | 18/W1b (M3a) | Brokered creation and reuse, `spawn --worktree auto\|BRANCH`, the repo-relative working folder, trusted setup links · 3 days | team, node, sys, store, proto, seam | 18/W1a, 18/W0, 18/T3, 11/S2c, 17/F3, 17/F6, 17/F7, 16/C2, 35/S6 | One spawn call creates a lease (`creating`, then `active` only after Git's registration is verified and the receipt is committed) and returns its path. `--worktree auto` records the integration ref, SHA and observation time and fetches nothing. An explicit branch resumes its authorised, stopped owner and rejects a conflicting owner, a collision and an unrelated registration. The working folder is relative to the repository. Setup links are recorded as links, their targets are never altered, and they are left out of a brokered commit with nested repositories. No dirty file or secret of the source is copied. A branch with a slash, linked tree, ignored secret and dirty source survives real Git status and fsck checks. Unauthorized common state and other leases stay unreadable. Refuse the profile if exclusion from an old object store cannot be proved. |
 | 18/T8 (M3a) | Headless jobs, swarms and views · 3 days | team, node | 18/T4, 18/T7, 14/A2, 18/W3a, 14/A3 | Cancel a partly started swarm. Temporary disconnect, invalid structured output and one failed job each get their own result. Cancel a subtree during a build. Keep the slot and reservation until all writers are confirmed stopped. |
 | 18/T22 (M3a) | Admit jobs and builds fairly. Bound the oldest eligible wait and explain blocked work · 3 days | team, node | 18/T8, 15/L27, 18/W3a, 18/W3b | Mix one long job, fifty short jobs, two budgets and one build slot. Advance a fake clock. Admit the oldest eligible job within a bounded round and hold no slot while waiting for a model or person. |
@@ -246,12 +253,14 @@ Replace `18/W1b`, `18/T8`, `18/W2b`, `18/T13`, `18/T10`, `18/T12`, `18/T15a`, `1
 | 18/T27 (M4) | Integrate two handoffs on a pinned base in a disposable checkout. Preserve conflicts · 3 days | team, sys, node | 18/T11, 33/M4, 27/K6, 27/K3, 18/W1b | A moved base or conflicting patch preserves both branches and leaves the target untouched. A clean assembly yields one testable tree and retains both parents. |
 | 18/T12 (M4) | Generate CLI, tool and compatibility dispatch for the installed feature set. Use the command descriptor interface that `13/T8` exercises with local entries in M1 · 3 days | seam, team, node, guest | 18/T1, 18/T2, 18/T3, 18/T4, 18/T5, 18/T6, 18/T7, 18/T8, 18/T9, 18/T10, 18/T11, 29/MC3, 13/T8, 26/U1, 25/X1 | Generate the parity table from a manifest. Exercise each operation through each applicable frontend with the expected principal. Repeat the M1 prompt cases against the installed action set. No alias reaches an extra operation or bypasses a narrower capability. |
 | 18/T15a (M5) | Route remote-team and peer worker operations with deduplicated outbox · 3 days | node, team, net | 18/T4, 18/T13, 20/N4, 20/N10, 20/N18 | Kill the receiver after commit before reply, then restart the sender. Replayed receipts yield one spawn/report per recipient. Late epochs and expired retry horizons cannot trigger fresh work. Named host goes stale before admission. Recheck there, reject unavailable confinement or resource fit, never choose another host in v1. Deliver one scoped reply after reconnect and expose the selected host and placement reason. |
+| 18/W4 (M5) | Cross-node worktree inventory and locally rechecked cleanup with receipts. Add host selection to `/worktrees` · 3 days | team, node, net, proto, client | 18/W1a, 18/W2a, 18/W5, 18/T15a, 20/N4 | Two simulated, independently owned nodes appear with their host and last-observed age. Partition one and it shows as unknown, with no action possible on it. A remote cleanup of a review checkout whose pin is not verified is refused by the destination's removal gate. Lose a reply after a cleanup commit, reconnect, and recover one receipt. A changed destination revision refuses cleanup. The headless view shows the same host states. |
 | 18/T15d (M5) | Fork a scoped committed thread prefix remotely over the attachment channel with an explicit byte budget · 3 days | team, node, net | 18/T15a, 27/K10, 14/A1, 34/C9, 31/B8b, 30/H8, 35/S15 | Choose an item, revoke one input in transit and resume after a dropped chunk. Verify permitted hashes, origin and exact boundary. No later page, sealed draft or authority crosses. An excessive prefix fails before transfer. |
 | 18/T15c (M5) | Project and artifact transfers, host sync and drift · 3 days | node, team | 18/T15b, 27/K10, 35/S15 | Round-trip a committed branch, carry pinned profile artifacts, retain destination edits and detect an accepted host-specific version difference. Resume an interrupted tree transfer. Unknown, excluded, edited and stale paths are reported. The receiver proves its materialized tree against the intended base before work starts. |
 | 18/T28 (M8) | Reserve hard sublimits before remote use and reconcile late actuals exactly once · 3 days | team, net, safety | 15/L27, 20/N10, 31/B10 | Partition two workers after allocating the last credits. Combined reservations never exceed the root. Late actuals settle once and lost allocations remain charged until reconciled. |
 | 18/T16 (M8) | M8 idle native move with effect fencing · 3 days | team, node, sys | 18/T11, 18/T15a, 18/T15c, 34/C15, 35/S19, 18/T28 | Partition before and after placement commit, restore an old home and leave a child writing. Target stays inactive until old writers are confirmed stopped and the new epoch is authoritative. Duplicate stale sends are refused. A lost source, live child, unspent lease or stale home leaves the destination inactive. After proven fencing, old approvals fail and only current context and local grants apply. |
 | 18/T29 (M8) | Measure placement within an approved host set and refuse stale capacity · 2 days | team, node | 18/T28, 17/F14, 18/T13 | Replay competing capacities and stale surveys. Send only to an eligible host with data rights, tools and a confirmed slot. Manual targets never silently change. |
 
+- `18/T3` — Name the running loop and the attach and interrupt protocol used by the worker lifecycle test.
 - `18/W1b` — Check real repositories, isolation and source cleanliness. The optional filtered copy follows in 35/S15a.
 - `18/T8` — Cancel a subtree with a live build. Keep its reservation until stop is confirmed.
 - `18/W2b` — Exercise reaping in the 27-tree failure fixture.
@@ -259,36 +268,49 @@ Replace `18/W1b`, `18/T8`, `18/W2b`, `18/T13`, `18/T10`, `18/T12`, `18/T15a`, `1
 - `18/T10` — Pause repeated failure with one actionable entry. Consume proof for check-gated steps.
 - `18/T12` — Check the real compatibility dispatcher against frozen parity identities and denied calls.
 - `18/T15a` — Record the placement reason. Enforce live grants and idempotent answer delivery.
+- `18/W4` — Inventory and remote cleanup need peer operations. Actual transfers still use `18/T15c` and `27/K10`.
 - `18/T15c` — Bind project transfers to exact manifests and preservation receipts.
 - `18/T16` — Carry evidence and memory fences through idle moves.
 
 ## 19 · `plans/areas/19-guest-agents.md`
 
-Replace `19/G9a`. Add the other rows in this table.
+Replace `19/G9a`, `19/G4`, `19/G12`, `19/G7`, `19/G11`, `19/G13`. Add the other rows in this table.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
 | 19/G20 (M0) | Reconcile seat and wire version claims across 19 and 29 (#50) · 1 day | guest, mcp | — | Compare the two plan inventories with the saved legacy manifests. A changed seat or version yields one named conflict. The later bridge tests use this same inventory. |
-| 19/G21 (M2) | Versioned discovery harness for the early guest probes · 2 days | guest, xtask | 19/G2, 17/F11 | Capture version and capability evidence for idle, busy and nonce-matched turns. A missing CLI stays unqualified. Default tests replay sanitized traces. |
+| 19/G21 (M2) | Versioned discovery harness for the early guest probes · 2 days | guest, xtask | 19/G2, 17/F11 | Use a test node, real PTY and scoped fixture mail for the early guest probes. Replay the common checks here. `19/G9a`, `19/G22` and `19/G23` record the installed versions. Capture dated, redacted version and capability evidence per binary, config and session. Match two distinct nonces sent idle and busy, check one final per observed turn, exact-subject allow and denial, takeover with a draft and whether the vendor UI was needed. A lost receipt after PTY write stays unknown across restart with replay suspended. A missing CLI stays unqualified. Default tests replay sanitized traces. |
 | 19/G9a (M2) | Run the early pi discovery probe against its original TUI and record RPC evidence separately · 2 days | guest, mux | 19/G2, 17/F6, 19/G21 | Record version, scoped tool discovery, busy pickup, one settled final, and the available approval binding. Later G8 uses the result to select its production path. Distinguish actual tool discovery, one matched final and a partial stream on the installed version. No live run means no qualification. |
-| 19/G22 (M2) | Record early Claude and Codex bridge limits using installed versions · 2 days | guest | 19/G21 | On both installed versions show matched, interrupted and unconfirmed turns. A screen echo alone cannot count. Keep independent records for each bridge. |
-| 19/G23 (M2) | Record early agy and opencode bridge limits using installed versions · 2 days | guest | 19/G21 | Run both with an approval visible and a lost reply. Publish observed tiers per version and leave ambiguous delivery unconfirmed. |
+| 19/G22 (M2) | Record early Claude and Codex bridge limits using installed versions · 2 days | guest | 19/G21 | On both installed versions show matched, interrupted and unconfirmed turns. A screen echo alone cannot count. Keep independent records for each bridge. In the original Claude TUI exercise root wake, busy Stop delivery, a simultaneous inbox read, a lost callback and an unsent draft. In Codex match the second nonce after interrupt or steer, distinguish concurrent permission IDs and recover a lost response or record it as unknown. |
+| 19/G23 (M2) | Probe installed agy and independently probe opencode 1.x and 2.x in their original TUIs · 3 days | guest | 19/G21 | Use `19/G21` for all three runs, with an approval visible and a lost reply. For agy distinguish Stop continuation and PreInvocation from a paused background job, record missing permission bindings and test takeover under the installed trust settings. For each opencode major record an external session subscription, permission ID, root final after child work and reconnect separately. A bundled plugin callback alone cannot qualify the external path. Publish observed tiers per version and leave ambiguous delivery unconfirmed. |
+| 19/G4 (M4) | Claude TUI and wake · 3 days | guest, node | 19/G2, 19/G3, 18/T5, 19/G22 | Two-nonce smoke plus root Claude → guest → root wake without consuming a human draft. Lose the callback after acceptance, race a simultaneous inbox take and hand over to a person. One claim remains consumed or visibly unknown. Request-bound approve once/deny, resume and scoped skill/config have separate results. `../test/{live/live,approve,remote-adapters}.spec.ts`, `../docs/HANDOFF.md` §4. |
+| 19/G12 (M4) | Implement the qualified opencode 1.x bridge and TUI · 3 days | guest | 19/G2, 19/G3, 19/G23 | Two nonces, scoped skill, permission once/deny, child ignored, resume and headless result. Publish verified external endpoints or version-specific fallback. `../test/opencode.spec.ts`. |
+| 19/G7 (M4) | Codex TUI and jobs · 3 days | guest | 19/G2, 19/G6, 19/G22 | Port private-home/login and trust, concurrent approvals, silent API failure, two nonces and a schema job. An interrupted turn yields one attributed terminal outcome even when no final exists. `../test/{codex,approve,live/live}.spec.ts`. |
+| 19/G11 (M4) | agy TUI and paused turns · 3 days | guest | 19/G2, 19/G10, 19/G23 | Two nonces plus background pause, out-of-capacity, denied broad grant and restored queue. Test clean workspace plus existing trust. `../test/{issues,approve,live/live}.spec.ts`, `../docs/HANDOFF.md` §§3–4. |
+| 19/G13 (M4) | opencode 2.x and major-version gate · 3 days | guest | 19/G12, 19/G23 | Test model at first turn, startup Enter, interrupt/follow-up, single final after background child, horizontal deny UI and retained worktree. An automated answer requires the matching vendor request ID. Reject unknown major for automation. `../test/{opencode2,live/live}.spec.ts`, `../docs/HANDOFF.md` §4. |
 | 19/G24 (M4) | Advertise a proven guest tier from stamped versions and degrade on drift · 2 days | guest, node | 19/G20, 19/G22, 19/G23, 19/G15, 19/G16b, 19/G9, 19/G11 | Advance the vendor version beyond the evidence. Show unsupported or a separately proven lesser tier. Never send again to discover whether the first attempt succeeded. |
 
 - `19/G9a` — Use the common early probe for pi.
+- `19/G4` — Require `19/G22` evidence for Claude TUI wake and busy delivery before implementation.
+- `19/G12` — Require `19/G23` evidence for opencode 1.x external session support before implementation.
+- `19/G7` — Require `19/G22` evidence for Codex TUI interruption and permission IDs before implementation.
+- `19/G11` — Require `19/G23` evidence for agy pause and takeover before implementation.
+- `19/G13` — Require `19/G23` evidence for opencode 2.x external session support before implementation.
 
 ## 20 · `plans/areas/20-mesh-network.md`
 
-Replace `20/N5`, `20/N15`. Add the other rows in this table.
+Replace `20/N5a`, `20/N5`, `20/N15`. Add the other rows in this table.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
+| 20/N5a (M2) | One-node pairing on a reachable address over `10/P5a`. Implement the code exchange, PAKE, three-word confirmation and four local grants. Expose `seam pair` with a short-lived code and half-block QR invitation, and `seam join CODE` with a paste or stdin option · 3 days | net, client, node, seam | 20/N2a, 10/P5a | Enroll a fixture client through the binary on a reachable test node without a coordinator. Decode the rendered QR and compare the destination and invitation with the code path. Confirm the three words and exercise each scoped grant. Wrong, expired and replayed codes, changed words and competing joins fail with no extra grant. Never log the code. `22/D5` uses this path on Windows and `28/R1` scans its QR on Android. |
 | 20/N5 (M5b) | Extend N5a's pair/join code and three-word confirmation to mesh membership · 3 days | net, client, desktop | 20/N2, 20/N5a, 22/D5 | Person completes `pair`/`join CODE` and each of four scoped choices on Linux and unprivileged Windows. Altered transcript/words, wrong/expired/replayed code and competing joins fail. No unapproved permission is granted. Upgrade a client paired in M2. Keep its identity, keep a revoked peer out and confer no mesh grant through local pairing alone. |
 | 20/N15 (M5b) | Staged signed update and safe reconnect, after the signing-key decision in [05](../05-decisions.md) O10 · 3 days | node, net, sys | 20/N4, 11/S6, 36/Q15, 11/S13, 36/Q27, 10/P9 | Invalid signature/architecture rejected. Valid update and interrupted update retain recoverable status, compatible rollback and explicit PTY-survival result. Crash on each side of activation with live panes and pending effects. Keep the verified prior release where rollback is compatible and report explicit recovery otherwise. |
 | 20/N18 (M5b) | Route and recheck remote object addresses · 3 days | proto, net, node | 10/P8, 20/N10, 17/F8 | A remote command, file read and grant withdrawal race a switch to relay. Destination checks the original principal. No confused deputy, loop, duplicate write or fresh execution from an expired key. |
 | 20/N19 (M5b) | Bring up and recover the coordinator and relay · 2 days | coord, net, sys | 20/N7, 20/N9, 20/N14 | Start both from clean private state, lose the coordinator, recover its signed state and refuse stale grants. Verify direct and relay behaviour separately with no plaintext at the relay. |
 | 20/N22 (M8) | Test whether a named IP-only workload needs additional transport · 2 days | net, xtask | 17/F14, 20/N13 | Compare named forwards to an approved isolated lab workload. Record required privileges, routing conflicts and an owner decision. No privileged default or general VPN commitment. |
 
+- `20/N5a` — Ship the local pair and join commands and scannable QR invitation before the Windows and Android clients need them.
 - `20/N5` — Exercise the M2 desktop enrolment through mesh upgrade under the same device authority.
 - `20/N15` — Verify a signed update against a compatible recovery point and repeat after loss.
 
@@ -314,7 +336,7 @@ Replace `22/D10`, `22/D12`. Add the other rows in this table.
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
 | 22/D10 (M6) | After the release-signing decision in [05](../05-decisions.md) O10, package the Windows installer and signed updater with rollback through the release verifier · 3 days | xtask, desktop | 22/D4b, 36/Q15 | Update, failed update and rollback tested on a clean Windows machine. An unsigned or older package is refused. Clean real Windows install and upgrade from previous package preserve pairing and drafts. An obsolete signature never runs. Test uninstall with and without explicit data removal. |
-| 22/D14 (M6) | Test nonempty extension, task, evidence and health views against a live node · 3 days | desktop, client | 16/C12, 22/D6, 22/D-b2, 33/M14 | Drive a seeded node from the installed Windows client. Render the `16/C12` views for vault-journal, usage-report and cloud-jobs. Compare each with the terminal on the same node action and verify each disabled state. Restart with stale state and one revoked grant. Read-only fallback shows age and refuses stale mutations until resync. |
+| 22/D14 (M6) | Test nonempty extension, task, evidence and link health views against a live node · 3 days | desktop, client | 16/C12, 22/D6, 22/D-b2, 33/M14, 22/D9 | Drive a seeded node from the installed Windows client. Render the `16/C12` views for vault-journal, usage-report and cloud-jobs. Compare each with the terminal on the same node action and verify each disabled state. Move a ticket. Compare its ID, state and failed integration result (`33/M14`) with independent node reads. Change an input to an earlier passing check and verify its `31/A11` receipt is marked stale. Compare the `22/D9` route with node diagnostics, partition the link and verify that health becomes unknown with the last observation’s age. Restart with stale state and one revoked grant. Read-only fallback shows age and refuses stale mutations until resync. Reconnect and verify the current route and ticket return while revoked data stays hidden. |
 | 22/D12 (M6) | Usability pass with the owner and a newcomer (feeds `26/U16e`) · 3 days | desktop | 22/D9, 22/D10, 22/D11, 22/D13, 22/D14, 35/S20, 29/MC15c, 33/M14, 33/M24 | The task list is completed without documentation. Start installed, pair, move a ticket, recover a failed command, answer and review without a terminal client. Compare results to independent node reads. |
 
 - `22/D10` — Use the release verifier for the Windows installer and updater.
@@ -368,15 +390,31 @@ Replace `25/X7`, `25/X8`.
 
 ## 26 · `plans/areas/26-interaction-design.md`
 
-Replace `26/U16a`, `26/U16e`. Add the other rows in this table.
+Replace `26/U3`, `26/U4`, `26/U2`, `26/U6`, `26/U7`, `26/U8`, `26/U15`, `26/U16a`, `26/U11`, `26/U16e`. Add the other rows in this table.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
-| 26/U17 (M2) | Check registrations, offline completion, preview, JSON output or interactive exception · 3 days | client, seam, xtask | 26/U7, 26/U8, 03/X2 | Invoke each installed action from its advertised routes. A missing implementation fails. Completion performs no action and a preview never starts a child or spends a grant. |
+| 26/U3 (M1) | Tab bar, title buttons, hints line and local session overview on the terminal client’s compositor · 2 days | client, tui | 13/T4, 23/V2, 13/T13a | Click each part through the headless driver. Snapshot the hints line for each focus context. List the local sessions and jump to the selected pane. |
+| 26/U4 (M1) | Mouse input in the terminal client, including focus, border drag, wheel history, selection, menus and the fallback for terminals that keep the right button · 2 days | tui | 13/T5, 12/M8, 13/T13a | Run the mouse table above, excluding drag-to-move, through the headless driver and in three terminals including Windows Terminal, a GNOME or KDE terminal and one over host SSH. Use fixture targets for actions that ship later and check their dispatch. |
+| 26/U2 (M1) | Build the menu panel with groups, keys, search and mouse support. Reuse it for the pane menu · 2 days | client, tui | 26/U1, 13/T8, 13/T13a | Run every installed action from the menu through the headless driver, once by keyboard alone and once by mouse alone. |
+| 26/U6 (M2) | Composer behavior including the key table, steering and follow-up queue display, modes with Shift+Tab, history and its search, `$EDITOR` and attachments · 3 days | client, tui | 13/T10, 14/A9, 13/T13a | Run the composer table above as a script through the headless driver. Nothing typed is lost on interrupt, detach or reconnect. |
+| 26/U7 (M2) | Register M2 `/` commands over the composer, including the M1 screen and program actions. Support aliases, templates and skills as commands, argument hints and the picker. `26/U15` registers `/help` and `26/U11` registers `/layout` · 3 days | client, config | 26/U1, 16/C4, 13/T10, 13/T13a, 13/T8, 13/T12 | Select all M2 commands except `/help` from the table and run each with the headless driver. Require a description and one test per command. List the remaining registrations by milestone and owner. An unknown command suggests the nearest match. `26/U17` checks complete M2 coverage. |
+| 26/U8 (M2) | Resolve `@` mentions on the node and return chips with sizes. Register files with ranges, folders, panes, threads, diffs, commits and URLs in M2. Provide the resolver interface for an MCP server or extension to supply a URL fetch tool · 3 days | client, node, agent | 14/A6, 14/A9, 12/M12, 13/T10, 13/T13a | In a scripted conversation attach the right content or reference for each M2 kind. For `@url` and a pasted link, a fixture resolver returns the allowed page and size. Without a resolver the link stays a link. Refuse a forbidden mention before Send. When network policy denies a fetch, the fixture records zero calls. Use no live network. |
+| 26/U15 (M2) | Agent first run, hints, `/help` and tmux aliases. The M1 local preset choice and hints are `26/U5` and `26/U3` · 2 days | tui, desktop, docs | 26/U7 | Register `/help` with a description. Run it in the headless composer, check the commands for the current context and verify the tmux aliases. Exercise the first-run and help tasks of the usability pass below. |
+| 26/U17 (M2) | Check registrations, offline completion, preview, JSON output or interactive exception · 3 days | client, seam, xtask | 26/U7, 26/U8, 03/X2, 26/U15 | After `/help` is registered, select every command in the table through M2 and compare it with the live registry, generated descriptions and scripted test inventory. Require one registration, description and covering case per command. List later commands with their owning packages. Invoke each installed action from its advertised routes. A missing implementation fails. Completion performs no action and a preview never starts a child or spends a grant. |
 | 26/U16a (M2) | Run the M2 native-agent usability pass under U16, including production two-client recovery and the week of real use · 3 days | tui, client, node, xtask | 26/U16, 26/U6, 26/U7, 26/U8, 26/U9, 26/U13, 26/U15, 36/Q25, 14/A11, 11/S21, 35/S13, 18/W3c | Race drafts, independent size owners and an approval while one client skips clipboard events. Stall a client, kill the node and verify input and disk state. Complete the agent tasks. Log the week separately from author time, fix the findings and rerun the failures before M2 exit. |
+| 26/U11 (M3a) | Automatic layout with smart split, `/layout` with preview, team layout rules as data and handling for a screen that is too small · 3 days | base, mux, team | 12/M8, 18/T3, 26/U7 | Register `/layout` with a description. Run it through the command menu and verify that preview leaves the layout untouched until confirmation. Snapshot one lead and five workers arranged readably at 120×40 and 240×60. Change the rules by file and verify the change. |
 | 26/U16e (M6) | Run the M6 desktop usability pass under U16 and compare the terminal, desktop and phone on one task · 3 days | desktop, mobile, client, xtask | 26/U16, 26/U14, 22/D12, 28/R8a, 36/Q16, 30/H29, 36/Q26, 11/S8a | Exercise keyboard, mouse and input methods with installed clients. Race a stale phone action with a desktop answer. Show a failed rule without exposing a private cause. Verify each effect through an independent node reader and resolve or record each usability finding. |
 
+- `26/U3` — Use `13/T13a` for chrome and local session overview tests.
+- `26/U4` — Run the mouse script through `13/T13a` and retain the three real terminal runs.
+- `26/U2` — Run the menu script through `13/T13a`.
+- `26/U6` — Run the composer key table through `13/T13a`.
+- `26/U7` — Test the M2 commands registered here. `26/U15` registers `/help` and `26/U17` checks the full M2 table after it.
+- `26/U8` — Prove the M2 URL kind with a fixture resolver, including denied and absent resolvers.
+- `26/U15` — Register, describe and exercise `/help` after `26/U7`, with the full M2 usability pass following in `26/U16a`.
 - `26/U16a` — Fold the production recovery and week-of-use checks from Q7 into the existing usability pass.
+- `26/U11` — Register and exercise `/layout` with preview in M3a on the M2 command menu.
 - `26/U16e` — Fold the joined three-client and input-method checks from Q17 into the desktop pass.
 
 ## 27 · `plans/areas/27-agent-collaboration.md`
@@ -396,16 +434,18 @@ Replace `27/K1a`, `27/K6`, `27/K12`. Add the other rows in this table.
 
 ## 28 · `plans/areas/28-android-app.md`
 
-Replace `28/R0`, `28/R8`, `28/R11b`. Add the other rows in this table.
+Replace `28/R0`, `28/R1`, `28/R8`, `28/R11b`. Add the other rows in this table.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
 | 28/R0 (M4) | Spike, toolkit on Android. What cannot be Rust. An empty app built and installed from `rowan` (M4, first days) · 2 days | mobile | 22/D0 | A signed debug package runs on the owner's phone. The list for N4 is written. Record a Seam-built empty app on rowan and the N4 list. A rollback keeps the project with one allocator. No unapproved foreign-language code. |
+| 28/R1 (M4) | Connection and pairing in M4 using the M2 one-node exchange in `20/N5a`, a device key in the Android keystore, QR scan, three words and reconnect · 3 days | mobile, client | 28/R0, 10/P5a, 20/N5a | Scan the QR displayed by `seam pair` on a reachable node, compare the three words and confirm the chosen grant. Kill the app and reopen it. It reconnects without asking and retains only the approved grant. A revoked phone is refused. |
 | 28/R13 (M4) | Handle MCP forms and URL elicitation with native controls, origin warning and foreground recheck · 2 days | mobile, client | 28/R3, 28/R5b, 29/MC9 | Answer a form, switch apps during URL interaction, expire a request and replay a reply. The eligible answer arrives once. A link cannot certify success, grant secret use or expose a private reply on the lock screen. |
 | 28/R8 (M4) | Usability pass with the owner on their phone (M4, end of the two weeks) · 3 days | mobile | 28/R2, 28/R3, 28/R4, 28/R5, 28/R5a, 28/R5b, 28/R6, 28/R7, 28/R12, 35/S18, 28/R13, 33/M14, 31/S2, 25/X7h, 33/M20 | The owner runs a team for a day from the phone alone over a network that already works. On the owner's device, exercise a lost app, ordinary question, use approval and interrupted work. Replay the recorded gaps before owner sign-off. Trial time is separate. |
 | 28/R11b (M5) | The app's side of push, register, show a notification with the app closed, open the question sheet at that question · 2 days | mobile, client | 28/R11, 28/R5b, 23/V12 | With the app closed, a new approval and a new board question each raise a notification on the paired phone. Tapping the second opens `R5b` on it. The text carries no command, diff or question text. Close the app, send a remote question, then revoke the device. Push contains an opaque hint. Reconnect cannot disclose a stale question or answer twice. |
 
 - `28/R0` — Start Android on qualified native teams under 06 with the old system alongside.
+- `28/R1` — Scan the QR from the M2 binary on the M4 phone and reuse that enrollment after restart.
 - `28/R8` — Verify two weeks alongside 0.2.0, a phone-only day, interrupted questions and new workflow.
 - `28/R11b` — Verify wake and decision on the selected live push route.
 
@@ -611,7 +651,7 @@ Add all rows in this table.
 
 ## Verification
 
-The merged checker reads 477 packages in the area files. Adding the seven documentation definitions gives the 484-package basis of the proposals. Round two totals 646 packages and 2,177 needs. The direct fixture operation and three editor packages bring the result to **650 packages, 2,198 distinct needs, 613 through M7 and 37 in M8**.
+The merged checker reads 477 packages in the area files. Adding the seven documentation definitions gives the 484-package basis of the proposals. Round two totals 646 packages and 2,177 needs. The direct fixture operation and three editor packages brought the list to 650 packages and 2,198 needs. After the [#71 plan review and design checks](../reviews/completion-pr71-findings.md), the result is **650 packages, 2,218 distinct needs, 613 through M7 and 37 in M8**.
 
 I applied the replacement, addition and mirror rules in memory to the merged Markdown, then parsed those five-column tables and the complete index using the grammar in `xtask/src/plans.rs`. I checked canonical ownership, mirror needs, one milestone per ID, exact index equality and level order, walked every dependency and independently removed ready nodes until none remained. **Zero missing IDs, duplicate owners, mismatched mirrors, cycles or milestone inversions.** No later-interface exceptions remain. The M1 prompt uses 26/U1 directly. This is an independent plan check. The lead runs the Rust checker on the pasted files.
 
@@ -642,11 +682,11 @@ M1.2     12/M4 12/M7 13/T3 26/U5
 M1.3     11/S11 12/M6 12/M8 12/M11 12/M14 12/M16 12/M17
 M1.4     12/M7a 12/M10 23/V2
 M1.5     11/S12a 12/M13 12/M15 13/T2 19/G2
-M1.6     11/S13 12/M12 13/T4
-M1.7     12/M9 13/T13a 26/U3
-M1.8     13/T5
+M1.6     12/M12 13/T4
+M1.7     12/M9 13/T13a
+M1.8     13/T5 26/U3
 M1.9     13/T6 13/T8 26/U4
-M1.10    13/T7 26/U2
+M1.10    11/S13 13/T7 26/U2
 M1.11    13/T16 26/U16
 M1.12    36/Q4
 M1.13    36/Q25
@@ -662,17 +702,17 @@ M1.13    36/Q25
 M2.1     11/S12 14/A3 14/A6 14/A8 14/A9 15/L3 15/L4 16/C1 17/F2 17/F3 17/F6 20/N1a 22/D1 29/MC1 35/S1 35/S9
 M2.2     11/S6 14/A13 15/L5 15/L6 15/L7 15/L8 15/L9 16/C3 17/F4 17/F5 17/F7 17/F10 20/N2a 26/U13 34/C1 35/S2 35/S4
          35/S10 35/S11
-M2.3     10/P5a 11/S24 14/A12 14/A19 15/L10 15/L11 15/L13 15/L14 17/F12 20/N5a 35/S3 35/S6 35/S7
-M2.4     11/S8a 15/L12 22/D5 23/V3 35/S5 35/S9a 35/S22 35/S23
-M2.5     11/S21 16/C2 17/F11 34/C2
+M2.3     10/P5a 11/S24 14/A12 14/A19 15/L10 15/L11 15/L13 15/L14 17/F12 35/S3 35/S6 35/S7
+M2.4     11/S8a 15/L12 20/N5a 23/V3 35/S5 35/S9a 35/S22 35/S23
+M2.5     11/S21 16/C2 17/F11 22/D5 34/C2
 M2.6     14/A4a 14/A7 15/L26 16/C4 16/C5 19/G21 35/S8
 M2.7     14/A5 14/A10 14/A14 16/C6 16/C7 19/G9a 19/G22 19/G23
 M2.8     13/T12 14/A16 18/W3a 23/V6
 M2.9     13/T9 13/T14 18/W0 18/W3c
 M2.10    13/T10 26/U9 35/S12
 M2.11    13/T17 26/U6 26/U7 26/U8 34/C3 35/S13
-M2.12    26/U15 26/U17 35/S25 36/Q6
-M2.13    14/A11
+M2.12    26/U15 35/S25 36/Q6
+M2.13    14/A11 26/U17
 M2.14    26/U16a
 ```
 
@@ -776,17 +816,16 @@ Work across nodes with system SSH bootstrap, phone notifications, remote worktre
 
 ```text
 M5.1     18/T15a 18/T17a 18/T17b 21/S1 23/V9 27/K10 28/R9
-M5.2     13/T11 21/S2 21/S8 26/U8b 28/R11 31/B8a
+M5.2     13/T11 18/W4 21/S2 21/S8 26/U8b 28/R11 31/B8a
 M5.3     21/S3 21/S4 28/R11b 31/B8b
 M5.4     18/T15d 21/S5 21/S9 31/B9a
 M5.5     21/S6 31/B9b
 M5.6     18/T15b 21/S7 31/B9c 34/C15
 M5.7     13/T15 18/T15c 35/S19
-M5.8     18/W4 19/G14 26/U12
-M5.9     26/U16d 31/B10
-M5.10    27/K14 33/M23
-M5.11    33/M22
-M5.12    36/Q16
+M5.8     19/G14 26/U12 31/B10
+M5.9     26/U16d 27/K14 33/M23
+M5.10    33/M22
+M5.11    36/Q16
 ```
 
 ### M6 · 47 packages

@@ -34,12 +34,20 @@
 //!
 //! A peer that sends more than its credit, any frame on a stream that was never
 //! opened, data after its own end, or malformed frames ends the connection.
-//! Streams that were opened and have closed or been reset are remembered as
-//! sorted, non-adjacent inclusive intervals of same-parity numbers (at most 128
-//! intervals per parity): consecutive opens and out-of-order closes coalesce
-//! into one interval, skipped and refused numbers never enter, and if a peer
-//! creates more than 128 unhealed gaps by skipping numbers, the interval touched
-//! longest ago is evicted so the table stays bounded whatever the peer sends. So
+//! Streams that were opened (and have closed or been reset) are remembered as
+//! sorted, non-adjacent inclusive intervals of same-parity numbers, at most 128
+//! intervals per parity. Consecutive opens and out-of-order closes coalesce
+//! into one interval; a skipped or refused number is a gap between intervals.
+//! When more than 128 gaps are outstanding the oldest gap is forgotten, that
+//! is, the two intervals beside it are joined; an opened stream is never
+//! forgotten. So a stream that was opened is always known as opened and a late
+//! frame for it is always ignored, and `protocol_error` "never opened" is only
+//! raised for a number that truly was never opened. The cost: once more than
+//! 128 gaps are outstanding, a frame for one of the oldest forgotten gaps is
+//! ignored as late where it would have been an error. A peer gains nothing by
+//! forcing it, since the frame is dropped either way.
+//! [`Mux::late_in_forgotten_gaps`] counts frames ignored in an interval that
+//! has absorbed a forgotten gap. So
 //! the most held here is `max_streams` stream entries and at most 256 intervals
 //! of a fixed size, one unfinished frame and one unfinished control message of
 //! at most `max_message_bytes`; the data handed to the caller and not yet
@@ -106,56 +114,67 @@ const MAX_OPENED_RANGES: usize = 128;
 struct Range {
     lo: u32,
     hi: u32,
-    touched: u64,
+    /// A gap inside this interval was forgotten to stay within the bound, so
+    /// not every number in it was opened.
+    forgotten: bool,
 }
 
-/// Same-parity stream numbers that were actually opened, kept as sorted,
-/// non-adjacent inclusive `[lo, hi]` intervals capped at `MAX_OPENED_RANGES`.
+/// Same-parity stream numbers that were opened, kept as sorted, non-adjacent
+/// inclusive `[lo, hi]` intervals, at most `MAX_OPENED_RANGES` of them.
+///
+/// A number that was opened is always in an interval. A number that was never
+/// opened (skipped, or refused and dropped) is a gap between two intervals.
+/// When there are more intervals than the bound, the oldest gap, the one
+/// between the two lowest intervals (numbers rise, so the lowest gap is the
+/// oldest), is forgotten: the two intervals are joined. The cost is that a
+/// frame for a number in a forgotten gap is ignored as late where it would have
+/// been a `protocol_error`; the peer gains nothing, since the frame is dropped
+/// either way. The error "never opened" is only raised for a number that was
+/// truly never opened. The table is never more than `MAX_OPENED_RANGES`
+/// intervals of 12 bytes whatever the peer sends.
 #[derive(Debug, Default)]
 struct OpenedRanges {
     ranges: Vec<Range>,
-    tick: u64,
 }
 
 impl OpenedRanges {
-    fn contains(&self, id: u32) -> bool {
+    /// `None` if `id` was never opened (or its gap is still remembered);
+    /// otherwise whether it lies in an interval that has absorbed a forgotten
+    /// gap.
+    fn lookup(&self, id: u32) -> Option<bool> {
         let i = self.ranges.partition_point(|r| r.hi < id);
-        self.ranges.get(i).is_some_and(|r| r.lo <= id)
+        self.ranges
+            .get(i)
+            .filter(|r| r.lo <= id)
+            .map(|r| r.forgotten)
+    }
+
+    fn contains(&self, id: u32) -> bool {
+        self.lookup(id).is_some()
     }
 
     fn insert(&mut self, id: u32) {
-        self.tick = self.tick.saturating_add(1);
-        let touched = self.tick;
         let i = self.ranges.partition_point(|r| r.hi < id);
-        if let Some(r) = self.ranges.get_mut(i)
-            && r.lo <= id
-        {
-            r.touched = touched;
+        if self.ranges.get(i).is_some_and(|r| r.lo <= id) {
             return;
         }
         let join_left = i > 0 && self.ranges[i - 1].hi.checked_add(2) == Some(id);
         let join_right = i < self.ranges.len() && id.checked_add(2) == Some(self.ranges[i].lo);
         match (join_left, join_right) {
             (true, true) => {
-                let hi = self.ranges.remove(i).hi;
-                self.ranges[i - 1].hi = hi;
-                self.ranges[i - 1].touched = touched;
+                let right = self.ranges.remove(i);
+                self.ranges[i - 1].hi = right.hi;
+                self.ranges[i - 1].forgotten |= right.forgotten;
             }
-            (true, false) => {
-                self.ranges[i - 1].hi = id;
-                self.ranges[i - 1].touched = touched;
-            }
-            (false, true) => {
-                self.ranges[i].lo = id;
-                self.ranges[i].touched = touched;
-            }
+            (true, false) => self.ranges[i - 1].hi = id,
+            (false, true) => self.ranges[i].lo = id,
             (false, false) => {
                 self.ranges.insert(
                     i,
                     Range {
                         lo: id,
                         hi: id,
-                        touched,
+                        forgotten: false,
                     },
                 );
                 self.trim();
@@ -165,7 +184,7 @@ impl OpenedRanges {
 
     fn remove(&mut self, id: u32) {
         let i = self.ranges.partition_point(|r| r.hi < id);
-        let Some(&Range { lo, hi, touched }) = self.ranges.get(i) else {
+        let Some(&Range { lo, hi, forgotten }) = self.ranges.get(i) else {
             return;
         };
         if id < lo {
@@ -184,22 +203,19 @@ impl OpenedRanges {
                 Range {
                     lo: id + 2,
                     hi,
-                    touched,
+                    forgotten,
                 },
             );
             self.trim();
         }
     }
 
+    /// Forgets the oldest gaps until the bound holds.
     fn trim(&mut self) {
-        while self.ranges.len() > MAX_OPENED_RANGES {
-            let oldest = self
-                .ranges
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, r)| r.touched)
-                .map_or(0, |(idx, _)| idx);
-            self.ranges.remove(oldest);
+        while self.ranges.len() > MAX_OPENED_RANGES && self.ranges.len() >= 2 {
+            let next = self.ranges.remove(1);
+            self.ranges[0].hi = next.hi;
+            self.ranges[0].forgotten = true;
         }
     }
 }
@@ -261,6 +277,9 @@ pub struct Mux {
     streams: BTreeMap<StreamId, Stream>,
     /// Stream numbers (even at `0`, odd at `1`) that were actually opened.
     opened: [OpenedRanges; 2],
+    /// Frames ignored as late for a number in an interval that has absorbed a
+    /// forgotten gap.
+    late_in_forgotten: u64,
     /// The next number this side picks; `None` when they are used up.
     next: Option<u32>,
     /// The highest number of the peer's that was accepted or refused.
@@ -288,6 +307,7 @@ impl Mux {
             max_message: 0,
             streams: BTreeMap::new(),
             opened: [OpenedRanges::default(), OpenedRanges::default()],
+            late_in_forgotten: 0,
             next: Some(match side {
                 Side::Connector => 1,
                 Side::Acceptor => 2,
@@ -316,6 +336,17 @@ impl Mux {
         self.max_streams = limits.max_streams;
         self.max_message = usize::try_from(limits.max_message_bytes).unwrap_or(usize::MAX);
         Ok(())
+    }
+
+    /// How many frames were ignored as late for a stream number inside an
+    /// interval of opened streams that has had a forgotten gap joined into it
+    /// (see the module documentation). Most are frames for streams that were
+    /// opened and closed; some may be frames that would have been a
+    /// `protocol_error` had the gap not been forgotten. It is zero until more
+    /// than 128 gaps are outstanding, so a nonzero value is worth a look.
+    #[must_use]
+    pub fn late_in_forgotten_gaps(&self) -> u64 {
+        self.late_in_forgotten
     }
 
     /// The number of data streams this side still keeps.
@@ -396,10 +427,11 @@ impl Mux {
         payload: Vec<u8>,
         boundary: Boundary,
     ) -> Result<Option<Event>, Error> {
-        let was_opened = self.was_opened(id);
+        let known = self.opened_lookup(id);
         let Some(stream) = self.streams.get_mut(&id) else {
-            if was_opened {
+            if let Some(forgotten) = known {
                 // It was on its way when the stream went.
+                self.count_late(forgotten);
                 return Ok(None);
             }
             return Err(Error::protocol_error(format!(
@@ -438,9 +470,10 @@ impl Mux {
     }
 
     fn on_credit(&mut self, id: StreamId, bytes: NonZeroU32) -> Result<Option<Event>, Error> {
-        let was_opened = self.was_opened(id);
+        let known = self.opened_lookup(id);
         let Some(stream) = self.streams.get_mut(&id) else {
-            if was_opened {
+            if let Some(forgotten) = known {
+                self.count_late(forgotten);
                 return Ok(None);
             }
             return Err(Error::protocol_error(format!(
@@ -460,7 +493,8 @@ impl Mux {
 
     fn on_reset(&mut self, id: StreamId) -> Result<Option<Event>, Error> {
         let Some(stream) = self.streams.remove(&id) else {
-            if self.was_opened(id) {
+            if let Some(forgotten) = self.opened_lookup(id) {
+                self.count_late(forgotten);
                 return Ok(None);
             }
             return Err(Error::protocol_error(format!(
@@ -744,6 +778,20 @@ impl Mux {
         id != StreamId::CONTROL && self.opened[(id.0 & 1) as usize].contains(id.0)
     }
 
+    /// `Some(forgotten)` if the stream was opened; see [`OpenedRanges::lookup`].
+    fn opened_lookup(&self, id: StreamId) -> Option<bool> {
+        if id == StreamId::CONTROL {
+            return None;
+        }
+        self.opened[(id.0 & 1) as usize].lookup(id.0)
+    }
+
+    fn count_late(&mut self, forgotten: bool) {
+        if forgotten {
+            self.late_in_forgotten = self.late_in_forgotten.saturating_add(1);
+        }
+    }
+
     fn opened_mut(&mut self, id: StreamId) -> &mut OpenedRanges {
         &mut self.opened[(id.0 & 1) as usize]
     }
@@ -893,22 +941,24 @@ mod tests {
         assert!(mux.was_opened(StreamId(5)));
         assert!(mux.was_opened(StreamId(5 + 2 * 4_999)));
 
-        // Alternating skips and opens beyond MAX_OPENED_RANGES never exceed the cap
-        // and never admit a skipped number.
+        // Alternating skips and opens beyond MAX_OPENED_RANGES never exceed the
+        // cap and never forget an opened stream; only the oldest gaps go.
         let base = 20_001u32;
         let span = u32::try_from(MAX_OPENED_RANGES).unwrap() + 200;
         for g in 0..span {
             let opened_id = StreamId(base + 4 * g);
-            let skipped_id = StreamId(base + 4 * g + 2);
             mux.accept(opened_id).unwrap();
             mux.reset(opened_id).unwrap();
             mux.flush(&mut Vec::new());
             assert!(mux.opened[1].ranges.len() <= MAX_OPENED_RANGES);
-            assert!(!mux.was_opened(skipped_id));
+            assert!(mux.was_opened(opened_id));
         }
         for g in 0..span {
-            let skipped_id = StreamId(base + 4 * g + 2);
-            assert!(!mux.was_opened(skipped_id));
+            assert!(mux.was_opened(StreamId(base + 4 * g)));
         }
+        // The newest gap is still a gap; the oldest was forgotten.
+        let newest_gap = StreamId(base + 4 * (span - 2) + 2);
+        assert!(!mux.was_opened(newest_gap));
+        assert!(mux.was_opened(StreamId(base + 2)));
     }
 }

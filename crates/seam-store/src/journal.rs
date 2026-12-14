@@ -369,19 +369,34 @@ mod tests {
         }
     }
 
-    /// RUSTSEC-2026-0650: a correctly checksummed record whose payload nests
-    /// `serde_json`'s marker key a few hundred layers deep is refused as an
-    /// invalid record, and does not overflow the stack. The input grows linearly
-    /// with the layers (a few KB).
+    /// RUSTSEC-2026-0650, in the advisory's own shape: each layer is an object
+    /// whose first key is `serde_json`'s marker, and whose string value is the
+    /// previous layer wrapped in 120 pairs of brackets, escaped so that it stays
+    /// one JSON string. A checksummed record carrying it as a payload is refused
+    /// as an invalid record for its nesting. On 1.0.154 the marker bypassed the
+    /// decoder's depth limit: `decode` accepted this record, and a few hundred
+    /// layers overflow the stack there. Twelve layers keep the record at about
+    /// 19.5 KB (each layer's escaping makes the text grow faster than linearly,
+    /// so the layer count stays small); the test asserts the size.
     #[test]
-    fn checksummed_record_with_hundreds_of_nested_marker_layers_is_refused() {
-        const LAYERS: usize = 400;
-        let layer = r#"{"$serde_json::private::RawValue":"0","a":"#;
-        let payload = format!("{}0{}", layer.repeat(LAYERS), "}".repeat(LAYERS));
+    fn checksummed_record_with_nested_marker_layers_is_refused() {
+        const LAYERS: usize = 12;
+        const BRACKETS: usize = 120;
+        let marker = "$serde_json::private::RawValue";
+        let escape = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+        let mut payload = format!(r#"{{"{marker}":"0"}}"#);
+        for _ in 1..LAYERS {
+            let text = format!("{}{payload}{}", "[".repeat(BRACKETS), "]".repeat(BRACKETS));
+            payload = format!(r#"{{"{marker}":"{}"}}"#, escape(&text));
+        }
         let json = format!(
             r#"{{"seq":1,"incarnation":5,"time":1000,"events":[{{"seq":1,"time":1000,"object":"thread-1","kind":"change","payload":{payload}}}],"call":null}}"#
         );
-        assert!(json.len() < 100_000, "{} bytes", json.len());
+        assert!(
+            json.len() > 10_000 && json.len() < 100_000,
+            "{} bytes",
+            json.len()
+        );
         let mut line = format!(
             "{VERSION} {:08x} {:08x} ",
             json.len(),

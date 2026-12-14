@@ -45,10 +45,18 @@ fn marker_as_a_second_key_in_the_text_is_accepted() {
     assert_eq!(error.data().map(RawJson::get), Some(data.as_str()));
 }
 
-/// The marker written with a `$` escape for `$` is the same key: refused.
+/// The marker with its `$` written as the JSON escape for U+0024 (backslash, `u`,
+/// `0`, `0`, `2`, `4`) is the same key: refused.
 #[test]
 fn marker_written_with_a_dollar_escape_is_refused() {
-    let data = r#"{"$serde_json::private::RawValue":1}"#;
+    // A normal string, so that the backslash is really in the text.
+    let data = "{\"\\u0024serde_json::private::RawValue\":1}";
+    assert!(data.contains('\\') && !data.contains('$'), "{data}");
+    assert!(
+        data.as_bytes()
+            .windows(6)
+            .any(|window| window == *b"\\u0024")
+    );
     assert!(RawJson::from_text(data.to_owned()).is_err());
     assert!(serde_json::from_str::<Error>(&error_with_data(data)).is_err());
 }

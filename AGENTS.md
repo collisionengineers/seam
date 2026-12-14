@@ -30,7 +30,8 @@ test is kept and named individually.
    keep the head they read, and a head that changes after the final approval voids it.
 8. Only after that approval the track's lead squash-merges. Never the author, and never in a
    checkout that running agents use. Work that the lead itself wrote is merged by the lead after a GPT
-   Astra or a Gemini Neon reviewer has read the exact head and approved it.
+   Astra or a Gemini Neon reviewer has read the exact head and approved it; that read is added to
+   the reviews above and replaces none of them.
 
 The state of review is a label: `review:glm`, `review:gpt`, `review:final`.
 
@@ -137,6 +138,7 @@ From [02](plans/02-repo-and-toolchain.md#rules-for-code), which also says how to
 
 ## Outward actions
 
-You may push your branch and open pull requests in this repository. You may not merge your own work,
+You may push your branch and open pull requests in this repository. You may not merge your own work
+(the lead's own work is the one exception, as step 8 of the unit of work says),
 publish releases, change repository settings, add secrets or collaborators, or touch other
 repositories: those are the owner's.

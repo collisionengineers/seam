@@ -73,6 +73,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install
+      - name: Lint portable crates on Windows
+        run: cargo clippy --workspace --exclude xtask --all-targets --locked -- -D warnings
       - name: Build and test portable crates
         run: cargo test --workspace --exclude xtask --locked
 

@@ -947,10 +947,11 @@ fn pipelined_refusals_case(refusals: u32) -> u64 {
 
 #[test]
 fn late_data_after_pipelined_refusals_is_ignored_past_the_gap_bound() {
-    // Inside the bound nothing is forgotten; past it the oldest gaps are, and
-    // the late frames for stream 1 are counted.
+    // Inside the bound nothing is forgotten; past it the lowest-numbered gaps
+    // are, and the late frames for stream 1 are counted.
     assert_eq!(pipelined_refusals_case(127), 0);
-    let _ = pipelined_refusals_case(128);
+    // The late data on stream 1 and the frame the case sends after it.
+    assert_eq!(pipelined_refusals_case(128), 2);
     assert!(pipelined_refusals_case(200) >= 1);
 }
 
@@ -1005,6 +1006,56 @@ fn a_peer_that_makes_gaps_for_ever_never_makes_this_side_forget_an_opened_stream
     );
     refused(
         deliver(&mut b, &frame(3 + 6 * 4_998, DATA, 0, b"x")),
+        &ErrorCode::ProtocolError,
+    );
+}
+
+/// The first gap, stream 3, with 127 gaps remembered and with 128 arisen.
+#[test]
+fn the_128th_gap_forgets_the_lowest_numbered_one() {
+    for (gaps, forgotten) in [(127u32, false), (128, true)] {
+        let mut b = ok(Mux::new(Side::Acceptor, &limits()));
+        // Opens 1, 5, 9, ...: each leaves one gap (3, 7, 11, ...) behind it.
+        for k in 0..=gaps {
+            let id = StreamId(1 + 4 * k);
+            ok(b.accept(id));
+            ok(b.reset(id));
+            b.flush(&mut Vec::new());
+        }
+        assert_eq!(deliver(&mut b, &frame(1, DATA, 0, b"x")), Ok(vec![]));
+        let on_3 = deliver(&mut b, &frame(3, DATA, 0, b"x"));
+        if forgotten {
+            assert_eq!(on_3, Ok(vec![]));
+            assert_eq!(b.late_in_forgotten_gaps(), 2);
+        } else {
+            refused(on_3, &ErrorCode::ProtocolError);
+            assert_eq!(b.late_in_forgotten_gaps(), 0);
+        }
+    }
+}
+
+/// Answers that come back in the reverse of the order of the requests: the
+/// lowest-numbered gap is forgotten, which here is the newest one made.
+#[test]
+fn the_lowest_numbered_gap_goes_even_when_it_was_made_last() {
+    let mut a = ok(Mux::new(
+        Side::Connector,
+        &Limits {
+            max_streams: 10_000,
+            ..limits()
+        },
+    ));
+    let ids: Vec<StreamId> = (0..401).map(|_| ok(a.open())).collect();
+    assert_eq!((ids[0], ids[400]), (StreamId(1), StreamId(801)));
+    // Drop every other one from 799 down to 3: 200 gaps, and 3 is dropped last.
+    for k in (1..400).rev().step_by(2) {
+        ok(a.drop_unopened(ids[k]));
+    }
+    // 3, the gap made last, is forgotten: ignored as late.
+    assert_eq!(deliver(&mut a, &frame(3, DATA, 0, b"x")), Ok(vec![]));
+    // 799, the gap made first, is remembered: a protocol error.
+    refused(
+        deliver(&mut a, &frame(799, DATA, 0, b"x")),
         &ErrorCode::ProtocolError,
     );
 }

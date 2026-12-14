@@ -38,12 +38,12 @@
 //! sorted, non-adjacent inclusive intervals of same-parity numbers, at most 128
 //! intervals per parity. Consecutive opens and out-of-order closes coalesce
 //! into one interval; a skipped or refused number is a gap between intervals.
-//! When more than 128 gaps are outstanding the oldest gap is forgotten, that
-//! is, the two intervals beside it are joined; an opened stream is never
-//! forgotten. So a stream that was opened is always known as opened and a late
+//! At most 127 gaps are remembered: when a 128th arises, the lowest-numbered
+//! gap is forgotten, that is, the two intervals beside it are joined; an opened
+//! stream is never forgotten. So a stream that was opened is always known as opened and a late
 //! frame for it is always ignored, and `protocol_error` "never opened" is only
-//! raised for a number that truly was never opened. The cost: once more than
-//! 128 gaps are outstanding, a frame for one of the oldest forgotten gaps is
+//! raised for a number that truly was never opened. The cost: once 128
+//! gaps have arisen, a frame for one of the forgotten gaps is
 //! ignored as late where it would have been an error. A peer gains nothing by
 //! forcing it, since the frame is dropped either way.
 //! [`Mux::late_in_forgotten_gaps`] counts frames ignored in an interval that
@@ -124,9 +124,10 @@ struct Range {
 ///
 /// A number that was opened is always in an interval. A number that was never
 /// opened (skipped, or refused and dropped) is a gap between two intervals.
-/// When there are more intervals than the bound, the oldest gap, the one
-/// between the two lowest intervals (numbers rise, so the lowest gap is the
-/// oldest), is forgotten: the two intervals are joined. The cost is that a
+/// With the bound of intervals, at most 127 gaps are remembered. When a 128th
+/// gap arises (a 129th interval would be needed), the lowest-numbered gap, the
+/// one between the two lowest intervals, is forgotten: the two intervals are
+/// joined. The cost is that a
 /// frame for a number in a forgotten gap is ignored as late where it would have
 /// been a `protocol_error`; the peer gains nothing, since the frame is dropped
 /// either way. The error "never opened" is only raised for a number that was
@@ -210,7 +211,7 @@ impl OpenedRanges {
         }
     }
 
-    /// Forgets the oldest gaps until the bound holds.
+    /// Forgets the lowest-numbered gaps until the bound holds.
     fn trim(&mut self) {
         while self.ranges.len() > MAX_OPENED_RANGES && self.ranges.len() >= 2 {
             let next = self.ranges.remove(1);
@@ -342,8 +343,8 @@ impl Mux {
     /// interval of opened streams that has had a forgotten gap joined into it
     /// (see the module documentation). Most are frames for streams that were
     /// opened and closed; some may be frames that would have been a
-    /// `protocol_error` had the gap not been forgotten. It is zero until more
-    /// than 128 gaps are outstanding, so a nonzero value is worth a look.
+    /// `protocol_error` had the gap not been forgotten. It is zero until a
+    /// 128th gap arises, so a nonzero value is worth a look.
     #[must_use]
     pub fn late_in_forgotten_gaps(&self) -> u64 {
         self.late_in_forgotten
@@ -942,7 +943,7 @@ mod tests {
         assert!(mux.was_opened(StreamId(5 + 2 * 4_999)));
 
         // Alternating skips and opens beyond MAX_OPENED_RANGES never exceed the
-        // cap and never forget an opened stream; only the oldest gaps go.
+        // cap and never forget an opened stream; only the lowest-numbered gaps go.
         let base = 20_001u32;
         let span = u32::try_from(MAX_OPENED_RANGES).unwrap() + 200;
         for g in 0..span {
@@ -956,7 +957,7 @@ mod tests {
         for g in 0..span {
             assert!(mux.was_opened(StreamId(base + 4 * g)));
         }
-        // The newest gap is still a gap; the oldest was forgotten.
+        // The highest gap is still a gap; the lowest was forgotten.
         let newest_gap = StreamId(base + 4 * (span - 2) + 2);
         assert!(!mux.was_opened(newest_gap));
         assert!(mux.was_opened(StreamId(base + 2)));

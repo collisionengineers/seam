@@ -92,7 +92,7 @@ Today's tmc has six modes (`manual`, `acceptEdits`, `auto`, `bypass`, `plan`, `d
 | `bypass` | `bypass` |
 | `dontAsk` | `ask` with `on_ask: deny` (a profile field: whatever would ask is denied instead, so the agent never stops at a prompt; today's `observer-claude` profile uses it) |
 
-`bypass` is only ever set by a person's explicit choice, per agent, and is recorded. It is a different and weaker guarantee, not a mode of the same one: no sandbox, no asks; the views show it on the agent at all times.
+`bypass` is only ever set by a person's explicit choice, per agent, and is recorded. It is a different and weaker guarantee, not a mode of the same one: no general sandbox and no asks, except that the sensitive-file floor of [35](35-project-secrets.md) still holds — `.env` and credential files stay denied to tools and masked or refused for commands; the views show it on the agent at all times.
 
 In every mode the `net.hosts` list is a hard ceiling: a mode's "ask", and its "allow-list", never make a host that the set does not list reachable, and `17/F4` enforces it so.
 

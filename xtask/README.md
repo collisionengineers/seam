@@ -42,3 +42,4 @@ unknown dependency macros, including attribute macros and derives, name the macr
 An unscanned workspace member needs an entry naming the package and its manifest.
 Build the book with `cargo xtask docs` after setup. Open `target/book/html/index.html`. The full
 `cargo xtask check` builds it too.
+The check enforces the portable dialect in [What the book may contain](../plans/03-documentation.md#what-the-book-may-contain), including its rules for files, includes, links and resources.

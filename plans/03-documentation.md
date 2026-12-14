@@ -42,6 +42,14 @@ CHANGELOG.md                   per release, written for users
 plans/                         these plans; see "From plan to documentation"
 ```
 
+## What the book may contain
+
+The book uses a small, portable dialect so its check can reject broken pages and it can be read from disk. Each chapter appears once in the table of contents. Names use ASCII letters, digits, dots, underscores and hyphens, with lower-case extensions. Pages are Markdown; static HTML and symbolic links under `docs/` are not allowed.
+
+The only directive is a whole-file include. Its file must resolve inside the repository, outside `target/`, `.git/` and `references/`. Includes may use source files elsewhere in the repository; included Markdown fragments live outside `docs/` because each Markdown file there is a chapter. The check refuses cycles and partial includes.
+
+Navigation links use relative book files or existing fragments, or external HTTP, HTTPS and mail addresses. Empty targets, root-relative paths, directories and empty fragments are refused so links work from disk. Loaded resources use relative book files or data addresses, never the network. Their fragments must exist in readable pages or SVG files.
+
 ## Generated reference
 
 `xtask docs` regenerates everything under `docs/reference/` marked as generated and builds the book. `xtask check-generated` runs in CI and fails when the committed files differ from what the code produces. So:
@@ -109,7 +117,7 @@ Each area plan has a "Documentation" section naming its pages. When an area's mi
 
 | ID | Package | Done when |
 |---|---|---|
-| X1 | Book skeleton with the folder layout above, `xtask docs`, CI build | the book builds from an empty workspace |
+| X1 | Book skeleton with the folder layout above, `xtask docs`, CI build | the book builds from an empty workspace; the check enforces [what the book may contain](#what-the-book-may-contain) |
 | X2 | Generators: CLI, protocol, config, tools, actions and commands; `xtask check-generated` in CI, including the comparison with what the running program registers | changing a doc comment without regenerating fails CI; a method registered without a description or permission fails CI |
 | X3 | Doc-test runner for blocks marked runnable, in an isolated temporary home; parser check for illustration blocks | one page with a tested example, one with a tested expected error, one illustration that fails the check when its flag is misspelled |
 | X4 | Skills compiled into the binary, `seam skill list/show`, `seam help`, `seam docs` | works with no network and no files beside the binary |

@@ -25,11 +25,7 @@ pub fn run() -> Result<(), String> {
     let mut chapters = Vec::new();
     source_pages(&root.join("docs"), Path::new(""), &mut chapters)?;
     for chapter in chapters {
-        check_includes(
-            &root.join("docs"),
-            &root.join("docs").join(chapter),
-            &mut Vec::new(),
-        )?;
+        check_includes(&root, &root.join("docs").join(chapter), &mut Vec::new())?;
     }
     let output = root.join("target/book");
     let result = system::command(MDBOOK.name)
@@ -40,7 +36,7 @@ pub fn run() -> Result<(), String> {
     let stderr = String::from_utf8_lossy(&result.stderr);
     print!("{}", String::from_utf8_lossy(&result.stdout));
     eprint!("{stderr}");
-    if !result.status.success() || stderr.lines().any(|line| line.contains("ERROR")) {
+    if mdbook_failed(result.status.success(), &stderr) {
         return Err(format!("mdbook build failed: {}\n{stderr}", result.status));
     }
     check(&root.join("docs"), &output)?;
@@ -48,12 +44,24 @@ pub fn run() -> Result<(), String> {
     Ok(())
 }
 
+fn mdbook_failed(success: bool, stderr: &str) -> bool {
+    !success
+        || stderr
+            .lines()
+            .any(|line| line.trim_start().starts_with("ERROR "))
+}
+
 fn check_includes(root: &Path, path: &Path, stack: &mut Vec<PathBuf>) -> Result<(), String> {
     let root = root.canonicalize().map_err(|error| error.to_string())?;
     let file = path
         .canonicalize()
         .map_err(|error| format!("{}:1: {error}", path.display()))?;
-    if !file.starts_with(&root) || !file.is_file() {
+    if !file.starts_with(&root)
+        || ["target", ".git", "references"]
+            .iter()
+            .any(|name| file.starts_with(root.join(name)))
+        || !file.is_file()
+    {
         return Err(format!(
             "{}:1: include leaves the book or is not a file",
             path.display()
@@ -72,35 +80,63 @@ fn check_includes(root: &Path, path: &Path, stack: &mut Vec<PathBuf>) -> Result<
     while let Some(start) = text[offset..].find("{{") {
         let start = offset + start;
         if start > 0 && text.as_bytes()[start - 1] == b'\\' && text[start..].starts_with("{{#") {
-            offset = start + 2;
-            continue;
+            let end_line = text[start..]
+                .find('\n')
+                .map_or(text.len(), |end| start + end);
+            if let Some(end) = text[start..end_line].rfind("}}") {
+                offset = start + end + 2;
+                continue;
+            }
         }
         let directive = text[start + 2..].trim_start();
         let Some(directive) = directive.strip_prefix('#') else {
-            offset = start + 2;
+            offset = start + 1;
             continue;
         };
-        let Some(end) = directive.find("}}") else {
-            break;
+        let name_len = directive
+            .bytes()
+            .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+            .count();
+        let (name, rest) = directive.split_at(name_len);
+        if name.is_empty() || !rest.starts_with(char::is_whitespace) {
+            offset = start + 1;
+            continue;
+        }
+        let Some(end) = rest.find('}') else {
+            offset = start + 1;
+            continue;
         };
+        if !rest[end..].starts_with("}}") {
+            offset = start + 1;
+            continue;
+        }
+        let body = rest[..end].trim();
+        if body.is_empty() {
+            offset = start + 1;
+            continue;
+        }
         let line = text[..start].bytes().filter(|byte| *byte == b'\n').count() + 1;
-        let mut words = directive[..end].split_whitespace();
-        if matches!(
-            words.next(),
-            Some("include" | "rustdoc_include" | "playground" | "playpen")
-        ) {
-            let argument = words
-                .next()
-                .unwrap_or_default()
-                .split(':')
-                .next()
-                .unwrap_or_default();
-            let target = file.parent().unwrap_or(&root).join(argument);
+        {
+            let mut words = body.split_whitespace();
+            let argument = words.next().unwrap_or_default();
+            if name != "include" || argument.contains(':') || words.next().is_some() {
+                return Err(format!(
+                    "{}:{line}: unsupported directive {name}",
+                    file.display()
+                ));
+            }
+            // mdBook resolves nested includes from the path used to reach the
+            // file, which may differ from its canonical path through a symlink.
+            let target = path.parent().unwrap_or(&root).join(argument);
             let canonical = target.canonicalize();
             if argument.is_empty()
-                || !canonical
-                    .as_ref()
-                    .is_ok_and(|path| path.starts_with(&root) && path.is_file())
+                || !canonical.as_ref().is_ok_and(|path| {
+                    path.starts_with(&root)
+                        && !["target", ".git", "references"]
+                            .iter()
+                            .any(|name| path.starts_with(root.join(name)))
+                        && path.is_file()
+                })
             {
                 return Err(format!(
                     "{}:{}: include {argument:?} is not a file inside the book",
@@ -112,7 +148,7 @@ fn check_includes(root: &Path, path: &Path, stack: &mut Vec<PathBuf>) -> Result<
                 return Err(format!("{}:{line}: {error}", file.display()));
             }
         }
-        offset = text.len() - directive.len() + end + 2;
+        offset = text.len() - rest.len() + end + 2;
     }
     stack.pop();
     Ok(())
@@ -124,7 +160,33 @@ fn source_pages(source: &Path, directory: &Path, pages: &mut Vec<PathBuf>) -> Re
     for entry in fs::read_dir(&path).map_err(error)? {
         let entry = entry.map_err(error)?;
         let relative = directory.join(entry.file_name());
-        if entry.file_type().map_err(error)?.is_dir() {
+        let kind = entry.file_type().map_err(error)?;
+        if kind.is_symlink() {
+            return Err(format!(
+                "{}: symbolic links are not allowed",
+                source.join(&relative).display()
+            ));
+        }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            || Path::new(name.as_ref()).extension().is_some_and(|ext| {
+                ext.to_string_lossy()
+                    .bytes()
+                    .any(|b| b.is_ascii_uppercase())
+            })
+            || relative
+                .extension()
+                .is_some_and(|ext| ext == "html" || ext == "htm")
+        {
+            return Err(format!(
+                "{}: unsupported book filename",
+                source.join(&relative).display()
+            ));
+        }
+        if kind.is_dir() {
             source_pages(source, &relative, pages)?;
         } else if relative != Path::new("SUMMARY.md")
             && relative
@@ -146,7 +208,11 @@ fn check(source: &Path, output: &Path) -> Result<(), String> {
     let html = output.join("html");
     check_toc(&html.join("toc.html"))?;
     for chapter in chapters {
-        check_includes(source, &source.join(&chapter), &mut Vec::new())?;
+        check_includes(
+            source.parent().unwrap_or(source),
+            &source.join(&chapter),
+            &mut Vec::new(),
+        )?;
         // The Markdown renderer only emits chapters that mdBook loaded from
         // SUMMARY.md. The HTML renderer also emits assets and landing pages.
         if !output.join("markdown").join(&chapter).is_file() {
@@ -245,20 +311,41 @@ impl Page {
                 .count()
                 + 1;
             page.anchors.extend(attribute(b"id"));
-            match tag.name.as_slice() {
-                b"a" => {
-                    page.anchors.extend(attribute(b"name"));
-                    page.links
-                        .extend(attribute(b"href").map(|link| (link, false, line)));
+            let navigation = matches!(tag.name.as_slice(), b"a" | b"area");
+            if tag.name.as_slice() == b"a" {
+                page.anchors.extend(attribute(b"name"));
+            }
+            page.links
+                .extend(attribute(b"href").map(|link| (link, !navigation, line)));
+            for name in [b"xlink:href".as_slice(), b"src", b"poster", b"data"] {
+                page.links
+                    .extend(attribute(name).map(|link| (link, true, line)));
+            }
+            if let Some(srcset) = attribute(b"srcset") {
+                let mut rest = srcset.as_str();
+                if rest.trim().is_empty() {
+                    page.links.insert((String::new(), true, line));
                 }
-                b"area" => page
-                    .links
-                    .extend(attribute(b"href").map(|link| (link, false, line))),
-                b"img" => {
-                    page.links
-                        .insert((attribute(b"src").unwrap_or_default(), true, line));
+                while !rest.is_empty() {
+                    rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == ',');
+                    if rest.is_empty() {
+                        break;
+                    }
+                    let end = if rest.starts_with("data:") {
+                        rest.find(char::is_whitespace).unwrap_or(rest.len())
+                    } else {
+                        rest.find(|c: char| c.is_ascii_whitespace() || c == ',')
+                            .unwrap_or(rest.len())
+                    };
+                    let comma_terminated = rest[..end].ends_with(',');
+                    let link = rest[..end].trim_end_matches(',');
+                    page.links.insert((link.to_owned(), true, line));
+                    rest = &rest[end..];
+                    if comma_terminated || rest.starts_with(',') {
+                        continue;
+                    }
+                    rest = rest.find(',').map_or("", |position| &rest[position + 1..]);
                 }
-                _ => {}
             }
         }
         Ok(page)
@@ -273,15 +360,39 @@ fn check_link(
     image: bool,
 ) -> Result<(), String> {
     let link = link.trim();
-    if link.starts_with("//") && !link.starts_with("///")
-        || has_scheme(link) && !link.to_ascii_lowercase().starts_with("file:")
-    {
-        return Ok(());
-    }
-    if has_scheme(link) || link.starts_with('/') || link.contains('\\') {
+    if link.starts_with('/') || link.contains('\\') {
         return Err("local or absolute URL is not supported".into());
     }
+    if image && link.starts_with("data:") {
+        return Ok(());
+    }
+    if !image {
+        if let Some(address) = link
+            .strip_prefix("https://")
+            .or_else(|| link.strip_prefix("http://"))
+        {
+            let host = address.split(['/', '?', '#']).next().unwrap_or_default();
+            return if host.is_empty() || host.chars().any(char::is_whitespace) {
+                Err("external URL has no host".into())
+            } else {
+                Ok(())
+            };
+        }
+        if let Some(address) = link.strip_prefix("mailto:") {
+            return if address.is_empty() {
+                Err("empty mail address".into())
+            } else {
+                Ok(())
+            };
+        }
+    }
+    if has_scheme(link) {
+        return Err("unsupported URL scheme".into());
+    }
     let (url_path, fragment) = link.split_once('#').unwrap_or((link, ""));
+    if link.contains('#') && fragment.is_empty() {
+        return Err("empty fragment".into());
+    }
     let url_path = url_path.split('?').next().unwrap_or_default();
     if url_path.is_empty() && (image || fragment.is_empty()) {
         return Err("empty target".into());
@@ -320,8 +431,9 @@ fn check_link(
         return Err("link leaves the book".into());
     }
     if !fragment.is_empty()
-        && !fragment.eq_ignore_ascii_case("top")
-        && target.extension().is_some_and(|ext| ext == "html")
+        && target
+            .extension()
+            .is_some_and(|ext| ext == "html" || ext == "svg")
     {
         let decoded = percent_decode_str(fragment)
             .decode_utf8()
@@ -373,6 +485,16 @@ fn has_scheme(link: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_mdbook_error_level_and_exit_status() {
+        assert!(!mdbook_failed(true, " INFO path/ERROR/book\n"));
+        assert!(mdbook_failed(
+            true,
+            " INFO start\n ERROR Error updating include\n"
+        ));
+        assert!(mdbook_failed(false, " INFO stopped\n"));
+    }
 
     fn fixture(root: &Path, html: &str) -> Result<(), String> {
         let source = root.join("docs");

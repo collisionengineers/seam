@@ -1,4 +1,4 @@
-prompt|rowan@build:~/seam$ cargo check --workspace
+prompt|u@build:~/seam$ cargo check --workspace
 progress|    Checking seam-base v0.0.0 (/home/u/seam/crates/seam-base)
 progress|    Checking seam-proto v0.0.0 (/home/u/seam/crates/seam-proto)
 progress|    Checking seam-vt v0.0.0 (/home/u/seam/crates/seam-vt)
@@ -9,16 +9,16 @@ plain|   |     let cursor = screen.cursor();
 plain|   |         ^^^^^^ help: prefix the name with an underscore
 plain|   |
 progress|    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.37s
-prompt|rowan@build:~/seam$ ls -lh --color=always target/debug
+prompt|u@build:~/seam$ ls -lh --color=always target/debug
 plain|total 3.2M
-listing|drwxr-xr-x  12 rowan staff 4.0K Dec  7 09:08 build
-listing|drwxr-xr-x  37 rowan staff  20K Dec  7 09:08 deps
-listing|-rw-r--r--   1 rowan staff  19K Dec  7 09:08 libseam_vt.rlib
-listing|-rwxr-xr-x   1 rowan staff 3.1M Dec  7 09:08 seam
-prompt|rowan@build:~/seam$ git status --short
+listing|drwxr-xr-x  12 u staff 4.0K Dec  7 09:08 build
+listing|drwxr-xr-x  37 u staff  20K Dec  7 09:08 deps
+listing|-rw-r--r--   1 u staff  19K Dec  7 09:08 libseam_vt.rlib
+listing|-rwxr-xr-x   1 u staff 3.1M Dec  7 09:08 seam
+prompt|u@build:~/seam$ git status --short
 warning| M crates/seam-vt/src/grid/mod.rs
 listing|?? notes/日本語.txt
-prompt|rowan@build:~/seam$ cargo test -p seam-vt
+prompt|u@build:~/seam$ cargo test -p seam-vt
 progress|    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
 plain|     Running tests/grid.rs (target/debug/deps/grid-7f24b30{run})
 plain|
@@ -30,7 +30,7 @@ plain|
 plain|failures:
 plain|    spilled_style_masks_attributes_before_comparing
 error|test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured
-prompt|rowan@build:~/seam$ git diff --stat
+prompt|u@build:~/seam$ git diff --stat
 plain| crates/seam-vt/src/grid/mod.rs | 17 +++++++++++------
 plain| crates/seam-vt/tests/grid.rs  | 23 +++++++++++++++++++++++
 plain| 2 files changed, 34 insertions(+), 6 deletions(-)

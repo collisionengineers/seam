@@ -157,7 +157,7 @@ There are no gates. Every move is a line in the ticket's thread. **Dependents do
 | **Since I last looked** | Deterministic, no model call: tickets created, moved, closed or reopened; answers given; new posts by thread, since this person's last presence (`23/V2`). It can be copied as Markdown. |
 | **Needs you** (`23/V3`, amended by A5) | Entries carry board and ticket. |
 
-Actions come from keys in the pane and from `/task` commands (`26/U7`). They do not use the pane menu (`26/U2`), which waits on `13/T8` and `18/T12`, nor view panes (`13/T11`), which wait on `23/V9`.
+Actions come from keys in the pane and from `/task` commands registered by `31/A8` on `26/U7`. This path works without the pane menu (`26/U2`) or the cross-node views (`13/T11`).
 
 ### Derived state
 
@@ -263,7 +263,7 @@ There is no new crate beyond `seam-team`, and `31/A1` creates that one, with its
 
 ## Work packages
 
-The first slice is **13 packages: one in M2 and twelve at the start of M3a.** It needs no `18/T` package, no M4 or M5 package and no pane menu (`26/U2`). It totals 25 to 33 agent-days by the rows below, about two weeks with three agents. The image part (`15/L25`, A9 and the read path of `27/K1a`) is 4 to 6 of them. It is built on two tracks: `27/K1a`, A1 to A6 and A10 on the team track, ahead of `18/T1`, and A7 and A8 on the surface track. `17/F5` (M2) is a need of `14/A12` and is not counted in the slice. No package needs one of a later milestone, and the slice adds no fault to the dependency list of the status assessment (J2). Two existing faults lie under packages the slice needs: `26/U1` ↔ `16/C7` ↔ `13/T5` (under `26/U7`, which A8 needs) and `13/T9` ↔ `26/U9` (under A7's answer buttons). Both are on issue #65 and are fixed there. `14/A12` waits for neither: it is tested with a scripted client against `approval/respond`, and the card of `13/T9` and `26/U9` draws it later.
+The first slice is **13 packages: one in M2 and twelve at the start of M3a.** It needs no `18/T` package, no M4 or M5 package and no pane menu (`26/U2`). It totals 25 to 33 agent-days by the rows below, about two weeks with three agents. The image part (`15/L25`, A9 and the read path of `27/K1a`) is 4 to 6 of them. It is built on two tracks: `27/K1a`, A1 to A6 and A10 on the team track, ahead of `18/T1`, and A7 and A8 on the surface track. `17/F5` (M2) is a need of `14/A12` and is not counted in the slice. The M1 registry `26/U1` supplies `13/T5` before `16/C7` adds live settings. `14/A12` tests `approval/respond` with a scripted client. `13/T9` implements the cards and `26/U9` tests their interactions for A7. A8 adds board commands on `26/U7`.
 
 ### The first slice (14/A12 in M2, the rest M3a)
 
@@ -341,7 +341,7 @@ Book: `docs/concepts/boards.md` (board, ticket, post, question and the six state
 |---|---|
 | The first slice is 13 packages and could crowd out the team packages in M3a | M3 is split ([04](../04-roadmap.md)): the capacity gate of N24 first, then the slice, which needs no `18/T` package; its team-track packages run ahead of `18/T1` and A7 and A8 on the surface track. A10 is the exit check |
 | Which board does a team created without `--board` use? The design says legacy `task_*` act on the team's board but not how a board-less team gets one | decided in B1: the board of the folder the team starts in, else a new board named for the team; B1's test covers both |
-| Package-table changes create an invalid dependency for this area's slices | the plan check validates the tables before `02/S2` imports them. This area adds none. A12 is tested without the transcript, so the `13/T9` ↔ `26/U9` cycle does not block it; A7 and A8 wait for their cycles to be fixed |
+| Package-table changes create an invalid dependency for this area's slices | The plan check validates the tables before `02/S2` imports them. A7 needs `26/U9` and A8 needs A7 and `26/U7`. Both paths are acyclic. |
 | A5 amends `23/V3`, which has its own package | V3 is built first (M2); A5's row extends its test. A5 waits for V3 (V3 is M2, A5 is M3a); AGENTS.md has one package, one issue, one pull request |
 | The local wake limit is a stand-in for `27/K13` | A3 uses it; when K13 lands the limit becomes its budget and A3's test moves with it |
 | Guests see the board only through B6 (M4) | until then, a guest in a team uses the legacy `task_*` on the team's board (B1); nothing is promised to a standalone guest |

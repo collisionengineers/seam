@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use crate::Error;
 use crate::frame::{Boundary, StreamId};
-use crate::hello::{Limits, MAX_FRAME_BYTES};
+use crate::hello::{Capability, Limits, MAX_FRAME_BYTES};
 use crate::mux::{Event, Mux, Side};
 
-use super::{Call, Connection, QUEUE};
+use super::{Call, Connection, Method, QUEUE};
 
 /// Socket inactivity allowed while control waits.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -59,7 +59,7 @@ impl Partial {
 }
 
 pub(super) struct Writer {
-    mux: Mux,
+    pub(super) mux: Mux,
     clock: Box<dyn Fn() -> Duration + Send + Sync>,
     timeout: Duration,
     deadline: Option<Duration>,
@@ -106,7 +106,7 @@ impl Writer {
     }
 
     pub(super) fn reply_count(&self) -> usize {
-        self.replies.len()
+        self.replies.len() + usize::from(self.partial.reply.is_some())
     }
 
     pub(super) fn answering(&self, id: u64) -> bool {
@@ -131,16 +131,18 @@ impl Writer {
 
     pub(super) fn queue(&mut self, frame: Control) -> Result<(), Error> {
         if self.control.len() >= QUEUE {
-            return Err(Error::internal("control queue full"));
+            return Err(Error::would_block("control queue full"));
         }
         self.control.push_back(frame);
         self.arm();
         Ok(())
     }
 
-    pub(super) fn cancel(&mut self, id: u64) {
+    pub(super) fn withdraw(&mut self, id: u64) -> bool {
+        let len = self.control.len();
         self.control.retain(|c| c.request != Some(id));
         self.arm();
+        self.control.len() != len
     }
 
     // Publications arrive in commit order. A barrier holds back later events
@@ -170,7 +172,9 @@ impl Writer {
 
     fn write(&mut self, write: impl FnOnce(&[u8]) -> usize) -> Result<usize, Error> {
         self.check()?;
-        let n = self.step(write)?;
+        let n = self.step(write).inspect_err(|error| {
+            self.closed = Some(error.clone());
+        })?;
         if n > 0 {
             self.deadline = None;
         }
@@ -305,26 +309,50 @@ impl<T> Connection<T> {
         }
     }
 
-    /// Reserve a stream before sending its open request. As in [`Mux::open`],
-    /// wait for acceptance before sending anything on it.
-    ///
-    /// # Errors
-    ///
-    /// A closed connection, stream limit or exhausted stream numbers.
-    pub fn open(&mut self) -> Result<StreamId, Error> {
-        self.check()?;
-        self.writer.mux.open()
+    /// How many data streams this connection holds, including pending opens.
+    #[must_use]
+    pub fn streams(&self) -> usize {
+        self.writer.mux.streams()
     }
 
-    /// Release a refused or unsent open request without a wire reset.
+    /// The mux's count of late frames in intervals with forgotten gaps.
+    #[must_use]
+    pub fn late_in_forgotten_gaps(&self) -> u64 {
+        self.writer.mux.late_in_forgotten_gaps()
+    }
+
+    /// Reserve a stream and queue its open request as one operation. The
+    /// builder names the stream in the parameters. A successful response
+    /// confirms acceptance. On cancellation the connection owns cleanup.
     ///
     /// # Errors
     ///
-    /// A closed connection or [`Mux::drop_unopened`] error.
-    pub fn drop_unopened(&mut self, stream: StreamId) -> Result<(), Error> {
+    /// Stream or request limits, a closed connection, exhausted IDs, queue
+    /// pressure or invalid parameters.
+    pub fn open<M: Method>(
+        &mut self,
+        params: impl FnOnce(StreamId) -> M::Params,
+        requires: &[Capability],
+    ) -> Result<(StreamId, u64), Error>
+    where
+        T: From<M::Result>,
+    {
         self.check()?;
-        self.writer.mux.drop_unopened(stream)?;
-        self.writer.data.retain(|d| d.stream != stream);
+        let stream = self.writer.mux.open()?;
+        match self.start::<M>(&params(stream), requires, Some(stream)) {
+            Ok(id) => Ok((stream, id)),
+            Err(error) => {
+                self.writer.mux.drop_unopened(stream)?;
+                Err(error)
+            }
+        }
+    }
+
+    fn check_stream(&mut self, stream: StreamId) -> Result<(), Error> {
+        self.check()?;
+        if self.pending.values().any(|p| p.opening == Some(stream)) {
+            return Err(Error::invalid_params("stream open is still pending"));
+        }
         Ok(())
     }
 
@@ -344,7 +372,7 @@ impl<T> Connection<T> {
     ///
     /// A closed connection, unknown stream or window overflow.
     pub fn grant(&mut self, stream: StreamId, bytes: u32) -> Result<(), Error> {
-        self.check()?;
+        self.check_stream(stream)?;
         self.writer.mux.grant(stream, bytes)
     }
 
@@ -364,7 +392,7 @@ impl<T> Connection<T> {
     ///
     /// A closed connection or unknown stream.
     pub fn reset(&mut self, stream: StreamId) -> Result<(), Error> {
-        self.check()?;
+        self.check_stream(stream)?;
         self.writer.mux.reset(stream)?;
         self.writer.data.retain(|d| d.stream != stream);
         Ok(())
@@ -384,7 +412,7 @@ impl<T> Connection<T> {
         bytes: &[u8],
         boundary: Boundary,
     ) -> Result<bool, Error> {
-        self.check()?;
+        self.check_stream(stream)?;
         if bytes.len() as u64 > MAX_FRAME_BYTES || (bytes.is_empty() && boundary != Boundary::End) {
             return Err(Error::invalid_params("invalid chunk size"));
         }
@@ -402,5 +430,38 @@ impl<T> Connection<T> {
             boundary,
         });
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_framing_failure_while_writing_is_terminal() {
+        let limits = Limits {
+            max_frame_bytes: 256,
+            max_json_depth: 4,
+            max_message_bytes: 256,
+            max_streams: 1,
+            max_subscriptions: 1,
+            max_requests: 1,
+            key_retention_seconds: 1,
+        };
+        let mut writer = Writer::new(Side::Connector, &limits, || Duration::ZERO).unwrap();
+        // Inject a bad frame below the dispatch encoder.
+        writer
+            .queue(Control {
+                request: None,
+                object: None,
+                after: None,
+                bytes: vec![],
+            })
+            .unwrap();
+        let error = writer.write(|_| panic!()).unwrap_err();
+        assert_eq!(error.code(), &crate::ErrorCode::InvalidParams);
+        writer.control.clear();
+        assert_eq!(writer.check(), Err(error.clone()));
+        assert_eq!(writer.write(|_| panic!()), Err(error));
     }
 }

@@ -1,4 +1,5 @@
-{"id":1,"method":"test/read","params":10}
-{"id":2,"method":"test/read","params":20}
-{"id":1,"result":11}
-{"id":2,"result":21}
+{"from":"client","message":{"id":1,"method":"test/read","params":10}}
+{"from":"client","message":{"id":2,"method":"test/read","params":20}}
+{"from":"client","cancel":1}
+{"suppress":true,"from":"node","message":{"id":1,"result":11}}
+{"from":"node","message":{"id":2,"result":21}}

@@ -29,13 +29,19 @@ The caller supplies the authenticated principal. Per-object authorisation belong
   to `publish` on each interested connection, including the origin. Only that connection waits for
   the reply, and later events of the same object stay behind the waiting event. An independent
   question never needs answering before a response can go out.
-- `cancel` withdraws an unsent call or stops waiting for a sent one. Once a frame has started, its
-  message finishes. A cancelled ID is never reused. A caller that needs to learn what committed
-  follows rule 5. There is no cancellation method on the wire.
-- The connection reserves 64 replies separately from 64 ordinary control messages and tracks up to
-  64 outbound requests. Check `has_room` for inbound calls and retry a refused enqueue in order.
+- `cancel` reports `Withdrawn` if nothing left and `Abandoned` if any byte left. An abandoned
+  message finishes and still counts until the response is checked and discarded once. IDs are
+  never reused. Use `open` to bind a stream to its request. Withdrawal releases its reservation.
+  After abandonment, a successful open is reset and a refusal releases the reservation locally.
+  To learn what committed, follow rule 5. There is no cancellation method on the wire.
+- `hello.limits.max_requests` bounds requests in flight in each direction (1 to 64, default 64).
+  Keep reading and dispatching even when `has_room` is false. The peer gets `limit_exceeded`
+  for excess requests. Responses, notifications and stream control keep moving. The writer
+  reserves 64 excess replies separately from handler replies and 64 ordinary control messages.
+  If a local queue fills, retry that enqueue after writes on `would_block`.
   A subscription here is a slot for accounting and object order. P4 handles lag and resync.
-  `max_json_depth` counts open objects and arrays, including the envelope. A message dropped by
+  `max_json_depth` counts open objects and arrays, including the envelope (4 to 128).
+  Automatic replies fit in the minimum 256 bytes. A message dropped by
   the mux for size has no usable ID. Its local `limit_exceeded` leaves the connection open.
 - Drive `write` until zero. The callback returns bytes actually accepted by the transport. Resume
   on readiness, credit or new work, and call `check` at `deadline` even if the socket never wakes.
@@ -44,9 +50,9 @@ The caller supplies the authenticated principal. Per-object authorisation belong
   or a batch of up to one credit or reset per stream.
 
 `tests/dispatch.rs` drives this API with an in-memory transport and an injected clock. The
-[JSONL transcripts](../../tests/protocol/) are wire messages in order. For unknown methods and
-capabilities they are one request and its reply. The other two are two requests followed by two
-replies. In the cancellation transcript the caller cancels the first after sending both.
+[JSONL transcripts](../../tests/protocol/) give steps in order. Each names the sender in `from`
+and carries the wire `message` or the local request ID to `cancel`. A reply marked `suppress`
+must be checked and discarded without delivery.
 `small_events_to_ten_subscribers` is an opt-in release measurement of JSON encoding, scheduling
 and framing on one thread.
 

@@ -2,8 +2,8 @@
 //!
 //! Supply the limits and features agreed at hello. Feed [mux events](crate::mux::Event)
 //! from [receive](Connection::receive) to the application, passing whole control
-//! messages to [dispatch](Connection::dispatch). Stop feeding calls when
-//! [reply slots](Connection::has_room) run out. Drive [write](Connection::write)
+//! messages to [dispatch](Connection::dispatch). Keep reading at the request
+//! limit so reverse replies still get through. Drive [write](Connection::write)
 //! independently of handlers and arm a timer at [deadline](Connection::deadline).
 //!
 //! A [Method] defines a route. The host's enum `T` collects the different
@@ -22,6 +22,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
+use crate::frame::StreamId;
 use crate::hello::{Capability, Limits, Permission};
 use crate::message::{Failure, Notification, Request, Success};
 use crate::mux::{Side, over};
@@ -30,8 +31,8 @@ use crate::{Error, LimitKind, RawJson, UnsupportedData};
 pub use write::DEFAULT_TIMEOUT;
 use write::{Control, Writer};
 
-/// Bound on each of outstanding requests, reserved replies (including
-/// accepted calls), and ordinary queued control messages per connection.
+/// Ordinary control queue capacity. A separate reserve of the same size
+/// absorbs replies to excess requests beyond the negotiated limit.
 pub const QUEUE: usize = 64;
 
 /// One method definition. A notification uses `()` for its result.
@@ -47,6 +48,21 @@ pub trait Method {
 }
 
 type Decode<T> = fn(&RawValue) -> Result<T, Error>;
+
+struct Pending<T> {
+    decode: Decode<T>,
+    abandoned: bool,
+    opening: Option<StreamId>,
+}
+
+/// What happened to a locally cancelled request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cancellation {
+    /// No byte left, so the request and any reserved stream were removed.
+    Withdrawn,
+    /// At least one byte left. The request counts until its reply arrives.
+    Abandoned,
+}
 
 fn decode<P: DeserializeOwned, T: From<P>>(raw: &RawValue) -> Result<T, Error> {
     serde_json::from_str::<P>(raw.get())
@@ -143,8 +159,8 @@ impl Call {
     }
 }
 
-/// A message for the application. An automatically answered request or a
-/// late response to a cancelled call produces no delivery.
+/// A message for the application. An automatically answered request or the
+/// single validated response to an abandoned call produces no delivery.
 #[derive(Debug)]
 pub enum Delivery<T> {
     /// Authorised request awaiting an answer.
@@ -164,7 +180,12 @@ pub enum Delivery<T> {
         result: Result<T, Error>,
     },
     /// One-way message.
-    Notification(T),
+    Notification {
+        /// Canonical name, including when several methods share a body type.
+        method: &'static str,
+        /// Typed notification data.
+        params: T,
+    },
 }
 
 /// Distinguish omission from a present null, including in `requires`.
@@ -193,13 +214,22 @@ struct Envelope<'a> {
     error: Option<&'a RawValue>,
 }
 
+// On malformed envelopes (for example, two result fields) recover an
+// unambiguous response ID without interpreting a reverse request as a reply.
+#[derive(Deserialize)]
+struct Correlation {
+    id: u64,
+    #[serde(default, deserialize_with = "present")]
+    method: Option<serde::de::IgnoredAny>,
+}
+
 /// One connection, used identically at both ends.
 pub struct Connection<T> {
     writer: Writer,
     limits: Limits,
     capabilities: BTreeSet<Capability>,
     incoming: BTreeMap<u64, Call>,
-    pending: BTreeMap<u64, Decode<T>>,
+    pending: BTreeMap<u64, Pending<T>>,
     last: u64,
     subscriptions: BTreeMap<u64, Arc<str>>,
     last_subscription: u64,
@@ -232,13 +262,15 @@ impl<T> Connection<T> {
         })
     }
 
-    /// Whether another peer request can reserve its answer.
+    /// Whether another peer request can start a handler. Keep reading and
+    /// dispatching while false. Excess requests receive `limit_exceeded`.
     #[must_use]
     pub fn has_room(&self) -> bool {
-        self.incoming.len() + self.writer.reply_count() < QUEUE
+        ((self.incoming.len() + self.writer.reply_count()) as u64) < self.limits.max_requests
     }
 
-    /// Queue a request and remember how to decode its reply.
+    /// Queue a request and remember how to decode its reply. For a request
+    /// opening a stream use [`Self::open`] so cancellation releases it.
     ///
     /// # Errors
     ///
@@ -251,9 +283,21 @@ impl<T> Connection<T> {
     where
         T: From<M::Result>,
     {
+        self.start::<M>(params, requires, None)
+    }
+
+    fn start<M: Method>(
+        &mut self,
+        params: &M::Params,
+        requires: &[Capability],
+        opening: Option<StreamId>,
+    ) -> Result<u64, Error>
+    where
+        T: From<M::Result>,
+    {
         self.check()?;
-        if self.pending.len() >= QUEUE {
-            return Err(Error::internal("too many outstanding requests"));
+        if self.pending.len() as u64 >= self.limits.max_requests {
+            return Err(over(LimitKind::Requests, self.limits.max_requests));
         }
         let id = self
             .last
@@ -272,19 +316,39 @@ impl<T> Connection<T> {
             bytes,
         })?;
         self.last = id;
-        self.pending.insert(id, decode::<M::Result, T>);
+        self.pending.insert(
+            id,
+            Pending {
+                decode: decode::<M::Result, T>,
+                abandoned: false,
+                opening,
+            },
+        );
         Ok(id)
     }
 
     /// Stop waiting. Withdraw a request if no byte has gone out. Otherwise
-    /// finish its framing and ignore the late response. No ID is reused and
-    /// cancellation makes no claim about whether a mutation committed.
-    pub fn cancel(&mut self, id: u64) -> bool {
-        if self.check().is_ok() && self.pending.remove(&id).is_some() {
-            self.writer.cancel(id);
-            true
+    /// finish its framing, check the late response once and discard it.
+    /// Returns `None` for an unknown, completed or already cancelled ID.
+    /// Cancellation makes no claim about whether a mutation committed.
+    ///
+    /// # Errors
+    ///
+    /// A closed connection or failure releasing an unused stream.
+    pub fn cancel(&mut self, id: u64) -> Result<Option<Cancellation>, Error> {
+        self.check()?;
+        let Some(pending) = self.pending.get_mut(&id).filter(|p| !p.abandoned) else {
+            return Ok(None);
+        };
+        if self.writer.withdraw(id) {
+            if let Some(stream) = pending.opening {
+                self.writer.mux.drop_unopened(stream)?;
+            }
+            self.pending.remove(&id);
+            Ok(Some(Cancellation::Withdrawn))
         } else {
-            false
+            pending.abandoned = true;
+            Ok(Some(Cancellation::Abandoned))
         }
     }
 
@@ -392,7 +456,8 @@ impl<T> Connection<T> {
         self.finish(call, bytes)
     }
 
-    /// Queue an error response.
+    /// Queue an error response. An encoding failure leaves the reservation
+    /// intact, so retry with a shorter error.
     ///
     /// # Errors
     ///
@@ -419,7 +484,9 @@ impl<T> Connection<T> {
     /// # Errors
     ///
     /// Closed connection, malformed envelope, rejected notification, duplicate
-    /// live ID, no reply slot (retry after writing), or unencodable error.
+    /// live ID, unsolicited or malformed response, or a limit violation.
+    /// If even the excess-reply reserve fills, `would_block` asks the driver
+    /// to retry this request after writing. Keep processing other traffic.
     /// Message errors leave framing intact.
     pub fn dispatch(
         &mut self,
@@ -431,25 +498,41 @@ impl<T> Connection<T> {
         if bytes.len() as u64 > self.limits.max_message_bytes {
             return Err(over(LimitKind::MessageBytes, self.limits.max_message_bytes));
         }
+        let depth = self.depth(bytes);
         if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+            depth?;
             return Err(Error::invalid_params("expected a message object"));
         }
-        let env: Envelope<'_> = serde_json::from_slice(bytes)
-            .map_err(|_| Error::invalid_params("invalid message envelope"))?;
-        let depth = self.depth(bytes);
-        if let Some(name) = env.method {
+        let Ok(env) = serde_json::from_slice::<Envelope<'_>>(bytes) else {
+            if let Ok(Correlation { id, method: None }) = serde_json::from_slice(bytes) {
+                self.invalid_response(id)?;
+            }
+            depth?;
+            return Err(Error::invalid_params("invalid message envelope"));
+        };
+        if let Some(name) = &env.method {
             if env.result.is_some() || env.error.is_some() {
+                if let Some(id) = env.id {
+                    self.invalid_response(id)?;
+                }
+                depth?;
                 return Err(Error::invalid_params("ambiguous message"));
             }
             if let Some(id) = env.id {
                 if self.incoming.contains_key(&id) || self.writer.answering(id) {
+                    depth?;
                     return Err(Error::invalid_params("duplicate request ID"));
                 }
-                if !self.has_room() {
-                    return Err(Error::internal("no reply slot"));
+                if (self.incoming.len() + self.writer.reply_count()) as u64
+                    >= self.limits.max_requests + QUEUE as u64
+                {
+                    return Err(Error::would_block("excess reply reserve full"));
                 }
             }
             let routed = depth.and_then(|()| {
+                if env.id.is_some() && !self.has_room() {
+                    return Err(over(LimitKind::Requests, self.limits.max_requests));
+                }
                 self.requires(env.requires)?;
                 let (method, route) = routes
                     .0
@@ -477,7 +560,7 @@ impl<T> Connection<T> {
                         original: RawJson::from_raw(raw.to_owned()),
                     })
                 } else {
-                    Ok(Delivery::Notification(params))
+                    Ok(Delivery::Notification { method, params })
                 }
             });
             return match (env.id, routed) {
@@ -489,28 +572,70 @@ impl<T> Connection<T> {
                 (_, other) => other.map(Some),
             };
         }
+        self.response(&env, depth)
+    }
+
+    fn response(
+        &mut self,
+        env: &Envelope<'_>,
+        depth: Result<(), Error>,
+    ) -> Result<Option<Delivery<T>>, Error> {
         let Some(id) = env.id else {
+            depth?;
             return Err(Error::invalid_params("missing response ID"));
         };
-        if env.params.is_some()
-            || env.requires.is_some()
-            || env.result.is_some() == env.error.is_some()
-        {
-            return Err(Error::invalid_params("invalid response"));
-        }
         if self.writer.unsent(id) {
+            depth?;
             return Err(Error::invalid_params("response before request was sent"));
         }
-        let Some(decode) = self.pending.remove(&id) else {
-            return Ok(None);
+        let Some(pending) = self.pending.remove(&id) else {
+            depth?;
+            return Err(Error::invalid_params(
+                "no request in flight for response ID",
+            ));
         };
-        let result = depth.and_then(|()| match (env.result, env.error) {
-            (Some(raw), _) => decode(raw),
-            (_, Some(raw)) => Err(serde_json::from_str(raw.get())
-                .map_err(|_| Error::invalid_params("invalid error body"))?),
-            _ => Err(Error::invalid_params("missing response body")),
+        // The outer result describes the envelope. A valid peer error belongs
+        // to the application, even when its code happens to be invalid_params.
+        let decoded = depth.and_then(|()| {
+            if env.params.is_some() || env.requires.is_some() {
+                return Err(Error::invalid_params("invalid response"));
+            }
+            match (env.result, env.error) {
+                (Some(raw), None) => (pending.decode)(raw).map(Ok),
+                (None, Some(raw)) if raw.get().starts_with('{') => serde_json::from_str(raw.get())
+                    .map(Err)
+                    .map_err(|_| Error::invalid_params("invalid error body")),
+                _ => Err(Error::invalid_params("invalid response body")),
+            }
         });
-        Ok(Some(Delivery::Response { id, result }))
+        if let Some(stream) = pending.opening {
+            if env.result.is_none() {
+                self.refused_open(stream)?;
+            } else if pending.abandoned || decoded.is_err() {
+                self.reset(stream)?;
+            }
+        }
+        let result = decoded?;
+        Ok((!pending.abandoned).then_some(Delivery::Response { id, result }))
+    }
+
+    fn invalid_response(&mut self, id: u64) -> Result<(), Error> {
+        if !self.writer.unsent(id) {
+            let pending = self.pending.remove(&id);
+            if let Some(stream) = pending.and_then(|p| p.opening) {
+                self.refused_open(stream)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn refused_open(&mut self, stream: StreamId) -> Result<(), Error> {
+        // Credit may already have arrived, or the peer may have reset.
+        // Only an untouched reservation can disappear without a reset.
+        if self.writer.mux.drop_unopened(stream).is_err() {
+            self.writer.mux.reset(stream)?;
+        }
+        Ok(())
     }
 
     fn requires(&self, raw: Option<&RawValue>) -> Result<(), Error> {
@@ -520,6 +645,20 @@ impl<T> Connection<T> {
         requires.retain(|c| !self.capabilities.contains(c));
         if requires.is_empty() {
             return Ok(());
+        }
+        // With the longest request ID the fixed part of this reply is 114
+        // bytes. Charge the encoded names (including quotes and escapes)
+        // and separating commas. Never truncate a name into a different one.
+        let mut remaining = 142;
+        for (index, capability) in requires.iter().enumerate() {
+            let encoded = serde_json::to_vec(capability)
+                .map_err(|_| Error::invalid_params("invalid capability"))?;
+            let size = encoded.len() + usize::from(index > 0);
+            if size > remaining {
+                requires.truncate(index);
+                break;
+            }
+            remaining -= size;
         }
         Err(Error::with_data(
             "unsupported features",

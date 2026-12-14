@@ -159,7 +159,7 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 
 ### M5 · Mesh
 
-M5a static peers and direct links, remote panes and agents, reattach; M5b coordinator, relay, pairing, mail outbox, named ports, node update; M5c hole punching (`20`); `seam node add` through the `ssh` program and plain-sshd panes through it (`21/S1` to `S8`); remote teams (`18/T15a` to `T15c`); cross-node worktree inventory with cleanup rechecked at each node (`18/W4`); cloud jobs at both providers (`18/T17a`, `T17b`); the connect view and its commands (`26/U12`); the nodes view (`23/V9`). `seam-ssh` is created here as the narrow adapter around the `ssh` program; its own wire layer is M7. M5a (static peers, direct authenticated links on addresses that already work) does not wait for gate G2; M5b and M5c do.
+M5a static peers and direct links, remote panes and agents, reattach; M5b coordinator, relay, pairing, mail outbox, named ports, node update; M5c hole punching (`20`); `seam node add` through the `ssh` program and plain-sshd panes through it (`21/S1` to `S8`) and the evaluation of the SSH wire library for M7 (`21/S9`); remote teams (`18/T15a` to `T15c`); cross-node worktree inventory with cleanup rechecked at each node (`18/W4`); cloud jobs at both providers (`18/T17a`, `T17b`); the connect view and its commands (`26/U12`); the nodes view (`23/V9`). `seam-ssh` is created here as the narrow adapter around the `ssh` program; its own wire layer is M7. M5a (static peers, direct authenticated links on addresses that already work) does not wait for gate G2; M5b and M5c do.
 
 - `31/B8a`, `B8b` and `31/B9a` to `B9c` share a board across nodes: replicas, writes that show `pending`, a home that sleeps, `board move`, and promoting a replica under a home epoch. `28/R11` and `R11b` bring phone push with the app closed forward from M8 (N18); they need the coordinator (`20/N6`, `20/N7`).
 - `20/N17` adds the artifacts-only pairing grant, so a PC that can run the `seam` program answers and opens artifacts as any client does, and `32/A5` adds read-only shares through the operator's own proxy for a PC that can run nothing, both M5b ([32](areas/32-artifacts.md)).
@@ -200,7 +200,7 @@ The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, 
 
 ### M7 · ssh, ours
 
-`seam-ssh` with the wire layer the owner chose: server in the node (plain ssh attach, sftp, git, rsync, forwards), client for plain sshd without the `ssh` program, recording, the interoperation and fuzz gates (`21/S10` to `S17`; the wire layer `21/S9` is chosen in M5).
+`seam-ssh` with the wire layer the owner chose: server in the node (plain ssh attach, sftp, git, rsync, forwards), client for plain sshd without the `ssh` program, recording, the interoperation and fuzz gates (`21/S10` to `S17`; `21/S9` evaluates the wire library in M5 for this implementation).
 
 - `30/H11` follows the Git checkpoint spike and adds explicitly coarse whole-turn file history. `30/H13`, `30/H15`, `30/H16`, `30/H16a`, `30/H17`, `30/H18`, `30/H19` and `30/H20` build historical folders and speculative runs over the existing workflow, worktree and hand-over paths.
 

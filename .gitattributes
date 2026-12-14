@@ -1,0 +1,4 @@
+# Generated: the JSON Schemas and pages of the protocol reference are compared byte for byte,
+# so a checkout must not change their line endings.
+docs/src/reference/protocol/schema/*.json text eol=lf
+docs/src/reference/protocol/types-*.md text eol=lf

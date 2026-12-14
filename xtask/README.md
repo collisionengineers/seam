@@ -1,7 +1,9 @@
 # xtask
 
-What it is for: the developer tasks, `cargo xtask doctor | setup | check | docs | fuzz` (`--help` lists them).
+What it is for: the developer tasks, `cargo xtask doctor | setup | check | docs | schema | fuzz` (`--help` lists them).
 Make, `just` and shell scripts are not used in this repository.
+
+`cargo xtask schema [--check]` writes the protocol's JSON Schemas and reference pages (`docs/src/reference/protocol/`) or, with `--check`, fails if they are stale; `cargo xtask check` runs the check. The comparison is also a test of `seam-proto` (`tests/generated.rs`), because the Windows and musl jobs do not run xtask.
 
 `cargo xtask fuzz [--target NAME] [--seconds N] [--seed N]` runs each fuzz target for N seconds,
 600 if not told, in a release build that keeps overflow checks and debug assertions. The targets
@@ -12,7 +14,7 @@ case alone. The targets are seeded, structure-aware random tests, not coverage-g
 need cargo-fuzz and a nightly toolchain, which `setup` does not install yet
 ([#45](https://github.com/collisionengineers/seam/issues/45)).
 
-Must never depend on: any other crate of this workspace, and, in what `doctor` needs, any crate with a
+Must never depend on: any other crate of this workspace but `seam-proto`, which only `schema` uses and only behind the `book` feature that the bootstrap turns off, and, in what `doctor` needs, any crate with a
 build script or a proc macro.
 
 **Why:** `cargo bootstrap-doctor` has to run on a Linux machine that has nothing but rustup. It builds

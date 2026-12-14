@@ -65,6 +65,8 @@ fn steps(fast: bool, nextest: bool) -> Vec<Step> {
 pub fn run(fast: bool) -> Result<(), String> {
     println!("==> plan packages");
     crate::plans::check(&system::root())?;
+    // Before the build: a stale file is the quickest thing to report.
+    crate::schema::check()?;
     let nextest = TOOLS
         .iter()
         .find(|tool| tool.name == "cargo-nextest")

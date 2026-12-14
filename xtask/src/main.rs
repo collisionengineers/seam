@@ -14,6 +14,17 @@ mod doctor;
 mod fuzz;
 mod parse;
 mod plans;
+#[cfg(feature = "book")]
+mod schema;
+#[cfg(not(feature = "book"))]
+mod schema {
+    pub fn run() -> Result<(), String> {
+        Err("schema generation is disabled in the bootstrap build".into())
+    }
+    pub fn check() -> Result<(), String> {
+        run()
+    }
+}
 mod setup;
 mod system;
 mod tools;
@@ -27,6 +38,8 @@ Usage: cargo xtask <task>
 
   doctor          check this machine against what building Seam needs
   setup           install the pinned cargo tools and write .cargo/local.toml; never uses sudo
+  schema [--check]
+                  write the protocol's JSON Schemas and reference pages; --check fails if they are stale
   check [--fast]  run what CI runs; --fast skips the documentation build and cargo-deny
   fuzz [--target NAME] [--seconds N] [--seed N]
                   run each fuzz target for a positive number of seconds (600): proto, vt_parser
@@ -38,6 +51,9 @@ enum Task {
     Doctor,
     Docs,
     Setup,
+    Schema {
+        check: bool,
+    },
     Check {
         fast: bool,
     },
@@ -55,6 +71,8 @@ fn task(args: &[&str]) -> Option<Task> {
         ["doctor"] => Some(Task::Doctor),
         ["docs"] => Some(Task::Docs),
         ["setup"] => Some(Task::Setup),
+        ["schema"] => Some(Task::Schema { check: false }),
+        ["schema", "--check"] => Some(Task::Schema { check: true }),
         ["check"] => Some(Task::Check { fast: false }),
         ["check", "--fast"] => Some(Task::Check { fast: true }),
         ["fuzz", options @ ..] => fuzz_task(options),
@@ -109,6 +127,8 @@ fn main() -> ExitCode {
         Some(Task::Doctor) => doctor::run(),
         Some(Task::Docs) => docs::run(),
         Some(Task::Setup) => setup::run(),
+        Some(Task::Schema { check: false }) => schema::run(),
+        Some(Task::Schema { check: true }) => schema::check(),
         Some(Task::Check { fast }) => check::run(fast),
         Some(Task::Fuzz {
             target,
@@ -142,6 +162,12 @@ mod tests {
         assert_eq!(task(&[]), Some(Task::Help));
         assert_eq!(task(&["doctor"]), Some(Task::Doctor));
         assert_eq!(task(&["docs"]), Some(Task::Docs));
+        assert_eq!(task(&["schema"]), Some(Task::Schema { check: false }));
+        assert_eq!(
+            task(&["schema", "--check"]),
+            Some(Task::Schema { check: true })
+        );
+        assert_eq!(task(&["schema", "--now"]), None);
         assert_eq!(task(&["check"]), Some(Task::Check { fast: false }));
         assert_eq!(task(&["check", "--fast"]), Some(Task::Check { fast: true }));
         assert_eq!(task(&["check", "--quick"]), None);

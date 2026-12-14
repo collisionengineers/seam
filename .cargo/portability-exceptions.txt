@@ -44,6 +44,14 @@
 2026-12-14 #78 os-api std::fs::read_dir xtask/src/plans.rs Plan validation enumerates area plans on the build host.
 2026-12-14 #78 os-api std::fs::read_to_string xtask/src/plans.rs Plan validation reads files from the build host.
 2026-12-14 #78 os-api std::io::stdout@2 xtask/src/plans.rs Plan validation reports its results.
+2026-12-14 #78 os-api std::fs xtask/src/schema.rs Generating the protocol reference reads and writes files of the build host.
+2026-12-14 #78 os-api std::fs::create_dir_all xtask/src/schema.rs Generating the protocol reference reads and writes files of the build host.
+2026-12-14 #78 os-api std::fs::read_dir xtask/src/schema.rs Generating the protocol reference reads and writes files of the build host.
+2026-12-14 #78 os-api std::fs::read_to_string xtask/src/schema.rs Generating the protocol reference reads and writes files of the build host.
+2026-12-14 #78 os-api std::fs::remove_file xtask/src/schema.rs Generating the protocol reference reads and writes files of the build host.
+2026-12-14 #78 os-api std::fs::write xtask/src/schema.rs Generating the protocol reference reads and writes files of the build host.
+2026-12-14 #78 os-api std::io::stdout@5 xtask/src/schema.rs Generating the protocol reference reads and writes files of the build host.
+2026-12-14 #78 native-path std::path::Path@5 xtask/src/schema.rs Generating the protocol reference reads and writes files of the build host.
 2026-12-07 #78 os-api std::env::var_os xtask/src/setup.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::fs::read_to_string xtask/src/setup.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::fs::write xtask/src/setup.rs Developer task reads the build host or reports its results.
@@ -59,7 +67,7 @@
 2026-12-14 #78 native-path std::path::Component::CurDir xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::Component::Normal xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::Component::ParentDir xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
-2026-12-14 #78 native-path std::path::Path@27 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::Path@28 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::Path::new@13 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::Path::parent xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::PathBuf@10 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
@@ -68,7 +76,7 @@
 2026-12-14 #78 os-api std::fs xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::fs::copy xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::fs::create_dir_all xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
-2026-12-14 #78 os-api std::fs::read@6 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs::read@8 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::fs::read_dir@5 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::fs::read_to_string@8 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::fs::symlink_metadata xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.

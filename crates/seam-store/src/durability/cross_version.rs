@@ -322,19 +322,105 @@ fn unknown_versions_start_read_only_keep_the_keyed_prefix_and_refuse_repair() {
     }
 }
 
-#[test]
-fn malformed_versions_start_read_only_and_repair_keeps_the_keyed_prefix() {
-    let kept = mixed_prefix();
-    // A malformed version token; a version label that its record's call
-    // metadata contradicts; and a version-2 label over a version-1 checksum.
-    let mut cases: Vec<(String, Vec<u8>, &str)> = Vec::new();
-    for token in ["v2", "02", "2x", "-1", "1.0", "", "two"] {
-        cases.push((
+/// Complete lines whose version token is malformed or missing, including the
+/// inputs of the second-round reviews.
+fn malformed_tails() -> Vec<(String, Vec<u8>)> {
+    let mut tails: Vec<(String, Vec<u8>)> = Vec::new();
+    for token in ["v2", "02", "2x", "-1", "1.0", "2.1", "", "two"] {
+        tails.push((
             format!("token {token:?}"),
             line_with_version(token.as_bytes(), true),
-            "invalid format version",
         ));
     }
+    for (name, line) in [
+        (
+            "reviewer: v2 and an empty body",
+            &b"v2 00000002 00000000 {}\n"[..],
+        ),
+        (
+            "reviewer: tab-separated header",
+            b"3\t00000004\t00000000\tnull\n",
+        ),
+        (
+            "reviewer: NUL after the token",
+            b"3\0 00000004 00000000 null\n",
+        ),
+        ("reviewer: leading zero", b"02 00000004 00000000 null\n"),
+    ] {
+        tails.push((name.to_owned(), line.to_vec()));
+    }
+    tails
+}
+
+#[test]
+fn malformed_versions_start_read_only_and_every_repair_path_refuses_them() {
+    let kept = mixed_prefix();
+    for (name, tail) in malformed_tails() {
+        let home = Home::new();
+        fs::write(home.segment(1), [&kept[..], &tail[..]].concat()).unwrap();
+        let before = contents(&home);
+
+        let damage = assert_read_only(&home, &home.records_before_tail(), &name);
+        assert!(
+            damage.reason == "invalid format version" || damage.reason == "missing format version",
+            "{name}: {}",
+            damage.reason
+        );
+        assert_eq!(damage.offset, kept.len() as u64, "{name}");
+        assert!(examine(&home.journal()).unwrap().is_some(), "{name}");
+        let Opened::ReadOnly(store) = open(&home.journal(), 2).unwrap() else {
+            panic!("{name}: not read-only");
+        };
+        assert!(
+            store
+                .notice()
+                .contains("cannot tell a damaged version header"),
+            "{name}"
+        );
+
+        let mut results = Vec::new();
+        let trace = files::capture(|| {
+            results.push(repair(&home.journal()).map(|_| ()));
+            for apply in [false, true] {
+                results.push(run_repair(&home.journal(), apply, &mut String::new()).map(|_| ()));
+            }
+        });
+        assert!(trace.is_empty(), "{name}: wrote {trace:?}");
+        for result in results {
+            assert!(
+                matches!(result, Err(Error::UnsupportedVersion { segment: 1, offset }) if offset == kept.len() as u64),
+                "{name}: {result:?}"
+            );
+        }
+        assert_eq!(contents(&home), before, "{name}");
+    }
+
+    // After earlier damage, in a later record.
+    for (name, tail) in malformed_tails() {
+        let home = Home::new();
+        let mut damaged = V2_LINE.as_bytes().to_vec();
+        damaged[3] = b'f'; // inside the length field: ordinary damage
+        let second = [V1_LINE.as_bytes(), &damaged[..]].concat();
+        fs::write(home.segment(1), second).unwrap();
+        fs::write(home.segment(2), &tail).unwrap();
+        let before = contents(&home);
+        let mut result = None;
+        let trace = files::capture(|| result = Some(repair(&home.journal())));
+        assert!(trace.is_empty(), "{name}: wrote {trace:?}");
+        assert!(
+            matches!(
+                result.unwrap(),
+                Err(Error::UnsupportedVersion { segment: 2, .. })
+            ),
+            "{name}"
+        );
+        assert_eq!(contents(&home), before, "{name}");
+    }
+}
+
+#[test]
+fn supported_versions_with_a_bad_body_are_ordinary_damage_that_repair_sets_aside() {
+    let kept = mixed_prefix();
     let keyed_json =
         serde_json::to_vec(&record(3, Some(call("request-2", "f", json!(1))))).unwrap();
     let plain_json = serde_json::to_vec(&record(3, None)).unwrap();
@@ -349,28 +435,30 @@ fn malformed_versions_start_read_only_and_repair_keeps_the_keyed_prefix() {
         line.push(b'\n');
         line
     };
-    cases.push((
-        "keyed body under version 1".to_owned(),
-        relabel("1", &keyed_json, false),
-        "record version does not match call metadata",
-    ));
-    cases.push((
-        "unkeyed body under version 2".to_owned(),
-        relabel("2", &plain_json, false),
-        "record version does not match call metadata",
-    ));
-    cases.push((
-        "version 2 over a version 1 checksum".to_owned(),
-        relabel("2", &keyed_json, true),
-        "record checksum mismatch",
-    ));
+    let cases = [
+        (
+            "keyed body under version 1",
+            relabel("1", &keyed_json, false),
+            "record version does not match call metadata",
+        ),
+        (
+            "unkeyed body under version 2",
+            relabel("2", &plain_json, false),
+            "record version does not match call metadata",
+        ),
+        (
+            "version 2 over a version 1 checksum",
+            relabel("2", &keyed_json, true),
+            "record checksum mismatch",
+        ),
+    ];
 
     for (name, tail, reason) in cases {
         let home = Home::new();
         fs::write(home.segment(1), [&kept[..], &tail[..]].concat()).unwrap();
         let before = contents(&home);
 
-        let damage = assert_read_only(&home, &home.records_before_tail(), &name);
+        let damage = assert_read_only(&home, &home.records_before_tail(), name);
         assert_eq!(damage.reason, reason, "{name}");
         assert_eq!(
             (damage.segment, damage.offset),

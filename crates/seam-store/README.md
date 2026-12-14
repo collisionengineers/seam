@@ -50,9 +50,12 @@ hex digits for the `CRC-32C` of those JSON bytes, and the compact UTF-8 JSON
 object, separated by single ASCII spaces and terminated by LF. Version 2 adds a
 keyed record's `call` metadata and covers the version byte `"2"` followed by the
 JSON in `CRC-32C`. A record has up to 4 MiB of JSON. The scanner checks the
-version before any other field: an unsupported or malformed version leaves the
-verified prefix readable in `Opened::ReadOnly` and blocks writes and recovery
-truncation; offline repair also refuses an unsupported version.
+version before any other field. An unsupported version leaves the verified
+prefix available for reads and prevents opening for writes. S2a recovery and
+repair must leave unsupported or malformed version headers untouched: this build
+cannot tell a damaged version header from a newer format, so `repair`,
+`run_repair` and the read-only notice refuse both and change no file. A record of
+a supported version with a bad body, checksum or call metadata is ordinary damage.
 
 Each record gets the next sequence, starting at one. Its events share that
 sequence and timestamp and keep their order within the record. Consumers advance
@@ -117,10 +120,10 @@ yet; limiting it to the published sequence is left to `11/S5`.
     report the repair until all segment cuts and directory updates are durable,
     sets removed data aside in `*.damaged` files, and prints the repaired
     sequence and set-aside filenames;
-  - unsupported format version (a token such as `3` or `10`) anywhere at or
+  - unsupported or malformed version token (`3`, `10`, `v2`, `02`) anywhere at or
     after the stopping point: prints upgrade guidance, returns
-    `Error::UnsupportedVersion` and modifies nothing on disk. A malformed version
-    token (`v2`, `02`) is damage like any other and is set aside by `--apply`.
+    `Error::UnsupportedVersion` and modifies nothing on disk. What an operator
+    does when the header really is damaged is not decided here (#90).
 
 ## Boundaries
 

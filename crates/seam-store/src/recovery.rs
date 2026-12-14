@@ -23,6 +23,18 @@ const MISSING: &str = "segment missing";
 const PENDING_FILE: &str = "repair.pending";
 const PENDING_TMP_FILE: &str = "repair.pending.tmp";
 
+/// Whether a reason names a version token this build cannot read: an unsupported
+/// one, or a malformed or missing one. This build cannot tell a damaged version
+/// header from a newer format, so it never truncates at one.
+fn is_version_reason(reason: &str) -> bool {
+    [
+        journal::UNSUPPORTED_VERSION,
+        journal::INVALID_VERSION,
+        journal::MISSING_VERSION,
+    ]
+    .contains(&reason)
+}
+
 const KNOWN_REASONS: &[&str] = &[
     MISSING,
     journal::UNSUPPORTED_VERSION,
@@ -175,12 +187,13 @@ impl ReadOnly {
 
 impl fmt::Display for ReadOnly {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.damage.reason == journal::UNSUPPORTED_VERSION {
+        if is_version_reason(self.damage.reason) {
             write!(
                 formatter,
-                "store started read-only: journal stopped at {} — start a newer seam binary \
-                 that supports this journal format; do not run 'seam store repair' with an \
-                 older binary.",
+                "store started read-only: journal stopped at {} — this build cannot tell a \
+                 damaged version header from a newer format: start a newer seam binary that \
+                 supports this journal format; do not run 'seam store repair' with this \
+                 build, which refuses to change the journal here.",
                 self.damage
             )
         } else {
@@ -300,7 +313,7 @@ pub struct Report {
 
 impl Report {
     fn unsupported_version(&self) -> Option<(u64, u64)> {
-        if self.damage.reason == journal::UNSUPPORTED_VERSION {
+        if is_version_reason(self.damage.reason) {
             return Some((self.damage.segment, self.damage.offset));
         }
         for item in &self.unreadable {
@@ -310,7 +323,7 @@ impl Report {
                 reason,
                 ..
             } = item
-                && *reason == journal::UNSUPPORTED_VERSION
+                && is_version_reason(reason)
             {
                 return Some((*segment, *offset));
             }
@@ -479,9 +492,9 @@ pub fn run_repair(
         if let Some((segment, offset)) = report.unsupported_version() {
             writeln!(
                 output,
-                "cannot repair: segment {segment:08}, byte {offset}: {}. \
-                 Upgrade seam to a binary that reads this journal format.",
-                journal::UNSUPPORTED_VERSION
+                "cannot repair: segment {segment:08}, byte {offset}: the format version cannot \
+                 be read, and this build cannot tell a damaged version header from a newer \
+                 format. Upgrade seam to a binary that reads this journal format.",
             )
             .map_err(write_err)?;
             return Err(Error::UnsupportedVersion { segment, offset });
@@ -503,9 +516,9 @@ pub fn run_repair(
         writeln!(output, "{report}").map_err(write_err)?;
         writeln!(
             output,
-            "cannot repair: segment {segment:08}, byte {offset}: {}. \
-             Upgrade seam to a binary that reads this journal format.",
-            journal::UNSUPPORTED_VERSION
+            "cannot repair: segment {segment:08}, byte {offset}: the format version cannot \
+             be read, and this build cannot tell a damaged version header from a newer \
+             format. Upgrade seam to a binary that reads this journal format.",
         )
         .map_err(write_err)?;
         return Err(Error::UnsupportedVersion { segment, offset });

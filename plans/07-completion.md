@@ -119,7 +119,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | Step | Package | What | Needs | State |
 |---|---|---|---|---|
 | 1 | `11/S7` | Store typed node keys and credential handles behind a protected backend with disjoint namespaces | `11/S1`, `11/S2a` |  |
-| 1 | `11/S8` | Node log, metrics and offline `seam doctor` for machine features and store health | `11/S3` |  |
+| 1 | `11/S8` | Node log, metrics and offline `seam doctor` with the machine checks from [02](../02-repo-and-toolchain.md) and store checks | `11/S3` |  |
 | 1 | `11/S9` | systemd user service: `seam node install` | `11/S1` |  |
 | 1 | `11/S10` | Snapshot traits and the CI registration check | `11/S2` |  |
 | 1 | `12/M3` | `seam-vt::screen` part 1: cursor, SGR full, EL/ED/ICH/DCH/IL/DL/ECH/SU/SD, DECSTBM, origin, autowrap, reverse index, tabs, charset graphics | `12/M2` |  |
@@ -156,7 +156,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 7 | `26/U3` | Tab bar, title buttons, hints line and the local session overview | `13/T4`, `23/V2` |  |
 | 8 | `13/T5` | Keys and mouse: the registry's bindings with the two default presets compiled in, `InputRouter`, prefix handling and pass-through, optional direct key | `13/T4`, `26/U1`, `26/U5`, `12/M9` |  |
 | 9 | `13/T6` | Terminal pane input path: `pane/input`, `client/resize`, `window/lease` and `window/resize` as holder, per-client zoom, `pane/input-lease`, side-effec | `13/T5`, `12/M9`, `12/M10`, `12/M11`, `23/V2` |  |
-| 9 | `13/T8` | List panels, menus, live preview, typed arguments, confirmation and messages | `13/T5`, `26/U1` |  |
+| 9 | `13/T8` | Build menus and a live-preview picker from the list panel | `13/T5`, `26/U1` |  |
 | 9 | `26/U4` | Mouse in the terminal client | `13/T5`, `12/M8` |  |
 | 10 | `13/T7` | Copy mode and search: paging, cursor, selection by char, word and line, search through `pane/search`, copy on release, yank with OSC 52, follow | `13/T6`, `12/M12` |  |
 | 10 | `26/U2` | The menu: panel with groups and keys, search, mouse | `26/U1`, `13/T8` |  |
@@ -289,7 +289,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `18/W1a` | The durable lease record and the read-only inventory with external Git facts and discovered output sizes | `18/T1`, `11/S2d`, `11/S5`, `17/F3` |  |
 | 2 | `31/A3` | Posts: board thread and ticket threads | `31/A1`, `27/K1a`, `14/A9` |  |
 | 2 | `31/A9` | `attachment_read` returns an image block to image-capable models, otherwise metadata, a path and the reason | `27/K1a`, `15/L25`, `14/A6`, `14/A4a` |  |
-| 2 | `32/A1a` | Define `Artifact`, `Version`, `QuestionSet`, `ArtifactId`, `Attachment.kind::Artifact` and schemas for `artifact_publish` and `artifact_update` | `10/P1`, `14/A12`, `27/K1a`, `11/S2a`, `17/F3`, `35/S4`, `35/S9` |  |
+| 2 | `32/A1a` | Define `Artifact`, `Version`, `QuestionSet`, `ArtifactId`, `Attachment.kind::Artifact` and the schemas and generated reference for `artifact_publish` | `10/P1`, `14/A12`, `27/K1a`, `11/S2a`, `17/F3`, `35/S4`, `35/S9` |  |
 | 2 | `35/S6b` | Return protected snapshot edits with preimage checks and refusal of excluded files | `35/S6`, `14/A13`, `35/S6a` |  |
 | 3 | `15/L27` | Keep an uncertain reservation on restart | `15/L5a`, `15/L26`, `11/S6` |  |
 | 3 | `18/T3` | Lifecycle and local placement port, reusing 12’s layouts and 14’s thread/fork. | `18/T2`, `12/M8`, `14/A1` |  |
@@ -537,7 +537,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 10 | `33/M14` | Check the actual integration result and record one outcome with residual work and authenticated next actions | `33/M12`, `33/M6`, `18/T23`, `18/T27`, `18/T21`, `31/A11`, `33/M13` |  |
 | 10 | `36/Q28` | Exercise the agent and client performance budgets on real paths including live idle timers | `36/Q25`, `13/T14`, `15/L14`, `16/C13`, `25/X7h` |  |
 | 11 | `17/F11a` | Repeat F11's independent adversarial review with full network rules, then fix or record accepted findings | `17/F11`, `17/F8`, `35/S17`, `19/G4`, `29/MC12`, `29/MC18`, `35/S24`, `35/S25` |  |
-| 11 | `31/S2` | Run 06 as repository workflow data on the generic runner | `18/T9`, `18/T10`, `27/K4`, `31/S1a`, `31/S1b`, `02/S2`, `33/M14`, `33/M18`, `18/W6`, `02/B11`, `18/W2c`, `33/M6` |  |
+| 11 | `31/S2` | Run [06](../06-build-process.md) as repository workflow data on the generic runner | `18/T9`, `18/T10`, `27/K4`, `31/S1a`, `31/S1b`, `02/S2`, `33/M14`, `33/M18`, `18/W6`, `02/B11`, `18/W2c`, `33/M6` |  |
 | 11 | `33/M20` | Show pending checks and revision-bound decisions on the phone | `33/M14`, `28/R5a`, `28/R5b` |  |
 | 11 | `33/M29` | Recover a lost lead from the run ID under a new epoch with no inherited approvals | `33/M11`, `18/T7`, `33/M14`, `18/T19` |  |
 | 11 | `36/Q11` | Repeat role, vendor and MCP checks on version changes with independent evidence | `19/G24`, `29/MC18`, `03/X7`, `35/S17`, `36/Q10`, `18/T25`, `33/M5` |  |
@@ -574,7 +574,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `20/N9` | Peer-secure relay adapter, stream fallback and path switch | `20/N4`, `20/N8` |  |
 | 2 | `29/MC14b` | Events webhook delivery | `29/MC14`, `29/MC12c`, `17/F3`, `17/F8` |  |
 | 2 | `29/MC16b` | Consume signed Events webhooks | `29/MC16`, `29/MC12c`, `17/F3` |  |
-| 3 | `10/P8` | Extend P8a’s direct QUIC stream binding to relay fallback and forwarding with signed delegations | `10/P4`, `10/P5a`, `20/N3`, `20/N9`, `10/P8a` |  |
+| 3 | `10/P8` | Extend P8a’s direct QUIC stream binding with the relayed stream fallback from area 20 | `10/P4`, `10/P5a`, `20/N3`, `20/N9`, `10/P8a` |  |
 | 3 | `20/N11` | Named ports, policy and close semantics | `20/N9` |  |
 | 3 | `20/N14` | Network diagnostics and mixed-version suite | `20/N7`, `20/N9` |  |
 | 3 | `20/N17` | The fifth pairing grant, artifacts, for a PC that can run the `seam` program but should only see and answer artifacts | `20/N5`, `20/N8`, `20/N9`, `32/A1b`, `32/A2a`, `32/A3a`, `32/A3b`, `32/A3c` |  |
@@ -615,7 +615,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 3 | `31/B8b` | Remote writes: `pending` and `conflict` · 2–3 days | `31/B8a`, `27/K10` |  |
 | 4 | `18/T15d` | Fork a scoped committed thread prefix remotely over the attachment channel with an explicit byte budget | `18/T15a`, `27/K10`, `14/A1`, `34/C9`, `31/B8b`, `30/H8`, `35/S15` |  |
 | 4 | `21/S5` | Verified transfer, staging, digest check and locked atomic publish | `21/S4`, `36/Q15`, `10/P9` |  |
-| 4 | `21/S9` | Evaluate the maintained SSH library and adapter under O6 while system SSH remains available | `21/S2`, `21/S3`, `02/B2` |  |
+| 4 | `21/S9` | Define the SSH adapter interface and evaluate the maintained wire-layer library for the owner’s O6 decision while system SSH remains available | `21/S2`, `21/S3`, `02/B2` |  |
 | 4 | `31/B9a` | A home that sleeps | `31/B8b` |  |
 | 5 | `21/S6` | Start remote node and persist resumable bootstrap state | `21/S5`, `11/S1` |  |
 | 5 | `31/B9b` | `board move --to <node>`: fence, ship records and blobs, new incarnation, redirect · 2–3 days | `31/B9a` |  |
@@ -664,7 +664,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 4 | `30/H23` | End-to-end cause, caps, spending and dry run | `30/H22`, `27/K13`, `17/F9` |  |
 | 4 | `30/H26` | Verified exit and bounded pane match events | `30/H22`, `12/M11`, `12/M12`, `23/V7` |  |
 | 5 | `22/D7` | Pane wall and the diff view | `22/D2a`, `22/D6` |  |
-| 5 | `22/D10` | Package the Windows installer and signed updater with rollback through the O10 release verifier | `22/D4b`, `36/Q15` |  |
+| 5 | `22/D10` | After the release-signing decision in [05](../05-decisions.md) O10, package the Windows installer and signed updater with rollback through the release | `22/D4b`, `36/Q15` |  |
 | 5 | `22/D11` | Accessibility: keyboard reaches everything | `22/D6` |  |
 | 5 | `22/D13` | Artifacts: the card, the question panel in the app, *Open* showing the page in the separate browser | `22/D5`, `22/D6`, `32/A3a`, `32/A3b`, `32/A3c`, `20/N17` |  |
 | 5 | `22/D-b1` | Desktop board and ticket panels | `31/A7`, `31/A8`, `22/D6`, `22/D8` |  |
@@ -754,7 +754,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `24/W3` | `ProcessTree` on job objects | `24/W1` |  |
 | 2 | `24/W7` | Terminal client input on the Windows console | `24/W1` |  |
 | 2 | `30/H32` | Qualify an optional copy-on-write backend | `30/H14`, `30/H16a`, `17/F3`, `17/F6`, `17/F7` |  |
-| 3 | `24/W4` | Probe Windows file, process and network policy under ordinary and elevated setup | `24/W3`, `24/W11` |  |
+| 3 | `24/W4` | Windows sandbox spike for file, process and network policy without elevation and after one-time elevated setup | `24/W3`, `24/W11` |  |
 | 3 | `24/W5` | Holder for pseudoconsoles as sole reader | `24/W2`, `11/S12` |  |
 | 4 | `24/W13` | Implement qualified Windows file and process confinement | `24/W4`, `24/W3`, `35/S6` |  |
 | 5 | `24/W14` | Windows private use and network confinement | `24/W13`, `17/F8`, `35/S13` |  |

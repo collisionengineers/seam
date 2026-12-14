@@ -79,7 +79,11 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
 fn validate<'a>(areas: impl IntoIterator<Item = (&'a str, &'a str)>, roadmap: &str) -> Report {
     let mut report = Report::default();
     let mut rows = BTreeMap::<String, Vec<Package<'_>>>::new();
+    let mut area_files = BTreeSet::new();
     for (file, text) in areas {
+        if let Some(area) = file_area(file) {
+            area_files.insert(area);
+        }
         for package in area_packages(file, text, &mut report.errors) {
             rows.entry(package.id.clone()).or_default().push(package);
         }
@@ -98,6 +102,16 @@ fn validate<'a>(areas: impl IntoIterator<Item = (&'a str, &'a str)>, roadmap: &s
                 ));
             }
             position
+        } else if let Some((area, _)) = id.split_once('/')
+            && area_files.contains(area)
+        {
+            for row in definitions {
+                report.errors.push(format!(
+                    "{}: {id} has no definition in area {area}",
+                    row.location
+                ));
+            }
+            continue;
         } else if definitions.len() == 1 {
             // For example, area 18 defines 02/B1, which has no area file.
             0
@@ -153,7 +167,7 @@ fn validate<'a>(areas: impl IntoIterator<Item = (&'a str, &'a str)>, roadmap: &s
             .push("plans/areas: no package rows found".into());
     }
     for (id, (_, location)) in index {
-        if !packages.contains_key(id) {
+        if !packages.contains_key(&id) {
             report
                 .errors
                 .push(format!("{location}: roadmap names undefined package {id}"));
@@ -239,6 +253,9 @@ fn cells(line: &str) -> Option<Vec<&str>> {
             _ => {}
         }
     }
+    if escaped || code {
+        return None;
+    }
     cells.push(line[start..].trim());
     Some(cells)
 }
@@ -251,25 +268,58 @@ fn area_packages<'a>(file: &'a str, text: &'a str, errors: &mut Vec<String>) -> 
         if text.starts_with("## ") {
             in_section = text == "## Work packages";
         }
-        let Some(cells) = cells(text).filter(|_| in_section) else {
+        let heading = text.starts_with('#') && text.trim_start_matches('#').starts_with(' ');
+        if !in_section || text.trim().is_empty() || heading {
             in_table = false;
-            continue;
-        };
-        if cells.first() == Some(&"ID") {
-            in_table = cells.get(3) == Some(&"Needs");
-            continue;
-        }
-        if !in_table
-            || cells
-                .iter()
-                .all(|cell| cell.trim_matches(['-', ':']).is_empty())
-        {
             continue;
         }
         let location = Location {
             file,
             line: line + 1,
         };
+        // Some sections also contain unrelated tables. Recognise a package
+        // header even when a missing outer pipe prevents normal cell parsing.
+        let mut labels = text
+            .trim()
+            .trim_start_matches('|')
+            .split('|')
+            .map(str::trim);
+        let header = labels.next() == Some("ID")
+            || (labels.nth(1) == Some("Crates") && labels.next() == Some("Needs"));
+        if !in_table && !header {
+            continue;
+        }
+        // Only a blank line or heading ends a table. Keep checking later
+        // packages even if this line was wrapped, truncated or annotated.
+        in_table = true;
+        let Some(cells) = cells(text) else {
+            errors.push(format!(
+                "{location}: invalid package table line: expected one line with outer pipes and closed code spans"
+            ));
+            continue;
+        };
+        if header {
+            if !matches!(cells.as_slice(), ["ID", _, "Crates", "Needs", _])
+                || cells.iter().any(|cell| cell.is_empty())
+            {
+                errors.push(format!(
+                    "{location}: invalid package header: expected five columns with ID first, Crates third and Needs fourth"
+                ));
+            }
+            continue;
+        }
+        if cells.len() == 5
+            && cells.iter().all(|cell| {
+                let rule = cell.trim_matches(':');
+                !rule.is_empty() && rule.bytes().all(|b| b == b'-')
+            })
+        {
+            continue;
+        }
+        if cells.iter().any(|cell| cell.is_empty()) {
+            errors.push(format!("{location}: empty package cell"));
+            continue;
+        }
         if let [id_cell, _, _, needs_cell, _] = cells.as_slice() {
             let (ids, milestone) = id_cell
                 .split_once(" (")
@@ -334,7 +384,7 @@ fn parse_needs(
 fn roadmap_packages<'a>(
     text: &'a str,
     errors: &mut Vec<String>,
-) -> BTreeMap<&'a str, (&'a str, Location<'static>)> {
+) -> BTreeMap<String, (&'a str, Location<'static>)> {
     let mut packages = BTreeMap::new();
     let mut in_index = false;
     let mut found_index = false;
@@ -351,8 +401,9 @@ fn roadmap_packages<'a>(
             }
             found_index |= in_index;
             milestone = None;
+            continue;
         }
-        if !in_index {
+        if !in_index || text.trim().is_empty() {
             continue;
         }
         if let Some(heading) = text.strip_prefix("### ") {
@@ -362,21 +413,28 @@ fn roadmap_packages<'a>(
             }
         } else if let Some(list) = text.strip_prefix("- ") {
             for token in list.split(',') {
-                let id = uncode(token.trim());
-                if package_id(id, None).is_none() {
+                let Some(id) = package_id(token, None) else {
                     errors.push(format!("{location}: invalid roadmap package id {token:?}"));
-                } else if let Some(milestone) = milestone {
-                    if let Some((previous, first)) = packages.insert(id, (milestone, location)) {
-                        errors.push(format!(
-                            "{location}: {id} is listed twice in the roadmap ({previous} at {first}, {milestone} here)"
-                        ));
-                    }
-                } else {
+                    continue;
+                };
+                let Some(milestone) = milestone else {
                     errors.push(format!(
                         "{location}: {id} is listed without a roadmap milestone"
                     ));
+                    continue;
+                };
+                if let Some((previous, first)) = packages.insert(id.clone(), (milestone, location))
+                {
+                    errors.push(format!(
+                        "{location}: {id} is listed twice in the roadmap ({previous} at {first}, {milestone} here)"
+                    ));
                 }
             }
+        } else if milestone.is_some() || !text.starts_with(char::is_alphabetic) {
+            // The index may introduce the list with prose before its first milestone.
+            errors.push(format!(
+                "{location}: expected a roadmap milestone heading or an unindented '- ' package list"
+            ));
         }
     }
     if !found_index {
@@ -593,5 +651,150 @@ mod tests {
                 "{AREA}:4: P1 has invalid need \"P2 as an interface\"; use a package id"
             )]
         );
+    }
+
+    #[test]
+    fn invalid_package_headers_do_not_hide_a_second_table() {
+        for header in [
+            "| ID | Milestone | Package | Crates | Needs | Done when |",
+            "| ID | Package | Needs | Done when |",
+            "| ID | Package | Crates | Depends | Done when |",
+            "| Name | Package | Crates | Needs | Done when |",
+            "| ID | Package | Crates | Needs | Done when",
+            "|Name|Package|Crates|Needs|Done when|",
+            "|ID||Crates|Needs|Done when|",
+            "ID | Package | Crates | Needs | Done when |",
+        ] {
+            let report = fixture(
+                &format!(
+                    "| P1 (M0) | ok | proto | — | ok |\n\n{header}\n|---|---|---|---|---|\n| P2 (M1) | bad | proto | 99/X1 | bad |"
+                ),
+                "### M0\n- 10/P1",
+            );
+            assert!(
+                report
+                    .errors
+                    .iter()
+                    .any(|e| e.starts_with(&format!("{AREA}:6:"))),
+                "{header}: {:?}",
+                report.errors
+            );
+        }
+    }
+
+    #[test]
+    fn non_package_tables_and_introductory_text_are_allowed() {
+        let text = format!(
+            "## Work packages\n| Slice | Goal |\n|---|---|\n| A | description |\n\n\
+             | ID | What | Crates | Needs | Done when |\n|---|---|---|---|---|\n\
+             | P1 (M0) | description | proto | — | done |\n\n\
+             {HEADER}| P2 (M1) | second | proto | P1 | done |\n## Tests\nother text"
+        );
+        let report = validate(
+            [(AREA, text.as_str())],
+            "## Package index\n\nOne entry per package.\n\n### M0\n- 10/P1\n### M1\n- `10/P2`",
+        );
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        assert_eq!(report.packages, 2);
+    }
+
+    #[test]
+    fn malformed_rows_report_the_line_and_keep_checking_the_table() {
+        for bad in [
+            "| P2 (M0) | bad | proto | — | missing pipe",
+            "P2 (M0) | bad | proto | — | missing pipe |",
+            "| P2 (M0) | bad | proto | — | bad | <!-- note -->",
+            "wrapped continuation",
+            "| P2 (M0) | bad | proto | — | escaped \\|",
+            "| P2 (M0) | bad | proto | — | `unclosed |",
+            "| P2 (M0) | bad | proto | — | |",
+        ] {
+            let report = fixture(
+                &format!(
+                    "| P1 (M0) | ok | proto | — | ok |\n{bad}\n| P3 (M0) | bad | proto | 11/S9 | bad |"
+                ),
+                "### M0\n- 10/P1, 10/P3",
+            );
+            assert!(
+                report
+                    .errors
+                    .iter()
+                    .any(|e| e.starts_with(&format!("{AREA}:5:"))),
+                "{bad}: {:?}",
+                report.errors
+            );
+            assert!(
+                report
+                    .errors
+                    .contains(&format!("{AREA}:6: 10/P3 needs undefined package 11/S9"))
+            );
+        }
+    }
+
+    #[test]
+    fn a_mirror_cannot_replace_a_missing_owner_in_an_existing_area() {
+        let other = "plans/areas/11-test.md";
+        let mirror = format!("{HEADER}| 10/P1 (M0) | mirror | proto | — | ok |");
+        let index = "## Package index\n### M0\n- 10/P1";
+        let report = validate([(other, mirror.as_str()), (AREA, HEADER)], index);
+        assert!(
+            report
+                .errors
+                .contains(&format!("{other}:4: 10/P1 has no definition in area 10"))
+        );
+        assert_eq!(report.packages, 0);
+        assert!(
+            validate([(other, mirror.as_str())], index)
+                .errors
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn roadmap_rejects_unexpected_lines_and_still_finds_the_next_duplicate() {
+        for line in [
+            "  `10/P1`",
+            "  - 10/P1",
+            "* `10/P1`",
+            "extra prose",
+            "#### M2",
+        ] {
+            let report = fixture(
+                "| P1 (M0) | one | proto | — | ok |",
+                &format!("### M0\n- 10/P1\n{line}\n- `10/P1`"),
+            );
+            assert!(
+                report
+                    .errors
+                    .iter()
+                    .any(|e| e.starts_with(&format!("{ROADMAP}:4:"))),
+                "{line}: {:?}",
+                report.errors
+            );
+            assert!(
+                report
+                    .errors
+                    .iter()
+                    .any(|e| e.starts_with(&format!("{ROADMAP}:5: 10/P1 is listed twice")))
+            );
+        }
+    }
+
+    #[test]
+    fn roadmap_ids_allow_only_one_pair_of_backticks_and_no_inner_spaces() {
+        for token in ["``10/P1``", "` 10/P1 `", "10/P1`", "`10/P1"] {
+            let report = fixture(
+                "| P1 (M0) | one | proto | — | ok |",
+                &format!("### M0\n- 10/P1, {token}"),
+            );
+            assert!(
+                report
+                    .errors
+                    .iter()
+                    .any(|e| e.starts_with(&format!("{ROADMAP}:3: invalid roadmap package id"))),
+                "{token}: {:?}",
+                report.errors
+            );
+        }
     }
 }

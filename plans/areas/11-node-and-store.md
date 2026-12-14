@@ -112,7 +112,7 @@ After a crash or `kill -9`, each kind of object comes back in a stated condition
 | build slot holder | the holder's control group and attempt identity are recovered. A holder whose liveness is uncertain keeps its slot reserved and is shown with its holder, start time and the reason; a timer never frees its storage; an authorised person stops or adopts it ([18](18-orchestration.md#command-scoped-build-slots)) |
 | undo interrupted | when enabled in area 30, recover intent and per-path receipts. Reconcile current hashes and identities before proceeding. A conflict leaves a visible partial result and starts no unchecked write. |
 | historical fork half materialised | when enabled, remove only uncommitted staging under the operation lease. If published, reconcile the same fork ID and never touch the original checkout. |
-| mesh links, ssh sessions, client connections | gone (their encrypted sessions lived in the node's memory); peers and clients reconnect to the new incarnation and resync from cursors. A person who was in a pane through `ssh` reconnects and finds the pane as it was |
+| mesh links, ssh sessions, client connections | The node loses its in-memory connections and encrypted session state. Clients and peers reconnect to the new incarnation and resync from cursors. M1 tests the local client connection. Host sshd sessions survive the node restart. From M7 a login to Seam's own SSH server drops and the person logs in again to find the same holder-backed pane. |
 
 ### The holder
 
@@ -171,7 +171,7 @@ Provider keys, node private keys and tokens live in `state/secrets/` (0600), enc
 | S11 (M1) | **Holder spike** (M1): `seam hold` as sole PTY reader, offsets, ring, input and resize path, exits; measure the cost per byte against the direct path | sys, mux | `12/M7` | a flood and an interactive trace through the holder: overhead measured and recorded; decision "default on / per pane" in `docs/decisions/` |
 | S12a (M1) | Planned holder hand-back: save screen state at the quiesced offset, replay the holder ring after attach, mark gaps and request repaint | sys, node, mux | `S10`, `12/M7a`, `12/M4` | A drained handoff rebuilds the screen at the saved offset plus the later bytes, including a snapshot mid-escape-sequence. Overflow leaves a visible gap and requests repaint. |
 | S12 (M2) | Crash take-back through the holder, built on S12a: recover the latest committed screen state after an unplanned exit and reconcile late process exits | sys, node, mux | `S12a` | node killed at random points in 1 000 runs, including in the middle of an escape sequence, during a state save, and with the ring overflowed: the rebuilt grid equals a reference emulator fed the same bytes, or the pane shows a gap; never a silently wrong screen |
-| S13 (M1) | Planned upgrade through the holder; `seam node restart` | node, sys | `S12a` | vim and a running build survive 100 restarts; an ssh login into a pane is dropped, reconnects, and finds the pane unchanged |
+| S13 (M1) | Planned upgrade through the holder with `seam node restart` | node, sys | `S12a`, `13/T1`, `13/T6` | Run vim and a build in panes through 100 planned restarts. Log in through the host's sshd and attach the local Seam client to a pane. On each restart the SSH session stays up, the client's attachment drops and the client automatically reconnects from the saved cursor and reattaches to the same pane. Check process identity, contents and input after every handoff. |
 
 ## Tests
 

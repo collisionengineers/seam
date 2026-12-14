@@ -26,10 +26,11 @@ Plans for one Rust system that is an agent harness, a terminal multiplexer, a pr
 ## Package tables and milestone lists
 
 `cargo xtask check` reads the five-column tables under `## Work packages` in
-`plans/areas/*.md`. Keep each row on one line. The first cell is `ID (M2)`, or
-`ID1, ID2 (M2)` for packages that share a row and a milestone. The fourth
-column is headed `Needs`. Use a Markdown separator row and escape a literal
-pipe in cell text as `\|`.
+`plans/areas/*.md`. Keep each row on one line, with opening and closing pipes.
+Head the first column `ID`, the third `Crates` and the fourth `Needs`. The first
+data cell is `ID (M2)` or `ID1, ID2 (M2)` for packages sharing a row and milestone.
+Use a Markdown separator row, fill all five cells and escape literal pipes as `\|`.
+A blank line or heading ends the table.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
@@ -38,7 +39,7 @@ pipe in cell text as `\|`.
 An ID is two area digits, a slash and a name such as `13/T1`, `29/MC8a` or
 `22/D-b1`. IDs may be in backticks. An ID without an area is local to the
 area file. For a mirror, the row in its own area defines the package. The
-mirror repeats the milestone and needs. When there is no area row, use one
+mirror repeats the milestone and needs. Only when there is no file for that area, use one
 definition with the full ID, as area 18 does for `02/B1`.
 
 Write each package needed as an ID in a comma-separated list. Use `—` for an
@@ -50,8 +51,10 @@ is tested in the package text. The check prints these interface dependencies
 and still checks them for undefined IDs and cycles.
 
 List every package once under `## Package index` in the [roadmap](04-roadmap.md#package-index).
-Use a `### M2`-style heading and one or more Markdown bullets of comma-separated,
-fully qualified IDs. Both places must use the same milestone label. The check
+Introductory prose may precede the first milestone. Under each `### M2`-style
+heading, use only unindented single-line bullets starting with a hyphen and a
+space. List comma-separated, fully qualified IDs, each plain or in one pair of
+backticks without internal spaces. Both places must use the same label. The check
 orders M0, M1, M2, M3a, M3b, M4, M5a, M5b, M5c, M5, M6, M7 and M8. Use M5
 for work scheduled anywhere in M5 and due by its end. Describe an unscheduled
 proposal outside the package tables and add its row and index entry when it

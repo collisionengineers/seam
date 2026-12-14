@@ -661,6 +661,21 @@ impl Mux {
         boundary: Boundary,
         out: &mut Vec<u8>,
     ) -> Result<usize, Error> {
+        self.send_if(id, data, boundary, |frame| {
+            frame.encode(out)?;
+            Ok(true)
+        })
+    }
+
+    /// A scheduler may offer a frame to a full socket. Only commit the
+    /// credit and the end once the first byte is out and it must finish it.
+    pub(crate) fn send_if(
+        &mut self,
+        id: StreamId,
+        data: &[u8],
+        boundary: Boundary,
+        accept: impl FnOnce(Frame<&[u8]>) -> Result<bool, Error>,
+    ) -> Result<usize, Error> {
         let max_payload = self.max_payload;
         let stream = self.live(id)?;
         if !stream.send_open {
@@ -678,12 +693,13 @@ impl Mux {
         } else {
             boundary
         };
-        Frame::Data {
+        if !accept(Frame::Data {
             stream: id,
             boundary,
             payload: &data[..taken],
+        })? {
+            return Ok(0);
         }
-        .encode(out)?;
         stream.used = true;
         stream.send_credit -= u32::try_from(taken).unwrap_or(u32::MAX);
         if boundary == Boundary::End {
@@ -821,7 +837,7 @@ impl Mux {
 }
 
 /// The error `limit_exceeded` for one of the limits of `hello`.
-fn over(limit: LimitKind, max: u64) -> Error {
+pub(crate) fn over(limit: LimitKind, max: u64) -> Error {
     let message = format!("more than {limit} = {max}");
     // Either way an error comes out: `internal` if the data cannot be encoded.
     Error::with_data(message, &LimitData { limit, max }).unwrap_or_else(|failure| failure)

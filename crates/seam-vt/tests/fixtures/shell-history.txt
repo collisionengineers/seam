@@ -1,7 +1,7 @@
 prompt|rowan@build:~/seam$ cargo check --workspace
-progress|    Checking seam-base v0.0.0 (/home/rowan/seam/crates/seam-base)
-progress|    Checking seam-proto v0.0.0 (/home/rowan/seam/crates/seam-proto)
-progress|    Checking seam-vt v0.0.0 (/home/rowan/seam/crates/seam-vt)
+progress|    Checking seam-base v0.0.0 (/home/u/seam/crates/seam-base)
+progress|    Checking seam-proto v0.0.0 (/home/u/seam/crates/seam-proto)
+progress|    Checking seam-vt v0.0.0 (/home/u/seam/crates/seam-vt)
 warning|warning: unused variable `cursor`
 plain|  --> crates/seam-vt/src/grid/mod.rs:{run}:9
 plain|   |

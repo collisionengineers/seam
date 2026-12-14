@@ -3,7 +3,7 @@
 What Codex, pi, oh-my-pi, opencode and tmux-controller's own MCP server implement, with paths. Collected by a research helper on 2026-12-06. Unreviewed: the MCP study checks it and folds it into [mcp.md](mcp.md).
 
 Prefixes, to keep rows short (each expands to an absolute path):
-`CX` = `/home/pguser/projects/seam/references/codex/codex-rs`, `PI` = `/home/pguser/projects/seam/references/pi/packages`, `OMP` = `/home/pguser/projects/seam/references/oh-my-pi/packages/coding-agent/src/mcp`, `OC` = `/home/pguser/projects/seam/references/opencode/packages`, `TMC` = `/home/pguser/projects/tmux-controller`.
+`CX` = `/home/u/projects/seam/references/codex/codex-rs`, `PI` = `/home/u/projects/seam/references/pi/packages`, `OMP` = `/home/u/projects/seam/references/oh-my-pi/packages/coding-agent/src/mcp`, `OC` = `/home/u/projects/seam/references/opencode/packages`, `TMC` = `/home/u/projects/tmux-controller`.
 
 Three things to know first:
 - **`codex mcp-server` is not in this snapshot.** There is no such subcommand in `CX/cli/src/main.rs` (`Subcommand` enum, about L150-235) and no `mcp-server` crate; only a comment mentions it (`CX/codex-mcp/src/elicitation.rs:434`).
@@ -23,7 +23,7 @@ Three things to know first:
 | pi | none (own client; deps only `pi-schema`, `cross-spawn`) | `LATEST_PROTOCOL_VERSION = "2025-11-25"`; accepts `2025-06-18`, `2025-03-26`, `2024-11-05`; `STATELESS_PROTOCOL_VERSION = "2026-07-28"` | `PI/mcp/package.json`, `PI/mcp/src/protocol/types.ts:4,9,16` |
 | pi | — | `auto`: `initialize` first, `server/discover` only if rejected; sends `MCP-Protocol-Version` | `PI/mcp/src/client.ts` (`initializeOrDiscover`, L371), `PI/mcp/src/transports/streamable-http.ts:437` |
 | oh-my-pi | none (own client) | Session speaks `2026-07-28`; host legacy adapter negotiates `2025-11-25` | `OMP/protocol.ts:16,22` |
-| opencode | `@modelcontextprotocol/client`, `/core`, `/server` 2.4.0 (client is patched) | Config `protocol`: `legacy` / `auto` (default) / `2026-07-28` | `OC/core/package.json:133-135`, `/home/pguser/projects/seam/references/opencode/package.json:179`, `OC/schema/src/mcp.ts:20-23` |
+| opencode | `@modelcontextprotocol/client`, `/core`, `/server` 2.4.0 (client is patched) | Config `protocol`: `legacy` / `auto` (default) / `2026-07-28` | `OC/core/package.json:133-135`, `/home/u/projects/seam/references/opencode/package.json:179`, `OC/schema/src/mcp.ts:20-23` |
 | opencode | — | `auto` probes then falls back to legacy | `OC/core/src/mcp/client.ts:1153` (`negotiation`), `:573-582`, `:601-614` |
 
 ## B. Client capabilities declared

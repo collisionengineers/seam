@@ -190,6 +190,6 @@ fn shell_history_footprint() {
     for _ in 1..ROWS {
         grid.scroll(0..ROWS, 1);
     }
-    assert_eq!(used, 423_908);
-    assert!(report(&grid, "styled shell fixture", 423_908) < 3_000_000);
+    assert_eq!(used, 420_572);
+    assert!(report(&grid, "styled shell fixture", 420_572) < 3_000_000);
 }

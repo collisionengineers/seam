@@ -1484,3 +1484,600 @@ fn absent_null_and_empty_for_the_remaining_optional_fields() {
         assert_refused::<StreamEvent>(&end(r#","provider_data":{}"#));
     }
 }
+
+// ---- Rulings G1 to G5 on the final review ----
+
+/// The exported enums whose schema is a string, found in the schemas, with a
+/// decoder for the type on its own and a request, message, block or event that
+/// holds a value of it.
+type StringEnumCase = (&'static str, fn(&str) -> bool, fn(&str) -> String);
+
+fn string_enum_cases() -> Vec<StringEnumCase> {
+    fn ok<T: serde::de::DeserializeOwned>(text: &str) -> bool {
+        serde_json::from_str::<T>(text).is_ok()
+    }
+    vec![
+        ("thinking", ok::<Thinking>, |v| {
+            format!(r#"{{"model":{{"id":"m"}},"messages":[],"thinking":{v}}}"#)
+        }),
+        ("role", ok::<Role>, |v| {
+            format!(r#"{{"role":{v},"content":[]}}"#)
+        }),
+        ("family_id", ok::<FamilyId>, |v| {
+            format!(r#"{{"family":{v},"provider":"p","model":"m","account":"a","prefix":"x"}}"#)
+        }),
+        ("image_detail", ok::<ImageDetail>, |v| {
+            format!(r#"{{"media":"i","data":"d","detail":{v}}}"#)
+        }),
+        ("cache_ttl", ok::<CacheTtl>, |v| format!(r#"{{"ttl":{v}}}"#)),
+        ("stop_reason", ok::<StopReason>, |v| {
+            format!(r#"{{"kind":"stop","reason":{v}}}"#)
+        }),
+        ("api_error_code", ok::<ApiErrorCode>, |v| {
+            format!(r#"{{"code":{v},"message":"m"}}"#)
+        }),
+    ]
+}
+
+/// G1 (final review 1): an exported enum whose schema is a string is read from
+/// a string only; the object form serde's derive accepts (`{"high":null}`) is
+/// refused, standalone and nested. One test walks all of them, found from the
+/// schemas, so a new string enum without a case here fails it.
+#[test]
+fn string_enums_refuse_the_object_form() {
+    fn is_string_enum(schema: &serde_json::Value) -> bool {
+        let branches = schema["oneOf"]
+            .as_array()
+            .or_else(|| schema["anyOf"].as_array());
+        let Some(branches) = branches else {
+            return false;
+        };
+        branches.iter().all(|branch| {
+            branch["type"] == "string"
+                || branch["$ref"]
+                    .as_str()
+                    .and_then(|r| r.strip_prefix("#/$defs/"))
+                    .is_some_and(|name| schema["$defs"][name]["type"] == "string")
+        })
+    }
+    let found: Vec<String> = seam_llm::schemas()
+        .into_iter()
+        .filter(|entry| is_string_enum(&entry.schema.clone().to_value()))
+        .map(|entry| entry.name.to_owned())
+        .collect();
+    let mut cases: Vec<&str> = string_enum_cases().iter().map(|case| case.0).collect();
+    let mut expected = found.clone();
+    cases.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(
+        cases, expected,
+        "string enums in the schemas and in the cases"
+    );
+    // The reviewer's inputs, first.
+    assert_refused::<Thinking>(r#"{"high":null}"#);
+    assert_refused::<Request>(r#"{"model":{"id":"m"},"messages":[],"thinking":{"high":null}}"#);
+    assert_refused::<Message>(r#"{"role":{"user":null},"content":[]}"#);
+    for name in &found {
+        let schema = seam_llm::schemas()
+            .into_iter()
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.schema.to_value())
+            .unwrap_or_default();
+        let mut values = Vec::new();
+        collect_consts(&schema, &mut values);
+        assert!(!values.is_empty(), "{name}");
+        let (_, decodes, nested) = string_enum_cases()
+            .into_iter()
+            .find(|case| case.0 == name)
+            .unwrap_or_else(|| panic!("no case for {name}"));
+        for value in values {
+            let string = format!("{value:?}");
+            let object = format!("{{{string}:null}}");
+            assert!(decodes(&string), "{name}: {string} must decode");
+            assert!(!decodes(&object), "{name}: {object} must be refused");
+            assert!(!decodes(&format!("[{string}]")), "{name}: array form");
+            // Nested: the string form is read, the object form refused.
+            let holder = nested(&string);
+            let bad = nested(&object);
+            match name.as_str() {
+                "thinking" => {
+                    assert!(serde_json::from_str::<Request>(&holder).is_ok(), "{holder}");
+                    assert!(serde_json::from_str::<Request>(&bad).is_err(), "{bad}");
+                }
+                "role" => {
+                    assert!(serde_json::from_str::<Message>(&holder).is_ok(), "{holder}");
+                    assert!(serde_json::from_str::<Message>(&bad).is_err(), "{bad}");
+                }
+                "family_id" => {
+                    assert!(serde_json::from_str::<Lineage>(&holder).is_ok(), "{holder}");
+                    assert!(serde_json::from_str::<Lineage>(&bad).is_err(), "{bad}");
+                }
+                "image_detail" => {
+                    assert!(
+                        serde_json::from_str::<ImageBlock>(&holder).is_ok(),
+                        "{holder}"
+                    );
+                    assert!(serde_json::from_str::<ImageBlock>(&bad).is_err(), "{bad}");
+                }
+                "cache_ttl" => {
+                    assert!(
+                        serde_json::from_str::<CachePolicy>(&holder).is_ok(),
+                        "{holder}"
+                    );
+                    assert!(serde_json::from_str::<CachePolicy>(&bad).is_err(), "{bad}");
+                }
+                "stop_reason" => {
+                    assert!(
+                        serde_json::from_str::<StreamEvent>(&holder).is_ok(),
+                        "{holder}"
+                    );
+                    assert!(serde_json::from_str::<StreamEvent>(&bad).is_err(), "{bad}");
+                }
+                "api_error_code" => {
+                    assert!(
+                        serde_json::from_str::<ApiError>(&holder).is_ok(),
+                        "{holder}"
+                    );
+                    assert!(serde_json::from_str::<ApiError>(&bad).is_err(), "{bad}");
+                }
+                other => panic!("no nested case for {other}"),
+            }
+        }
+        // An open enum keeps a value it does not know; a closed one refuses it.
+        let open = !matches!(name.as_str(), "thinking" | "role");
+        assert_eq!(decodes(r#""not_a_known_value""#), open, "{name}");
+    }
+}
+
+fn collect_consts(schema: &serde_json::Value, found: &mut Vec<String>) {
+    match schema {
+        serde_json::Value::Object(map) => {
+            if let Some(text) = map.get("const").and_then(serde_json::Value::as_str) {
+                found.push(text.to_owned());
+            }
+            map.values().for_each(|value| collect_consts(value, found));
+        }
+        serde_json::Value::Array(list) => {
+            list.iter().for_each(|value| collect_consts(value, found));
+        }
+        _ => {}
+    }
+}
+
+/// G2 (final review 2): `requires` is read before everything else, so a request
+/// that names a capability this build lacks is refused as `unsupported`
+/// wherever the key stands and whatever else in it this build cannot read.
+#[test]
+fn requires_is_read_before_everything_else() {
+    let unreadable = r#""tool_choice":{"kind":"auto","x":1}"#;
+    let requires = r#""requires":["x"]"#;
+    let core = r#""model":{"id":"m"},"messages":[]"#;
+    for body in [
+        // The key first, in the middle and last (the reviewer's input is "last").
+        format!("{{{requires},{core},{unreadable}}}"),
+        format!("{{{core},{requires},{unreadable}}}"),
+        format!("{{{core},{unreadable},{requires}}}"),
+        format!(r#"{{{unreadable},{core},{requires}}}"#),
+        // Other things this build cannot read: a malformed model, a bad stream, a huge number.
+        format!(r#"{{"model":7,"messages":[],"stream":false,"temperature":1e400,{requires}}}"#),
+        format!(r#"{{"messages":[["array"]],{requires}}}"#),
+    ] {
+        let error = error_text::<Request>(&body);
+        assert!(error.starts_with("unsupported:"), "{body}: {error}");
+        assert!(error.contains('x'), "{error}");
+    }
+    // Without `requires` the unreadable member is reported as itself.
+    let error = error_text::<Request>(&format!("{{{core},{unreadable}}}"));
+    assert!(error.contains("not allowed"), "{error}");
+    // A malformed `requires` is malformed wherever it stands; a repeated one is refused.
+    for body in [
+        format!(r#"{{{core},"requires":false,{unreadable}}}"#),
+        format!(r#"{{"requires":[1],{core}}}"#),
+        format!(r#"{{{core},"requires":[],"requires":[]}}"#),
+    ] {
+        let error = error_text::<Request>(&body);
+        assert!(!error.starts_with("unsupported:"), "{body}: {error}");
+    }
+    // And an empty list changes nothing.
+    let _: Request = parse(&format!(r#"{{{core},"requires":[]}}"#));
+}
+
+/// G4 (final review 4): a number outside the range of a 64-bit float is
+/// refused, and the descriptions of the fields it applies to say so.
+#[test]
+fn numbers_outside_the_float_range_are_refused_and_described() {
+    assert_refused::<Request>(r#"{"model":{"id":"m"},"messages":[],"temperature":1e400}"#);
+    assert_refused::<Request>(r#"{"model":{"id":"m"},"messages":[],"temperature":-1e400}"#);
+    for field in ["input", "output", "cache_read", "cache_write", "total"] {
+        let mut members = vec![
+            r#""input":0"#.to_owned(),
+            r#""output":0"#.to_owned(),
+            r#""cache_read":0"#.to_owned(),
+            r#""cache_write":0"#.to_owned(),
+            r#""total":0"#.to_owned(),
+        ];
+        let _: Cost = parse(&format!("{{{}}}", members.join(",")));
+        members.retain(|member| !member.starts_with(&format!(r#""{field}""#)));
+        members.push(format!(r#""{field}":1e400"#));
+        assert_refused::<Cost>(&format!("{{{}}}", members.join(",")));
+    }
+    let schemas = seam_llm::schemas();
+    let find = |name: &str| {
+        schemas
+            .iter()
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.schema.clone().to_value())
+            .unwrap_or_default()
+    };
+    let says = |description: &serde_json::Value| {
+        description.as_str().is_some_and(|text| {
+            text.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains("outside the range of a 64-bit float")
+        })
+    };
+    assert!(says(
+        &find("request")["properties"]["temperature"]["description"]
+    ));
+    let cost = find("cost");
+    for field in ["input", "output", "cache_read", "cache_write", "total"] {
+        assert!(says(&cost["properties"][field]["description"]), "{field}");
+    }
+    assert!(says(&cost["description"]));
+}
+
+/// What the matrix has covered, by `Type.field`.
+#[derive(Default)]
+struct Matrix {
+    seen: std::collections::BTreeSet<String>,
+}
+
+impl Matrix {
+    /// An optional plain field: `null` reads as absent and is not written; an
+    /// empty value, when it is allowed, is a value and is written. `base` is the
+    /// rest of a valid object, without braces.
+    fn plain<T: serde::de::DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(
+        &mut self,
+        label: &str,
+        base: &str,
+        field: &str,
+        empty: Option<&str>,
+    ) {
+        self.seen.insert(label.to_owned());
+        let sep = if base.is_empty() { "" } else { "," };
+        let absent: T = parse(&format!("{{{base}}}"));
+        let null: T = parse(&format!(r#"{{{base}{sep}"{field}":null}}"#));
+        assert_eq!(absent, null, "{label}: null reads as absent");
+        assert!(
+            !json(&null).contains(&format!(r#""{field}""#)),
+            "{label}: null is not written"
+        );
+        match empty {
+            Some(empty) => {
+                let value: T = parse(&format!(r#"{{{base}{sep}"{field}":{empty}}}"#));
+                assert_ne!(absent, value, "{label}: empty is a value");
+                assert!(
+                    json(&value).contains(&format!(r#""{field}":{empty}"#)),
+                    "{label}: empty is written"
+                );
+            }
+            None => assert_refused::<T>(&format!(r#"{{{base}{sep}"{field}":{{}}}}"#)),
+        }
+    }
+
+    /// An optional raw JSON field: absent is not `null`, and `null`, `{}`, `[]`
+    /// and `""` come back as written.
+    fn raw<T: serde::de::DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(
+        &mut self,
+        label: &str,
+        base: &str,
+        field: &str,
+    ) {
+        self.seen.insert(label.to_owned());
+        let sep = if base.is_empty() { "" } else { "," };
+        let absent: T = parse(&format!("{{{base}}}"));
+        for value in ["null", "{}", "[]", r#""""#, "0"] {
+            let text = format!(r#"{{{base}{sep}"{field}":{value}}}"#);
+            let parsed: T = parse(&text);
+            assert_ne!(absent, parsed, "{label}: {value} differs from absent");
+            assert_eq!(
+                json(&parsed),
+                text,
+                "{label}: {value} comes back as written"
+            );
+        }
+    }
+
+    /// A field with a default that is not an option: absent is the default,
+    /// `null` is malformed, and the default written out reads back the same.
+    fn defaulted<T: serde::de::DeserializeOwned + Serialize + PartialEq + std::fmt::Debug>(
+        &mut self,
+        label: &str,
+        base: &str,
+        field: &str,
+        explicit_default: &str,
+    ) {
+        self.seen.insert(label.to_owned());
+        let sep = if base.is_empty() { "" } else { "," };
+        let absent: T = parse(&format!("{{{base}}}"));
+        assert_refused::<T>(&format!(r#"{{{base}{sep}"{field}":null}}"#));
+        let explicit: T = parse(&format!(r#"{{{base}{sep}"{field}":{explicit_default}}}"#));
+        assert_eq!(absent, explicit, "{label}: the default spelt out");
+    }
+}
+
+/// G5 (final review 5): the matrix of absent, `null` and empty over every
+/// optional field of every exported type, and a check that it is complete: the
+/// optional fields are found in the exported schemas, so a new one without an
+/// entry fails here.
+#[test]
+fn the_optional_field_matrix_is_complete() {
+    let mut m = Matrix::default();
+    let pd = format!(r#"{{"lineage":{LINEAGE_WIRE}}}"#);
+    let model = r#""model":{"id":"m"},"messages":[]"#;
+
+    m.plain::<ApiError>(
+        "ApiError.provider_code",
+        r#""code":"server","message":"m""#,
+        "provider_code",
+        Some(r#""""#),
+    );
+    m.plain::<ApiError>(
+        "ApiError.request_id",
+        r#""code":"server","message":"m""#,
+        "request_id",
+        Some(r#""""#),
+    );
+    m.plain::<ApiError>(
+        "ApiError.retry_after_ms",
+        r#""code":"server","message":"m""#,
+        "retry_after_ms",
+        Some("0"),
+    );
+    m.plain::<ApiError>(
+        "ApiError.status",
+        r#""code":"server","message":"m""#,
+        "status",
+        Some("0"),
+    );
+    m.raw::<ApiError>(
+        "ApiError.details",
+        r#""code":"server","message":"m","retryable":false"#,
+        "details",
+    );
+    m.defaulted::<ApiError>(
+        "ApiError.retryable",
+        r#""code":"server","message":"m""#,
+        "retryable",
+        "false",
+    );
+    m.plain::<CachePolicy>("CachePolicy.key", "", "key", Some(r#""""#));
+    m.plain::<CachePolicy>("CachePolicy.ttl", "", "ttl", Some(r#""""#));
+    m.defaulted::<CachePolicy>(
+        "CachePolicy.breakpoints",
+        "",
+        "breakpoints",
+        r#"{"kind":"system_and_tools"}"#,
+    );
+    m.defaulted::<CachePolicy>("CachePolicy.one_off", "", "one_off", "false");
+    m.plain::<Done>("Done.stop_raw", "", "stop_raw", Some(r#""""#));
+    m.raw::<Done>("Done.raw_usage", "", "raw_usage");
+    m.plain::<ImageBlock>(
+        "ImageBlock.detail",
+        r#""media":"i","data":"d""#,
+        "detail",
+        Some(r#""""#),
+    );
+    m.plain::<ImageBlock>(
+        "ImageBlock.provider_data",
+        r#""media":"i","data":"d""#,
+        "provider_data",
+        None,
+    );
+    m.plain::<Metadata>("Metadata.call", "", "call", Some(r#""""#));
+    m.plain::<Metadata>("Metadata.turn", "", "turn", Some(r#""""#));
+    m.plain::<Metadata>("Metadata.thread", "", "thread", None);
+    m.plain::<ModelRef>(
+        "ModelRef.provider",
+        r#""id":"m""#,
+        "provider",
+        Some(r#""""#),
+    );
+    m.raw::<ProviderData>(
+        "ProviderData.opaque",
+        &format!(r#""lineage":{LINEAGE_WIRE}"#),
+        "opaque",
+    );
+    m.plain::<Request>("Request.max_tokens", model, "max_tokens", Some("0"));
+    m.plain::<Request>("Request.temperature", model, "temperature", Some("0.0"));
+    m.plain::<Request>("Request.thinking", model, "thinking", Some(r#""off""#));
+    m.plain::<Request>(
+        "Request.tool_choice",
+        model,
+        "tool_choice",
+        Some(r#"{"kind":"none"}"#),
+    );
+    m.defaulted::<Request>("Request.cache", model, "cache", "{}");
+    m.defaulted::<Request>("Request.metadata", model, "metadata", "{}");
+    m.defaulted::<Request>("Request.requires", model, "requires", "[]");
+    m.defaulted::<Request>("Request.stop", model, "stop", "[]");
+    m.defaulted::<Request>("Request.stream", model, "stream", "true");
+    m.defaulted::<Request>("Request.system", model, "system", "[]");
+    m.defaulted::<Request>("Request.tools", model, "tools", "[]");
+    m.plain::<TextBlock>(
+        "TextBlock.provider_data",
+        r#""text":"t""#,
+        "provider_data",
+        None,
+    );
+    m.plain::<ThinkingBlock>(
+        "ThinkingBlock.provider_data",
+        r#""text":"t""#,
+        "provider_data",
+        None,
+    );
+    // A signature needs provider data: `""` is a value only with it.
+    m.plain::<ThinkingBlock>(
+        "ThinkingBlock.signature",
+        r#""text":"t""#,
+        "signature",
+        None,
+    );
+    let signed: ThinkingBlock = parse(&format!(
+        r#"{{"text":"t","signature":"","provider_data":{pd}}}"#
+    ));
+    assert_eq!(signed.signature(), Some(""));
+    assert!(json(&signed).contains(r#""signature":"""#));
+    assert_refused::<ThinkingBlock>(r#"{"text":"t","signature":""}"#);
+    m.plain::<ToolResultBlock>(
+        "ToolResultBlock.name",
+        r#""tool_use_id":"c","content":[]"#,
+        "name",
+        Some(r#""""#),
+    );
+    m.plain::<ToolResultBlock>(
+        "ToolResultBlock.provider_data",
+        r#""tool_use_id":"c","content":[]"#,
+        "provider_data",
+        None,
+    );
+    m.defaulted::<ToolResultBlock>(
+        "ToolResultBlock.is_error",
+        r#""tool_use_id":"c","content":[]"#,
+        "is_error",
+        "false",
+    );
+    m.plain::<ToolSpec>(
+        "ToolSpec.strict",
+        r#""name":"n","description":"d","parameters":{}"#,
+        "strict",
+        Some("false"),
+    );
+    m.plain::<ToolUseBlock>(
+        "ToolUseBlock.provider_data",
+        r#""id":"i","name":"n","input":{}"#,
+        "provider_data",
+        None,
+    );
+    // `Usage.cost`: `null` is absent, and an empty object is not a cost.
+    m.plain::<Usage>(
+        "LlmUsage.cost",
+        r#""input":0,"output":0,"cache_read":0,"cache_write":0,"reasoning":0,"known":true"#,
+        "cost",
+        None,
+    );
+    // The same `provider_data: null` on the same blocks, as tagged blocks in a message.
+    for (kind, body) in [
+        ("thinking", r#""text":"t""#),
+        ("tool_use", r#""id":"i","name":"n","input":{}"#),
+        ("tool_result", r#""tool_use_id":"c","content":[]"#),
+        ("image", r#""media":"i","data":"d""#),
+        ("text", r#""text":"t""#),
+    ] {
+        let absent: Block = parse(&format!(r#"{{"kind":"{kind}",{body}}}"#));
+        let null: Block = parse(&format!(
+            r#"{{"kind":"{kind}",{body},"provider_data":null}}"#
+        ));
+        assert_eq!(absent, null, "{kind}");
+        assert!(!json(&null).contains("provider_data"), "{kind}");
+        assert_refused::<Block>(&format!(
+            r#"{{"kind":"{kind}",{body},"provider_data":{{}}}}"#
+        ));
+    }
+    // Stream events: the optional fields of `start` and of the three end events.
+    let mut seen = std::mem::take(&mut m.seen);
+    let start = |extra: &str| format!(r#"{{"kind":"start","model":{{"id":"m"}}{extra}}}"#);
+    assert_eq!(
+        parse::<StreamEvent>(&start("")),
+        parse::<StreamEvent>(&start(r#","request_id":null"#))
+    );
+    assert_ne!(
+        parse::<StreamEvent>(&start("")),
+        parse::<StreamEvent>(&start(r#","request_id":"""#))
+    );
+    seen.insert("StreamEvent[start].request_id".to_owned());
+    for kind in ["text_end", "thinking_end", "tool_use_end"] {
+        let end = |extra: &str| format!(r#"{{"kind":"{kind}","index":0{extra}}}"#);
+        assert_eq!(
+            parse::<StreamEvent>(&end("")),
+            parse::<StreamEvent>(&end(r#","provider_data":null"#))
+        );
+        assert_refused::<StreamEvent>(&end(r#","provider_data":{}"#));
+        seen.insert(format!("StreamEvent[{kind}].provider_data"));
+    }
+    m.seen = seen;
+
+    // The optional fields of the exported schemas: every property that is not required.
+    let mut wanted = std::collections::BTreeSet::new();
+    for entry in seam_llm::schemas() {
+        let schema = entry.schema.clone().to_value();
+        let mut nodes: Vec<(String, serde_json::Value)> = vec![(
+            schema["title"].as_str().unwrap_or("?").to_owned(),
+            schema.clone(),
+        )];
+        if let Some(defs) = schema["$defs"].as_object() {
+            nodes.extend(defs.iter().map(|(name, node)| (name.clone(), node.clone())));
+        }
+        let mut variants = Vec::new();
+        for (name, node) in &nodes {
+            for branch in node["oneOf"].as_array().into_iter().flatten() {
+                if let Some(kind) = branch["properties"]["kind"]["const"].as_str() {
+                    variants.push((format!("{name}[{kind}]"), branch.clone()));
+                }
+            }
+        }
+        nodes.extend(variants);
+        for (name, node) in nodes {
+            let required: Vec<&str> = node["required"]
+                .as_array()
+                .map(|list| list.iter().filter_map(serde_json::Value::as_str).collect())
+                .unwrap_or_default();
+            for field in node["properties"]
+                .as_object()
+                .into_iter()
+                .flat_map(|p| p.keys())
+            {
+                if !required.contains(&field.as_str()) && field != "kind" {
+                    wanted.insert(format!("{name}.{field}"));
+                }
+            }
+        }
+    }
+    assert!(wanted.len() >= 40, "{wanted:?}");
+    assert_eq!(
+        m.seen.iter().collect::<Vec<_>>(),
+        wanted.iter().collect::<Vec<_>>(),
+        "optional fields of the exported schemas against the matrix"
+    );
+}
+
+/// G3 (final review 3): the reference text of the cache types gives the true
+/// reason unknown fields are ignored, and no longer says caching cannot change
+/// what is spent.
+#[test]
+fn cache_types_state_the_requires_rule() {
+    for name in ["cache_policy", "cache_breakpoints"] {
+        let description = seam_llm::schemas()
+            .into_iter()
+            .find(|entry| entry.name == name)
+            .and_then(|entry| {
+                entry.schema.to_value()["description"]
+                    .as_str()
+                    .map(str::to_owned)
+            })
+            .unwrap_or_default()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            description.contains("limits spend or retention is only ever sent with a capability named in the request's `requires`"),
+            "{name}: {description}"
+        );
+        assert!(
+            !description.contains("never what the model may do or spend"),
+            "{name}"
+        );
+        assert!(!description.contains("cost"), "{name}");
+    }
+}

@@ -997,6 +997,10 @@ fn requires_and_object_form_agree() {
 /// exception is allowed (every other instance in this file has equal answers).
 #[test]
 fn named_exceptions() {
+    // The whole list of places where schema and decoder differ. Every other
+    // instance in this file has equal answers; a fourth needs a ruling.
+    const NAMED: [&str; 3] = ["plain integers", "nesting limit", "float range"];
+    let mut shown: Vec<&str> = Vec::new();
     // 1. Integers written with a fraction or an exponent: JSON Schema calls
     //    `1.0` an integer; the decoder refuses it.
     for spelling in ["1.0", "1e2"] {
@@ -1011,6 +1015,7 @@ fn named_exceptions() {
         let description = root["description"].as_str().unwrap_or_default();
         assert!(description.contains("without a fraction or an exponent"));
     }
+    shown.push("plain integers");
     // 2. Nesting: a text leaf under 32 tool results is 33 levels; the schema is
     //    recursive and accepts it, the decoder refuses it.
     let mut text = r#"{"kind":"text","text":"leaf"}"#.to_owned();
@@ -1026,6 +1031,22 @@ fn named_exceptions() {
             .as_str()
             .is_some_and(|d| d.contains("32 levels"))
     );
+    shown.push("nesting limit");
+    // 3. A number outside the range of a 64-bit float: no `serde_json::Value`
+    //    can hold it, so a validator reading the text cannot take it as a
+    //    number the way the schema (`type: number`) says; the decoder refuses it.
+    let instance = r#"{"model":{"id":"m"},"messages":[],"temperature":1e400}"#;
+    assert!(serde_json::from_str::<Value>(instance).is_err());
+    assert!(serde_json::from_str::<Request>(instance).is_err());
+    let description = exported("request")["properties"]["temperature"]["description"]
+        .as_str()
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(description.contains("outside the range of a 64-bit float"));
+    shown.push("float range");
+    assert_eq!(shown, NAMED);
 }
 
 /// F6 (GLM new 5): every unsigned integer in every exported schema carries its

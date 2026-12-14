@@ -57,13 +57,25 @@ const KNOWN_BLOCK_KINDS: &[&str] = &["text", "thinking", "tool_use", "tool_resul
 /// This enum is closed (`user` and `assistant` only): system instructions
 /// travel separately in the request's `system` list, and tool results travel as
 /// `tool_result` blocks inside a `user` message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     /// Input from the user, tool results, or injected context.
     User,
     /// Output previously produced by the model.
     Assistant,
+}
+
+/// Read from a string only: the object form serde's derive also accepts
+/// (`{"user":null}`) is refused, as the schema says.
+impl<'de> Deserialize<'de> for Role {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "user" => Ok(Self::User),
+            "assistant" => Ok(Self::Assistant),
+            other => Err(serde::de::Error::custom(format!("unknown role `{other}`"))),
+        }
+    }
 }
 
 /// One turn's message in a model request.

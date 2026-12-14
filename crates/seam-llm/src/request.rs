@@ -113,9 +113,7 @@ impl<'de> Deserialize<'de> for ToolChoice {
 ///
 /// The model registry maps these levels per model and clamps unsupported levels
 /// without guessing.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Thinking {
     /// Reasoning disabled.
@@ -161,6 +159,19 @@ impl Thinking {
     }
 }
 
+/// Read from a string only: the object form serde's derive also accepts
+/// (`{"high":null}`) is refused, as the schema says.
+impl<'de> Deserialize<'de> for Thinking {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|level| level.as_str() == text)
+            .ok_or_else(|| serde::de::Error::custom(format!("unknown thinking level `{text}`")))
+    }
+}
+
 impl fmt::Display for Thinking {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
@@ -172,9 +183,11 @@ impl fmt::Display for Thinking {
 ///
 /// Integers on this wire are written without a fraction or an exponent (`1`, not `1.0` or `1e0`); a value spelt otherwise is refused.
 ///
-/// Breakpoints decide only where the provider caches a prefix, never what the
-/// model may do or spend, so unknown fields on known variants are ignored
-/// without parsing their numbers; unknown `"kind"` values are refused.
+/// Unknown fields on known variants are ignored without parsing their numbers;
+/// unknown `"kind"` values are refused. A field that limits spend or retention
+/// is only ever sent with a capability named in the request's `requires`
+/// (which this build refuses), which is why an unknown field here may be
+/// ignored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[schemars(transform = crate::schema::bound_unsigned_integers)]
@@ -226,6 +239,10 @@ open_enum! {
 }
 
 /// Prompt caching preferences for one model request.
+///
+/// Unknown fields are ignored. A field that limits spend or retention is only
+/// ever sent with a capability named in the request's `requires` (which this
+/// build refuses), which is why an unknown field here may be ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(remote = "Self")]
 pub struct CachePolicy {
@@ -367,7 +384,8 @@ pub struct Request {
     /// Stop sequences that terminate generation early.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stop: Vec<String>,
-    /// Sampling temperature, when specified; must be finite.
+    /// Sampling temperature, when specified; must be finite. A number outside
+    /// the range of a 64-bit float, such as `1e400`, is refused.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -433,4 +451,54 @@ crate::raw::object_only!(CachePolicy);
 
 crate::raw::object_only!(Metadata);
 
-crate::raw::object_only!(Request);
+impl Serialize for Request {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, serializer)
+    }
+}
+
+/// Reads `requires` from the raw object before anything else is decoded, so a
+/// request that names a capability this build does not know is refused as
+/// `unsupported` wherever the key stands and whatever else in the request this
+/// build cannot read.
+fn check_requires_first(json: &str) -> Result<(), serde_json::Error> {
+    struct RequiresVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for RequiresVisitor {
+        type Value = ();
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a JSON object")
+        }
+
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+            let mut seen = false;
+            while let Some(key) = map.next_key::<String>()? {
+                if key == "requires" {
+                    if seen {
+                        return Err(serde::de::Error::duplicate_field("requires"));
+                    }
+                    seen = true;
+                    deserialize_requires(map.next_value::<serde_json::Value>()?).map_err(
+                        |why: serde_json::Error| serde::de::Error::custom(why.to_string()),
+                    )?;
+                } else {
+                    map.next_value::<serde::de::IgnoredAny>()?;
+                }
+            }
+            Ok(())
+        }
+    }
+
+    let mut de = serde_json::Deserializer::from_str(json);
+    Deserializer::deserialize_map(&mut de, RequiresVisitor)
+}
+
+impl<'de> Deserialize<'de> for Request {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = RawJson::deserialize(deserializer)?;
+        check_requires_first(raw.get()).map_err(serde::de::Error::custom)?;
+        let mut de = serde_json::Deserializer::from_str(raw.get());
+        Self::deserialize(crate::raw::ObjectOnly(&mut de)).map_err(serde::de::Error::custom)
+    }
+}

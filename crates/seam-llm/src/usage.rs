@@ -37,23 +37,29 @@ pub struct Usage {
 /// Estimated cost of a model response or turn, in US dollars.
 ///
 /// Every component must be a finite number; non-finite values fail to
-/// serialize.
+/// serialize, and a number outside the range of a 64-bit float, such as
+/// `1e400`, is refused when read.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(remote = "Self")]
 pub struct Cost {
     /// Cost of uncached input tokens, in USD.
+    /// A number outside the range of a 64-bit float (such as `1e400`) is refused.
     #[serde(serialize_with = "serialize_finite_f64")]
     pub input: f64,
     /// Cost of output tokens, in USD.
+    /// A number outside the range of a 64-bit float (such as `1e400`) is refused.
     #[serde(serialize_with = "serialize_finite_f64")]
     pub output: f64,
     /// Cost of prompt-cache read tokens, in USD.
+    /// A number outside the range of a 64-bit float (such as `1e400`) is refused.
     #[serde(serialize_with = "serialize_finite_f64")]
     pub cache_read: f64,
     /// Cost of prompt-cache write tokens, in USD.
+    /// A number outside the range of a 64-bit float (such as `1e400`) is refused.
     #[serde(serialize_with = "serialize_finite_f64")]
     pub cache_write: f64,
     /// Total estimated cost, in USD.
+    /// A number outside the range of a 64-bit float (such as `1e400`) is refused.
     #[serde(serialize_with = "serialize_finite_f64")]
     pub total: f64,
 }

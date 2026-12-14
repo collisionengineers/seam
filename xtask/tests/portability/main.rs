@@ -274,6 +274,7 @@ fn reviewed_dependency(dependency: &Dependency, members: &Members) -> bool {
             | "schemars"
             | "serde"
             | "serde_json"
+            | "sha2"
             | "thiserror"
             | "tokio"
             | "unicode-segmentation"

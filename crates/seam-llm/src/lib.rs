@@ -1,14 +1,22 @@
 //! The model layer of Seam (`plans/areas/15-models.md`).
 //!
-//! Package `15/L1` provides the provider-independent wire types only: no
-//! providers, no HTTP and no async code. Every public wire type derives or
+//! Package `15/L1` provides the provider-independent wire types: `Request`,
+//! `Message`, `Block`, `StreamEvent`, `Usage`, `Cost`, `StopReason`, `Done`,
+//! `ApiError`, `ModelRef`, `FamilyId` and `RawJson`, together with their serde
+//! implementations and JSON Schema exports. Every public wire type derives or
 //! implements `serde` and `schemars::JsonSchema`, and [`schemas`] lists them
 //! for `10/P6` (`xtask schema`) to export.
+//!
+//! Package `15/L2` adds what a model stream is: [`Provider`] and
+//! [`ResponseStream`], the traits the agent loop, the scheduler and the wire
+//! families share. Neither needs an asynchronous runtime: a stream is polled
+//! and a provider's future is boxed, so whoever awaits supplies the waiting.
 
 mod error;
 mod message;
 mod model;
 mod open_enum;
+mod provider;
 mod raw;
 mod request;
 mod schema;
@@ -21,6 +29,7 @@ pub use message::{
     TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock, UnknownBlock, UnknownImageDetail,
 };
 pub use model::{FamilyId, ModelRef, UnknownFamilyId};
+pub use provider::{BoxFuture, BoxStream, Collected, Provider, ResponseStream, ResponseStreamExt};
 pub use raw::{Provenance, RawJson};
 pub use request::{
     CacheBreakpoints, CachePolicy, CacheTtl, Metadata, Request, SystemSection, Thinking,

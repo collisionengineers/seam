@@ -266,12 +266,20 @@ fn enums_and_tagged_unions() {
 }
 
 /// The public items of `lib.rs` that are not wire types with a schema of their
-/// own: the schema list itself, the nesting constant, and the payload types of
-/// unknown values, which are part of the schema of the type that holds them.
+/// own: the schema list itself, the nesting constant, the payload types of
+/// unknown values, which are part of the schema of the type that holds them, and
+/// the stream traits of the fake provider's package (L2), which are Rust
+/// interfaces and travel on no wire.
 const NOT_WIRE_TYPES: &[&str] = &[
     "ExportedSchema",
     "schemas",
     "MAX_BLOCK_DEPTH",
+    "BoxFuture",
+    "BoxStream",
+    "Collected",
+    "Provider",
+    "ResponseStream",
+    "ResponseStreamExt",
     "Provenance",
     "UnknownApiErrorCode",
     "UnknownBlock",
@@ -319,8 +327,10 @@ fn exported_schema_list_is_the_complete_public_inventory() {
                 && !matches!(
                     name,
                     "error"
+                        | "faux"
                         | "message"
                         | "model"
+                        | "provider"
                         | "raw"
                         | "request"
                         | "schema"

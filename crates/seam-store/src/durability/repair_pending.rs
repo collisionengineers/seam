@@ -1599,3 +1599,138 @@ fn a_file_at_the_moving_name_of_the_live_segment_stops_repair_naming_both() {
     }
     assert_eq!(contents(&home), held);
 }
+
+/// A stale `repair.pending` (see [`stale_pending`]) whose node is itself
+/// faulted at a step of its own and then cut: the node's torn write sits in the
+/// segment beside the plan that was carried out.
+fn stale_pending_with_a_faulted_node(
+    harm: Harm,
+    node_fault: (usize, Fault),
+    cut: Cut,
+) -> (Home, Disk, Ledger, BTreeMap<String, Vec<u8>>, Vec<Record>) {
+    let (home, prefix) = harmed(harm);
+    let before = contents(&home);
+    let (last, _) = last_sync(harm);
+    let mut disk = home.disk();
+    disk.run_faults(&[(last, Fault::Fail)], || {
+        let _ = repair(&home.journal());
+    });
+    let mut ledger = Ledger::default();
+    if !pending_exists(&home) {
+        disk.run(Some(node_fault), || {
+            let _ = life(&home, &mut ledger, &[(2, false), (1, false)]);
+        });
+    }
+    disk.cut(cut);
+    (home, disk, ledger, before, prefix)
+}
+
+fn node_steps(harm: Harm) -> usize {
+    let (home, prefix) = harmed(harm);
+    let _ = prefix;
+    let (last, _) = last_sync(harm);
+    let mut disk = home.disk();
+    disk.run_faults(&[(last, Fault::Fail)], || {
+        let _ = repair(&home.journal());
+    });
+    disk.run(None, || {
+        let _ = life(&home, &mut Ledger::default(), &[(2, false), (1, false)]);
+    })
+    .len()
+}
+
+fn stale_node_run(harm: Harm, node_fault: (usize, Fault), cut: Cut) {
+    let context = format!("{harm:?}: node {node_fault:?} then {cut:?}");
+    let (home, mut disk, mut ledger, before, prefix) =
+        stale_pending_with_a_faulted_node(harm, node_fault, cut);
+    // Every `--apply` succeeds, however the node's write was torn.
+    for round in 0..2 {
+        if examine(&home.journal()).unwrap().is_none() && !pending_exists(&home) {
+            break;
+        }
+        apply(&home, &mut disk).unwrap_or_else(|error| panic!("{context}: apply {round}: {error}"));
+        disk.power_cut(false);
+    }
+    assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
+    assert!(!pending_exists(&home), "{context}");
+    // The store opens writable (a torn tail is cut there) and takes commits.
+    disk.run(None, || {
+        assert!(life(&home, &mut ledger, &[(1, false)]), "{context}");
+    });
+    let records = home.records();
+    assert_eq!(records[..prefix.len()], *prefix, "{context}");
+    ledger.check(&home, &records);
+    assert_nothing_destroyed_after_commits(&home, &before, &context);
+}
+
+fn stale_node_matrix(whole: bool) {
+    let started = std::time::Instant::now();
+    let mut runs = 0;
+    for harm in [Harm::BadChecksum, Harm::MissingSegment] {
+        let steps = node_steps(harm);
+        let faults: &[Fault] = if whole {
+            &FAULTS
+        } else {
+            &[Fault::Kill, Fault::Crash]
+        };
+        let cuts: &[Cut] = if whole {
+            &[Cut::Clean, Cut::Prefix, Cut::Reordered]
+        } else {
+            &[Cut::Reordered]
+        };
+        for at in 0..steps {
+            for &fault in faults {
+                for &cut in cuts {
+                    stale_node_run(harm, (at, fault), cut);
+                    runs += 1;
+                }
+            }
+        }
+    }
+    eprintln!(
+        "stale node matrix (whole: {whole}): {runs} runs in {:?}",
+        started.elapsed()
+    );
+}
+
+/// K10, F1 of the final review: a stale `repair.pending` and a node whose own
+/// write is torn (zeros from byte 155) must not stop `--apply` for good.
+#[test]
+fn a_stale_repair_pending_and_a_torn_node_write_is_repaired_afresh() {
+    stale_node_run(Harm::BadChecksum, (4, Fault::Kill), Cut::Reordered);
+    stale_node_run(Harm::BadChecksum, (3, Fault::Crash), Cut::Reordered);
+}
+
+#[test]
+fn a_node_faulted_at_each_step_after_a_stale_repair_pending_leaves_a_repairable_store() {
+    stale_node_matrix(true);
+}
+
+/// K10, N3: the segment itself under its staging name, with extra bytes that do
+/// not verify, is repaired, not refused: the bytes that do not verify are set
+/// aside and none is lost.
+#[test]
+fn the_segment_under_its_staging_name_with_bytes_that_do_not_verify_is_repaired() {
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    let (last, _) = last_sync(Harm::BadChecksum);
+    let mut disk = home.disk();
+    disk.run(Some((last - 1, Fault::Kill)), || {
+        let _ = repair(&home.journal());
+    });
+    assert!(pending_exists(&home));
+    let damaged = fs::read(home.journal().join("00000001.tmcj.1.damaged")).unwrap();
+    let mut staged = fs::read(home.segment(1)).unwrap();
+    staged.extend_from_slice(&damaged[prefix_len(&prefix)..]);
+    fs::remove_file(home.segment(1)).unwrap();
+    fs::write(home.journal().join("00000001.tmcj.1.repair"), &staged).unwrap();
+    let mut disk = home.disk();
+    let finished = apply(&home, &mut disk).unwrap().unwrap();
+    disk.power_cut(false);
+    assert!(finished.report.is_some());
+    assert!(examine(&home.journal()).unwrap().is_none());
+    assert_eq!(home.records(), prefix);
+    assert!(
+        contents(&home).values().any(|bytes| *bytes == staged),
+        "the staged bytes are gone"
+    );
+}

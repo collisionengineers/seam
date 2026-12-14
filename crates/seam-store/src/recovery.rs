@@ -755,7 +755,7 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
     let pending_path = directory.join(PENDING_FILE);
     if files::exists(&pending_path)? {
         let pending = read_pending(&pending_path)?;
-        return finish_repair(directory, &pending_path, pending, true);
+        return finish_repair(directory, &pending_path, pending, true, false);
     }
 
     let Some(report) = examine(directory)? else {
@@ -830,7 +830,7 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
         let _ = files::remove(&pending_tmp);
         return Err(error.into());
     }
-    finish_repair(directory, &pending_path, pending, false)
+    finish_repair(directory, &pending_path, pending, false, true)
 }
 
 /// The stopping point of a repair that was started and not finished, if there
@@ -1091,6 +1091,7 @@ fn finish_repair(
     pending_path: &Path,
     pending: PendingRepair,
     renew_plan: bool,
+    afresh: bool,
 ) -> Result<Option<Repaired>, Error> {
     restore_all_moving(directory)?;
     if renew_plan {
@@ -1182,11 +1183,21 @@ fn finish_repair(
     }
     files::sync_directory(directory)?;
 
-    // A repair is reported only if the segment it repaired shows no harm.
+    // A repair is reported only if the segment it repaired shows no harm. A
+    // plan that was found and has been carried out, beside harm that came
+    // after it (a node's torn write, say), is a stale plan: it is removed, with
+    // a synced removal, and the harm found now is repaired afresh, by the path
+    // for a stale plan. Harm that is still there after a fresh repair is an
+    // error, and `repair.pending` stays.
     if let Some(target) = &pending.damaged
         && let Some(damage) = damage_now(directory)
         && Some(damage.segment) == segment_number(&target.segment_path)
     {
+        if !afresh {
+            files::remove(pending_path)?;
+            files::sync_directory(directory)?;
+            return repair(directory);
+        }
         return Err(Error::Io(io::Error::other(format!(
             "segment {:08} still shows damage after the repair ({} at byte {}); \
              repair.pending is kept",

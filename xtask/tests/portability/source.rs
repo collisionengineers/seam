@@ -11,7 +11,9 @@ use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Item, Lit, Meta, Token, Visibility};
 
 use crate::macros;
-use crate::names::{Dependencies, Index, Module, Name, Resolver, Scope, Target, use_paths};
+use crate::names::{
+    Dependencies, Index, Module, Name, Resolver, Scope, Target, ffi_crate, use_paths,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Rule {
@@ -477,10 +479,7 @@ impl Visitor<'_> {
                 );
                 continue;
             }
-            if bare_use
-                && name.same_bare_name(&full)
-                && (self.attribute_strings || symbol_rule(parts[0]).is_none())
-            {
+            if bare_use && name.same_bare_name(&full) {
                 continue;
             }
             let rule = path_rule(&parts);
@@ -764,6 +763,24 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         self.scan_macro(item, false);
     }
 
+    fn visit_expr_call(&mut self, expr: &'ast syn::ExprCall) {
+        if let Expr::Path(path) = &*expr.func
+            && path.qself.is_none()
+            && let Some(ident) = path.path.get_ident()
+        {
+            let name = ident.unraw().to_string();
+            if let Some(rule) = symbol_rule(&name)
+                && self.resolve(&Name::path(&path.path))
+                    == BTreeSet::from([Target::External(vec![name.clone()])])
+            {
+                for path in self.resolver.ffi_globs(&name, &self.module, &self.blocks) {
+                    self.hit(rule, ident.span(), path.join("::"));
+                }
+            }
+        }
+        visit::visit_expr_call(self, expr);
+    }
+
     fn visit_expr_method_call(&mut self, expr: &'ast syn::ExprMethodCall) {
         let name = expr.method.unraw().to_string();
         if exec_hook(&name) {
@@ -831,24 +848,6 @@ fn symbol_rule(name: &str) -> Option<Rule> {
     }
 }
 
-fn is_fork(parts: &[&str]) -> bool {
-    if parts.last().is_some_and(|name| exec_hook(name)) {
-        return true;
-    }
-    match parts {
-        [name] => fork_name(name),
-        [
-            "libc" | "libc_print" | "linux_raw_sys" | "rustix" | "nix",
-            ..,
-            name,
-        ] => {
-            fork_name(name)
-                || matches!(*name, "SYS_fork" | "SYS_vfork" | "__NR_fork" | "__NR_vfork")
-        }
-        _ => false,
-    }
-}
-
 fn is_signal(parts: &[&str]) -> bool {
     matches!(
         parts,
@@ -908,9 +907,15 @@ pub(super) fn has_os_module(parts: &[&str]) -> bool {
 }
 
 pub(super) fn path_rule(parts: &[&str]) -> Option<Rule> {
-    if is_fork(parts) {
+    if parts.last().is_some_and(|name| exec_hook(name)) {
         Some(Rule::Fork)
-    } else if let [name] | ["libc" | "nix" | "rustix" | "linux_raw_sys", .., name] = parts
+    } else if let [root, .., name] = parts
+        && (ffi_crate(root) || *root == "libc_print")
+        && matches!(*name, "SYS_fork" | "SYS_vfork" | "__NR_fork" | "__NR_vfork")
+    {
+        Some(Rule::Fork)
+    } else if let [root, .., name] = parts
+        && ffi_crate(root)
         && let Some(rule) = symbol_rule(name)
     {
         Some(rule)

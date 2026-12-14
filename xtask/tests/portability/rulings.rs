@@ -588,3 +588,78 @@ fn u6_checks_foreign_blocks_and_link_attributes_inside_tokens() {
     );
     assert!(scan(input, true, &Dependencies::new()).is_empty());
 }
+
+#[test]
+fn u9_accepts_first_party_names_shared_with_libc_symbols() {
+    let input = r#"
+        pub struct Request { pub system: String }
+        pub fn build(system: String) -> Request { Request { system } }
+        pub fn run(daemon: bool) -> bool { daemon }
+
+        impl Request {
+            fn popen(&self) -> &str { &self.system }
+        }
+
+        fn fork() -> bool { true }
+        fn inspect(request: Request) {
+            let wordexp = request.popen();
+            let _ = (wordexp, fork());
+        }
+    "#;
+    assert!(scan(input, false, &Dependencies::new()).is_empty());
+
+    let under_glob = r#"
+        use libc::*;
+        fn system() {}
+        fn first_party(daemon: bool) -> bool {
+            system();
+            daemon
+        }
+    "#;
+    let findings = scan(under_glob, true, &Dependencies::new());
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].api, "glob import libc::*");
+    assert_eq!(findings[0].rule, Rule::CannotCheck);
+}
+
+#[test]
+fn u9_finds_system_by_ffi_origin_in_seam_sys() {
+    for (input, expected) in [
+        (
+            r#"fn call() { libc::system(c"ls".as_ptr()); }"#,
+            &["libc::system"][..],
+        ),
+        (
+            r#"use libc::system; fn call() { system(c"ls".as_ptr()); }"#,
+            &["libc::system", "libc::system"],
+        ),
+        (
+            r#"use libc::*; fn call() { system(c"ls".as_ptr()); }"#,
+            &["libc::system"],
+        ),
+        (
+            r#"use libc::system as launch; fn call() { launch(c"ls".as_ptr()); }"#,
+            &["libc::system", "libc::system"],
+        ),
+        (
+            r#"use libc as ffi; fn call() { use ffi::*; system(c"ls".as_ptr()); }"#,
+            &["libc::system"],
+        ),
+        (
+            r#"unsafe extern "C" { fn system(command: *const i8) -> i32; }"#,
+            &["system"],
+        ),
+        (
+            r#"unsafe extern "C" { #[link_name = "system"] fn shell(); }"#,
+            &["system"],
+        ),
+    ] {
+        let findings = scan(input, true, &Dependencies::new());
+        let symbols: Vec<_> = findings
+            .iter()
+            .filter(|finding| finding.rule == Rule::FixedShell)
+            .map(|finding| finding.api.as_str())
+            .collect();
+        assert_eq!(symbols, expected, "{input}");
+    }
+}

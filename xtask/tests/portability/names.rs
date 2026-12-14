@@ -46,6 +46,8 @@ impl Name {
 #[derive(Default)]
 pub(super) struct Scope {
     aliases: BTreeMap<String, BTreeSet<Name>>,
+    globs: BTreeSet<Name>,
+    functions: BTreeSet<String>,
     pub macros: BTreeSet<String>,
 }
 
@@ -58,8 +60,15 @@ impl Scope {
                     use_paths(&item.tree, &mut Vec::new(), &mut |path, alias, _| {
                         if let Some(alias) = alias {
                             scope.alias(alias, Name::new(path, item.leading_colon.is_some()));
+                        } else if let Some((_, prefix)) = path.split_last() {
+                            scope
+                                .globs
+                                .insert(Name::new(prefix, item.leading_colon.is_some()));
                         }
                     });
+                }
+                Item::Fn(item) => {
+                    scope.functions.insert(item.sig.ident.unraw().to_string());
                 }
                 Item::Type(item) => {
                     if let Type::Path(path) = ungroup(&item.ty)
@@ -100,6 +109,8 @@ impl Scope {
         for (name, aliases) in other.aliases {
             self.aliases.entry(name).or_default().extend(aliases);
         }
+        self.globs.extend(other.globs);
+        self.functions.extend(other.functions);
         self.macros.extend(other.macros);
     }
 }
@@ -118,9 +129,44 @@ pub(super) struct Resolver<'a> {
     pub dependencies: &'a Dependencies,
 }
 
+pub(super) fn ffi_crate(name: &str) -> bool {
+    matches!(name, "libc" | "nix" | "rustix" | "linux_raw_sys")
+}
+
 impl Resolver<'_> {
     pub fn resolve(&self, name: &Name, module: &[String], blocks: &[Scope]) -> BTreeSet<Target> {
         self.path(name, module, blocks, &mut BTreeSet::new())
+    }
+
+    /// Globs are refused independently. Recognize restricted FFI names reached
+    /// through them without expanding the imports of arbitrary dependencies.
+    pub fn ffi_globs(
+        &self,
+        name: &str,
+        module: &[String],
+        blocks: &[Scope],
+    ) -> BTreeSet<Vec<String>> {
+        let scopes = self.scopes(module, blocks);
+        if scopes
+            .clone()
+            .any(|(_, scope)| scope.functions.contains(name))
+        {
+            return BTreeSet::new();
+        }
+        let mut paths = BTreeSet::new();
+        for (level, scope) in scopes {
+            for glob in &scope.globs {
+                for target in self.resolve(glob, module, &blocks[..level]) {
+                    if let Target::External(mut path) = target
+                        && path.first().is_some_and(|root| ffi_crate(root))
+                    {
+                        path.push(name.to_owned());
+                        paths.insert(path);
+                    }
+                }
+            }
+        }
+        paths
     }
 
     fn path(
@@ -182,18 +228,7 @@ impl Resolver<'_> {
             result.extend(self.local(tail, &child, &[], seen));
         }
 
-        let scopes = self
-            .index
-            .get(module)
-            .into_iter()
-            .map(|scope| (0, scope))
-            .chain(
-                blocks
-                    .iter()
-                    .enumerate()
-                    .map(|(index, scope)| (index + 1, scope)),
-            );
-        for (level, scope) in scopes {
+        for (level, scope) in self.scopes(module, blocks) {
             if tail.is_empty() && scope.macros.contains(first) {
                 result.insert(Target::Macro);
             }
@@ -203,8 +238,7 @@ impl Resolver<'_> {
                     continue;
                 }
                 for alias in aliases {
-                    let context = if level == 0 { &[] } else { &blocks[..level] };
-                    for target in self.path(alias, module, context, seen) {
+                    for target in self.path(alias, module, &blocks[..level], seen) {
                         match target {
                             Target::Module(module) if !tail.is_empty() => {
                                 result.extend(self.local(tail, &module, &[], seen));
@@ -223,6 +257,23 @@ impl Resolver<'_> {
             }
         }
         result
+    }
+
+    fn scopes<'a>(
+        &'a self,
+        module: &[String],
+        blocks: &'a [Scope],
+    ) -> impl Iterator<Item = (usize, &'a Scope)> + Clone {
+        self.index
+            .get(module)
+            .into_iter()
+            .map(|scope| (0, scope))
+            .chain(
+                blocks
+                    .iter()
+                    .enumerate()
+                    .map(|(index, scope)| (index + 1, scope)),
+            )
     }
 
     fn external(&self, parts: &[String]) -> BTreeSet<Target> {

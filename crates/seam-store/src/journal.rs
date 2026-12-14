@@ -723,9 +723,9 @@ mod tests {
             json.len()
         );
         let mut line = format!(
-            "{VERSION} {:08x} {:08x} ",
+            "1 {:08x} {:08x} ",
             json.len(),
-            checksum(json.as_bytes(), false)
+            checksum_of("1", json.as_bytes())
         )
         .into_bytes();
         line.extend_from_slice(json.as_bytes());

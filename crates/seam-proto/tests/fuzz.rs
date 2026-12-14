@@ -24,8 +24,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use seam_proto::dispatch::{Connection, Delivery, Method, Routes};
 use seam_proto::frame::{Boundary, Decoder, Frame, MIN_FRAME_BYTES, StreamId};
-use seam_proto::hello::Limits;
+use seam_proto::hello::{Limits, Permission};
+use seam_proto::message::Request;
 use seam_proto::mux::{Event, Mux, Side};
 use seam_proto::{Error, ErrorCode};
 use support::{Random, limits, ok, raw, refused};
@@ -56,6 +58,8 @@ struct Reached {
     credit_overflow: u64,
     refused_streams: u64,
     completed_streams: u64,
+    dispatched: u64,
+    bad_json: u64,
 }
 
 /// Mostly small, now and then anything.
@@ -874,6 +878,47 @@ fn finish(pair: &mut Pair, random: &mut Random, reached: &mut Reached) {
     reached.completed_streams += pair.ways.values().filter(|way| way.end_received).count() as u64;
 }
 
+struct Echo;
+
+impl Method for Echo {
+    const NAME: &'static str = "test/read";
+    const PERMISSION: Permission = Permission::Observe;
+    type Params = u64;
+    type Result = u64;
+}
+
+fn dispatch_case(random: &mut Random, reached: &mut Reached) {
+    let mut routes = Routes::<u64>::default();
+    ok(routes.request::<Echo>());
+    let mut peer = ok(Connection::new(Side::Acceptor, limits(), &[], &[], || {
+        Duration::ZERO
+    }));
+    let source = Request {
+        id: random.next(),
+        method: Echo::NAME.into(),
+        params: random.next(),
+        requires: vec![],
+    };
+    let mut bytes = serde_json::to_vec(&source).unwrap();
+    if random.one_in(2) {
+        let n = random.below(bytes.len());
+        bytes[n] = random.next() as u8;
+    }
+    damage(random, &mut bytes);
+    match peer.dispatch(&bytes, &routes, |_, _, _| true) {
+        Ok(Some(Delivery::Request { call, params, .. })) => {
+            let sent: Request<u64> = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!((call.id(), params), (sent.id, sent.params));
+            ok(peer.reply(&call, &params));
+            reached.dispatched += 1;
+        }
+        Err(_) => reached.bad_json += 1,
+        Ok(None) => {}
+        Ok(Some(_)) => panic!("unexpected delivery"),
+    }
+    while ok(peer.write(<[u8]>::len)) != 0 {}
+}
+
 fn case(seed: u64, reached: &mut Reached) {
     let mut random = Random(seed);
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -881,6 +926,7 @@ fn case(seed: u64, reached: &mut Reached) {
         hostile_case(&mut random, reached);
         hostile_case(&mut random, reached);
         pair_case(&mut random, reached);
+        dispatch_case(&mut random, reached);
     }));
     if let Err(panic) = outcome {
         eprintln!("failed: SEAM_FUZZ_CASE={seed}");
@@ -893,6 +939,8 @@ fn all_reached(reached: &Reached, cases: u64) {
     println!("{cases} cases: {reached:?}");
     for (name, count, floor) in [
         ("frames", reached.frames, cases / 20),
+        ("dispatched", reached.dispatched, cases / 20),
+        ("bad_json", reached.bad_json, cases / 20),
         ("malformed", reached.malformed, cases / 20),
         ("bad_limits", reached.bad_limits, cases / 20),
         ("min_frame_limit", reached.min_frame_limit, cases / 20),

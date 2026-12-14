@@ -87,6 +87,7 @@ impl Peer {
             max_message_bytes: 1 << 20,
             max_streams: STREAMS as u64,
             max_subscriptions: 1,
+            max_requests: 64,
             key_retention_seconds: 1,
         };
         Self {

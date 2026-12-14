@@ -679,27 +679,32 @@ fn a_control_message_that_is_too_long_is_refused_and_the_connection_stays() {
     }
     // Too long in its last frame: nothing is skipped afterwards.
     let (_, mut b) = pair();
-    ok(deliver(&mut b, &frame(0, DATA, MORE, &[1; 100])));
+    for _ in 0..3 {
+        ok(deliver(&mut b, &frame(0, DATA, MORE, &[1; 100])));
+    }
     ok(b.set_limits(&Limits {
-        max_message_bytes: 150,
+        max_message_bytes: 300,
         ..limits()
     }));
-    let mut wire = frame(0, DATA, 0, &[1; 51]);
+    let mut wire = frame(0, DATA, 0, &[1; 1]);
     wire.extend(frame(0, DATA, MORE, &[2; 100]));
-    wire.extend(frame(0, DATA, 0, &[2; 50]));
+    wire.extend(frame(0, DATA, MORE, &[2; 100]));
+    wire.extend(frame(0, DATA, 0, &[2; 100]));
     let events = ok(deliver(&mut b, &wire));
     let [Event::ControlTooLarge(_), Event::Control(next)] = events.as_slice() else {
         panic!("{events:?}");
     };
-    assert_eq!(next, &[2; 150]);
+    assert_eq!(next, &[2; 300]);
 }
 
 #[test]
 fn a_lowered_limit_below_what_has_arrived() {
     let (_, mut b) = pair();
-    ok(deliver(&mut b, &frame(0, DATA, MORE, &[1; 100])));
+    for _ in 0..3 {
+        ok(deliver(&mut b, &frame(0, DATA, MORE, &[1; 100])));
+    }
     ok(b.set_limits(&Limits {
-        max_message_bytes: 50,
+        max_message_bytes: 256,
         ..limits()
     }));
     let events = ok(deliver(&mut b, &frame(0, DATA, 0, b"x")));

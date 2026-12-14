@@ -10,6 +10,7 @@ use seam_proto::hello::{
     Capability, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits, NodeInfo,
     Permission, ProtocolVersion, Token,
 };
+use seam_proto::message::{Failure, Notification, Request, Success};
 use seam_proto::{Cursor, CursorParts, Error, ErrorCode, LimitData, LimitKind, RawJson};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -199,12 +200,13 @@ fn hello_result() -> impl Strategy<Value = HelloResult> {
     );
     let client = (any::<u64>(), any::<u64>(), any::<u64>())
         .prop_map(|(node, inc, counter)| ClientId::new(NodeId(node), Incarnation(inc), counter));
-    let limits = any::<[u64; 6]>().prop_map(|[a, b, c, d, e, f]| Limits {
+    let limits = any::<[u64; 7]>().prop_map(|[a, b, c, d, e, f, g]| Limits {
         max_frame_bytes: a,
         max_json_depth: b,
         max_message_bytes: c,
         max_streams: d,
         max_subscriptions: e,
+        max_requests: g,
         key_retention_seconds: f,
     });
     (
@@ -230,6 +232,14 @@ fn hello_result() -> impl Strategy<Value = HelloResult> {
 }
 
 proptest! {
+    #[test]
+    fn envelopes_round_trip(id in any::<u64>(), method in any::<String>(), body in any::<Option<u64>>(), requires in capabilities()) {
+        round_trip(&Request { id, method:method.clone(), params:body, requires })?;
+        round_trip(&Notification {method, params:body})?;
+        round_trip(&Success {id, result:body})?;
+        round_trip(&Failure {id, error:Error::invalid_params("invalid")})?;
+    }
+
     #[test]
     fn cursors_keep_their_parts(parts in cursor_parts()) {
         let cursor = Cursor::new(&parts);
@@ -304,4 +314,12 @@ proptest! {
         let _ = serde_json::from_slice::<HelloParams>(&bytes);
         let _ = serde_json::from_slice::<HelloResult>(&bytes);
     }
+}
+
+#[test]
+fn missing_bodies_are_not_null() {
+    assert!(serde_json::from_str::<Request<Option<u64>>>(r#"{"id":1,"method":"m"}"#).is_err());
+    assert!(serde_json::from_str::<Notification<Option<u64>>>(r#"{"method":"m"}"#).is_err());
+    assert!(serde_json::from_str::<Success<Option<u64>>>(r#"{"id":1}"#).is_err());
+    assert!(serde_json::from_str::<Failure>(r#"{"id":1}"#).is_err());
 }

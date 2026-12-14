@@ -1,0 +1,2 @@
+{"from":"client","message":{"id":42,"method":"test/missing","params":null}}
+{"from":"node","message":{"id":42,"error":{"code":"method_not_found","message":"unknown method"}}}

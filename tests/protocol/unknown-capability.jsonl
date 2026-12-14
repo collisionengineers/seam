@@ -1,0 +1,2 @@
+{"from":"client","message":{"id":7,"method":"test/read","requires":["both","future","local"],"params":{"ignored":true}}}
+{"from":"node","message":{"id":7,"error":{"code":"unsupported","message":"unsupported features","data":{"requires":["future","local"]}}}}

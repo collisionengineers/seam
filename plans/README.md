@@ -2,7 +2,7 @@
 
 Plans for one Rust system that is an agent harness, a terminal multiplexer, a private network between machines, an ssh server and client, and a desktop app, built as one thing. M0 has started: the repository, the toolchain and the first packages are merged, and [07-completion](07-completion.md) says which. The rest is plans, reviewed three times by other models, with the proofs they still need named as gates and spikes.
 
-**Completion plan (2026-12-14).** The plans now run to the full completion of Seam: 650 work packages in 28 feature areas and the build packages of 02 and 03, each with a milestone, what it needs and a check, and no cycle among them (`cargo xtask check` verifies it). [07-completion](07-completion.md) lists every one in order with what is built marked. Five areas were added after the owner's own agent mcode and the earlier Scafforge were examined: missions and evidence, context and memory, project secrets, qualification and release, the editor bridge. What was taken and what was refused is in [05](05-decisions.md#ideas-taken-from-mcode).
+**Completion plan (2026-12-14).** The plans now run to the full completion of Seam: 652 work packages in 28 feature areas and the build packages of 02 and 03, each with a milestone, what it needs and a check, and no cycle among them (`cargo xtask check` verifies it). [07-completion](07-completion.md) lists every one in order with what is built marked. Five areas were added after the owner's own agent mcode and the earlier Scafforge were examined: missions and evidence, context and memory, project secrets, qualification and release, the editor bridge. What was taken and what was refused is in [05](05-decisions.md#ideas-taken-from-mcode).
 
 **Status of the plan set (2026-12-05):** every blocker raised in review has a change in the plans; whether each change closes it is recorded in `reviews/terra-04-closure.md`. "Planned" below never means "proven": the gates in [04](04-roadmap.md) are where the design is tested first.
 
@@ -144,7 +144,7 @@ Requirement to plan, for checking nothing was dropped. "Where" means where it is
 | 35. Take what is good in mcode | [05](05-decisions.md#ideas-taken-from-mcode): 24 ideas taken, with their packages, and what was refused and why. Notes: `research/mcode-*.md`. Owner's question N49 on porting code |
 | 36. Look at Scafforge too | [05](05-decisions.md#what-scafforge-and-mcode-taught): what went wrong, why, and the rule or package that prevents it. The rules a machine enforces are in [02](02-repo-and-toolchain.md#tests) and [06](06-build-process.md); `02/B8`, `02/B10`, `02/B11`, `36/Q1` build them. Notes: `research/scafforge-*.md` |
 | 37. A local secrets manager | [35](areas/35-project-secrets.md): `35/S1` to `35/S25`. Decisions 45 to 49 in [05](05-decisions.md#decided-in-this-plan) |
-| 38. Plan every task to full completion, then build | [07](07-completion.md): 650 packages in order, with their state. [04](04-roadmap.md) for milestones and exits, `36/Q20` for the decision that version 1 is complete. The build goes on under [06](06-build-process.md) (N43) |
+| 38. Plan every task to full completion, then build | [07](07-completion.md): 652 packages in order, with their state. [04](04-roadmap.md) for milestones and exits, `36/Q20` for the decision that version 1 is complete. The build goes on under [06](06-build-process.md) (N43) |
 
 ## How this was made
 

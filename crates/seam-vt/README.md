@@ -121,6 +121,8 @@ flock /tmp/seam-cargo.lock env CARGO_BUILD_JOBS=4 cargo test --locked -p seam-vt
 `tests/corpus.rs` parses a stand-in for each of the seventeen cases in the plan (btop, fzf, less
 and neovim at 120×40 and 240×240; emacs, top and vim at 120×40, 240×240 and 60×60).
 `tests/support/recordings.rs` builds each from the escape sequences the program is known to emit.
-The test runs the same whole and byte-by-byte replay assertions on every file it finds in
-`tests/corpus/term/`. That directory has no recordings at 12/M2, so the test reports a
-stand-ins-only run. 12/M14 brings the real recordings and `xtask corpus`.
+The test runs the same whole and byte-by-byte replay assertions on every `.out` recording in
+`tests/corpus/term/`, including subdirectories, in sorted order by relative path. It skips
+`deviations.md` and `README.md` and fails with the relative path of any unexpected file.
+The directory has no recordings at 12/M2, so the test reports a stand-ins-only run.
+12/M14 brings the real recordings and `xtask corpus`.

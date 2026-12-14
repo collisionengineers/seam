@@ -1,4 +1,4 @@
-//! Replay the seventeen synthetic recordings and every file in
+//! Replay the seventeen synthetic recordings and every `.out` recording in
 //! `tests/corpus/term/` whole and byte by byte. Compare the actions after
 //! joining adjacent prints and check the parser's bounds in both passes.
 //! The stand-ins also check program-specific coverage and save and restore
@@ -6,7 +6,12 @@
 
 mod support;
 
-use std::{fs, io, path::Path, time::Instant};
+use std::{
+    ffi::OsStr,
+    fs, io,
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
 use support::recordings::CASES;
 use support::{Collector, Owned, Random, merged, parse, parse_in_pieces};
@@ -168,34 +173,63 @@ fn the_seventeen_recordings_parse() -> io::Result<()> {
         }
     }
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/term");
-    let files = replay_files(&directory)?;
-    if files == 0 {
-        println!("Stand-ins only. No files in tests/corpus/term/.");
+    let recordings = replay_files(&directory)?;
+    if recordings == 0 {
+        println!("Stand-ins only. No .out recordings in tests/corpus/term/.");
     } else {
-        println!("Replayed {files} files from tests/corpus/term/.");
+        println!("Replayed {recordings} recordings from tests/corpus/term/.");
     }
     println!("{} stand-in bytes in {:?}", bytes, started.elapsed());
     Ok(())
 }
 
 fn replay_files(directory: &Path) -> io::Result<usize> {
+    let paths = recording_paths(directory)?;
+    for path in &paths {
+        let bytes = fs::read(directory.join(path))?;
+        assert_replay(&bytes, &path.display().to_string());
+        println!("Replayed {} ({} bytes).", path.display(), bytes.len());
+    }
+    Ok(paths.len())
+}
+
+fn recording_paths(directory: &Path) -> io::Result<Vec<PathBuf>> {
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),
     };
-    let mut count = 0;
+    let mut paths = Vec::new();
+    collect_recordings(entries, Path::new(""), &mut paths)?;
+    Ok(paths)
+}
+
+fn collect_recordings(
+    entries: fs::ReadDir,
+    parent: &Path,
+    paths: &mut Vec<PathBuf>,
+) -> io::Result<()> {
+    let mut entries = entries.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_unstable_by_key(fs::DirEntry::file_name);
     for entry in entries {
-        let entry = entry?;
-        if entry.file_type()?.is_file() {
-            let path = entry.path();
-            let bytes = fs::read(&path)?;
-            assert_replay(&bytes, &path.display().to_string());
-            println!("Replayed {} ({} bytes).", path.display(), bytes.len());
-            count += 1;
+        let name = entry.file_name();
+        let path = parent.join(&name);
+        match entry.file_type()? {
+            kind if kind.is_dir() => collect_recordings(fs::read_dir(entry.path())?, &path, paths)?,
+            kind if kind.is_file() && path.extension() == Some(OsStr::new("out")) => {
+                paths.push(path);
+            }
+            kind if kind.is_file()
+                && matches!(name.to_str(), Some("README.md" | "deviations.md")) => {}
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("unexpected corpus entry {}", path.display()),
+                ));
+            }
         }
     }
-    Ok(count)
+    Ok(())
 }
 
 fn assert_replay(bytes: &[u8], name: &str) {
@@ -217,9 +251,28 @@ fn assert_replay(bytes: &[u8], name: &str) {
 
 #[test]
 fn the_corpus_loader_replays_files_when_present() -> io::Result<()> {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/corpus-sorted");
     assert!(replay_files(&directory)? > 0);
     assert_eq!(replay_files(&directory.join("absent-recordings"))?, 0);
+    Ok(())
+}
+
+#[test]
+fn a_stray_file_fails_corpus_replay() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/corpus-mixed");
+    let error = replay_files(&directory).expect_err("the stray file must fail replay");
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    assert!(error.to_string().contains("stray.txt"), "{error}");
+}
+
+#[test]
+fn recordings_in_subdirectories_replay_in_path_order() -> io::Result<()> {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/corpus-sorted");
+    assert_eq!(
+        recording_paths(&directory)?,
+        ["a.out", "nested/a.out", "nested/z.out", "z.out"].map(PathBuf::from)
+    );
+    assert_eq!(replay_files(&directory)?, 4);
     Ok(())
 }
 

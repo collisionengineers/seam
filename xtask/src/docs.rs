@@ -226,6 +226,12 @@ fn check(source: &Path, output: &Path) -> Result<(), String> {
         let content = Page::read(&html.join(&rendered))?;
         pages.insert(rendered, content);
     }
+    for name in ["toc.html", "print.html"] {
+        let rendered = PathBuf::from(name);
+        if html.join(&rendered).is_file() {
+            pages.insert(rendered.clone(), Page::read(&html.join(rendered))?);
+        }
+    }
     for (page, content) in &pages {
         for (link, image, line) in &content.links {
             if let Err(error) = check_link(&html, &pages, page, link, *image) {
@@ -540,6 +546,18 @@ mod tests {
         let error = fixture(root.path(), html).unwrap_err();
         assert!(error.contains("docs/index.md: \"lost.html\": missing target lost.html"));
         assert!(error.contains("missing anchor #lost"));
+    }
+
+    #[test]
+    fn checks_resources_in_generated_auxiliary_pages() {
+        let root = tempfile::tempdir().unwrap();
+        fixture(root.path(), "<h1>Start</h1>").unwrap();
+        fs::write(
+            root.path().join("book/html/print.html"),
+            "<iframe src='missing.html'></iframe>",
+        )
+        .unwrap();
+        assert!(check(&root.path().join("docs"), &root.path().join("book")).is_err());
     }
 
     #[test]

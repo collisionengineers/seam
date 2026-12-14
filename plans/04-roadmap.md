@@ -47,7 +47,7 @@ Each row says what a person can do at the end that they could not do before.
 
 ### M0 · Foundations
 
-Repository, toolchain and rules ([02](02-repo-and-toolchain.md)); the book skeleton and generators ([03](03-documentation.md) X1 to X7); protocol core (`10/P1` to `P7`); journal, committer and node skeleton (`11/S1` to `S5`, gate G1); the capability type and the broker interface with a fake broker (`17/F1`, `14/A4`); the fake model provider (`15`); build capacity (below); the emulator's grid and parser with the trace corpus (`12/M1`, `M2`); Windows CI for the crates that exist (`24/W0`); gate G2 started.
+Repository, toolchain and rules ([02](02-repo-and-toolchain.md)); the book skeleton and generators ([03](03-documentation.md) X1 to X9); protocol core (`10/P1` to `P7`); journal, committer and node skeleton (`11/S1` to `S5`, gate G1); the capability type, the item and thread types, the loop against the fake provider, and the broker interface with a fake broker (`17/F1`, `14/A1`, `A2`, `A4`); the fake model provider (`15`); build capacity (below); the emulator's grid and parser with the trace corpus (`12/M1`, `M2`); Windows CI for the crates that exist (`24/W0`); gate G2 started.
 
 **Build capacity** is planned here because it sets the pace before any milestone does: this machine has 8 cores and 12 GB, and several agents each compiling the workspace in their own worktree will exhaust it. M0 sets up a shared compiler cache (`sccache`), one shared dependency build per toolchain, a limit on how many agents compile at once (a lock the `xtask` build wrapper takes, `02/B1`; it admits only commands run through `xtask`, so a bare `cargo` is held by the machine rule of `AGENTS.md` until `18/W3a` admits Seam's own build commands in M2), a jobs cap that follows the machine's memory (a memory limit on a build is the control group of `17/F7`, applied by `18/W3c` in M2), and measures how many building agents the machine carries. More than that needs a second Linux machine ([05](05-decisions.md) O15). M0 delivers the lock and the four-job limit; what remains is #35's measurement and `18/W3a`'s slot for each controlled build command (M2), and those two are the gate of N24 on the scope added on 2026-12-07.
 
@@ -76,7 +76,7 @@ Repository, toolchain and rules ([02](02-repo-and-toolchain.md)); the book skele
 In this order inside the milestone, because nothing that acts for a model may come before what confines it:
 
 1. Rules and modes, the real broker with file access by handle, the baseline sandbox, cgroups (`17/F2` to `F4`, `F6`, `F7`): **gate G3**. Network inside the sandbox is `none` or `all` until M4; a profile that asks for an allow-list before then is refused, never widened.
-2. Configuration layers, profiles, trust (`16/C1` to `C5`, with `17/F10` first because C2 needs it) and approvals as objects (`17/F5`), which the model layer's credentials and scheduler need; then the model layer with three provider families (`15`; its budget hook is wired when `17/F9` exists in M3a); the loop and threads (`14/A1` to `A3`); then the real tools and `seam exec` (`14/A4a`, `A5`, `A10`), with the build-slot admission of Seam's own `shell` calls and their controlled environment (`18/W3a`, `18/W3c`, after `02/B1`) and, once F3, F6 and F7 exist, the Git-isolation spike (`18/W0`); and `todo` and `ask` (`14/A12`: a question to a person, answered from any client, on `17/F5`; it may run beside `18/W3a`, N24).
+2. Configuration layers, profiles, trust (`16/C1` to `C5`, with `17/F10` first because C2 needs it) and approvals as objects (`17/F5`), which the model layer's credentials and scheduler need; then the model layer with three provider families (`15`; its budget hook is wired when `17/F9` exists in M3a); the loop and threads (`14/A3`, on `14/A1` and `A2` from M0); then the real tools and `seam exec` (`14/A4a`, `A5`, `A10`), with the build-slot admission of Seam's own `shell` calls and their controlled environment (`18/W3a`, `18/W3c`, after `02/B1`) and, once F3, F6 and F7 exist, the Git-isolation spike (`18/W0`); and `todo` and `ask` (`14/A12`: a question to a person, answered from any client, on `17/F5`; it may run beside `18/W3a`, N24).
 3. Agent panes and the composer in the terminal client (`13`, `26/U6` to `U9`, `U13`, with `23/V1` to `V3` and `V6`): `/` commands, `@` mentions, modes, the queue; command hooks (`16/C6`, `C7`).
 4. Take-back after a crash through the holder (`11/S12`).
 5. Finish the existing `15/L13` Gemini route after the three text families. The MCP wire spike can use fixtures. The catalogue, shared login foundation and production MCP client belong to the M3b agent track.
@@ -90,9 +90,9 @@ In this order inside the milestone, because nothing that acts for a model may co
 
 98 packages.
 
-**First local agent.** Use the prerequisites of `13/T17` as the first cut within M2. Start a protected local project, edit a file, run an admitted test, answer from another terminal and continue after a restart. G3 and the unmanaged-secret check precede the first real tool. Require a successful supported profile and explicit refusal on inadequate hosts. Verify one real route and deterministic replay, including the same normalized request through standalone exec. No access to private operations is needed for this exit.
+**First local agent.** Use the prerequisites of `13/T17` as the first cut within M2. Start a protected local project, edit a file, run an admitted test, answer from another terminal and continue after a restart. G3 and the unmanaged-secret check precede the first real tool. Require a successful supported profile and explicit refusal on inadequate hosts. Verify one real route, and replay of the recorded exchange of the fake provider (`15/L2`), which the prerequisites of `13/T17` contain, including the same normalized request through standalone exec. The replay tooling of `15/L12` belongs to the full M2 exit below. No access to private operations is needed for this exit.
 
-**Full M2.** Now a user can import or exclude project secrets, request a named operation, deliberately use a disposable test fixture, pair the Windows preview and sustain a week of work. Pass production two-client races, every turn recovery boundary, secret rotation and loss, the first live two-family task suite, guest probes, W3a and W3c, the escape suite and U16a. Resolve the week’s findings. Require S25 before A11. No additional milestone label.
+**Full M2.** Now a user can import or exclude project secrets, request a named operation, deliberately use a disposable test fixture, pair the Windows preview and sustain a week of work. Pass production two-client races, the replay tooling of `15/L12` over the committed corpus, every turn recovery boundary, secret rotation and loss, the first live two-family task suite, guest probes, W3a and W3c, the escape suite and U16a. Resolve the week’s findings. Require S25 before A11. No additional milestone label.
 
 ### M3a · Native teams, boards, artifacts and worktrees
 
@@ -155,7 +155,7 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 
 **With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
 
-119 packages. Run mixed teams, guarded workflows, MCP in both directions and the local cutover trial. Start Android R0 at entry. Keep 0.2.0 available for two weeks under O13, using disjoint clones and one allocator per project. Require the Android day and recovery, the real guest matrix, G3's follow-up, negotiated MCP and legacy parity, protected database diagnostics, migration and rollback, interrupted mission recovery, neutral reviews and a current-head publication under 06. Close only with the owner’s witnessed local move, reversal and second move at 25/X7. Switch work tracking under N15–N17 only there.
+119 packages. Run mixed teams, guarded workflows, MCP in both directions and the local cutover trial. Start Android R0 at entry. Keep 0.2.0 available for two weeks under O13, using disjoint clones and one allocator per project. Require the Android day and recovery, the real guest matrix, G3's follow-up, negotiated MCP and legacy parity, protected database diagnostics, migration and rollback, interrupted mission recovery, neutral reviews and a current-head publication under 06. Close only with the owner’s witnessed local move, reversal and second move at 25/X7. Switch work tracking under N15 and N16 only there; N17 took effect at M3a.
 
 ### M5 · Mesh
 
@@ -177,7 +177,7 @@ M5a static peers and direct links, remote panes and agents, reattach; M5b coordi
 
 *M5b, 20 packages.* Pair mesh members, reach a named service through a relay and mix panes on different machines. Exercise the M2 identity upgrade, blocked UDP, coordinator loss, receipt recovery, expiry during path change, named-port and share revocation, a signed remote update and the enabled external MCP paths. No stale answer crosses hosts. G2 must have passed.
 
-*M5c, 2 packages.* Try direct paths across translated networks. Run the G2 address and NAT matrix, including failed probing and blocked UDP. Measure path selection and recovery, preserving the secure fallback and a live subscription across changes.
+*M5c, 2 packages.* Try direct paths across translated networks. Run the G2 address and NAT matrix, including failed probing and blocked UDP. Measure path selection and recovery, preserving the secure fallback. The exit is stated for the transport that G2 selects. Where G2 shows that a stream survives a path change, a live subscription must survive it. Where G2 shows that it cannot, the stream must recover by reattaching within the time G2 measured, with no lost or repeated output.
 
 *M5, 39 packages.* Work across nodes with system SSH bootstrap, phone notifications, remote worktrees, cloud jobs and authorized checks. Require the real Linux and Windows links, a three-host partition and promotion drill, preserved conflicts, one accepted reply, custodian-only secret use, tested remote review cleanup and pinned live handles from both cloud vendors. Verify U16d and Q16. Keep SSH-only parity open until M7.
 
@@ -200,7 +200,7 @@ The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, 
 
 ### M7 · ssh, ours
 
-`seam-ssh` with the wire layer the owner chose: server in the node (plain ssh attach, sftp, git, rsync, forwards), client for plain sshd without the `ssh` program, recording, the interoperation and fuzz gates (`21/S9` to `S17`).
+`seam-ssh` with the wire layer the owner chose: server in the node (plain ssh attach, sftp, git, rsync, forwards), client for plain sshd without the `ssh` program, recording, the interoperation and fuzz gates (`21/S10` to `S17`; the wire layer `21/S9` is chosen in M5).
 
 - `30/H11` follows the Git checkpoint spike and adds explicitly coarse whole-turn file history. `30/H13`, `30/H15`, `30/H16`, `30/H16a`, `30/H17`, `30/H18`, `30/H19` and `30/H20` build historical folders and speculative runs over the existing workflow, worktree and hand-over paths.
 
@@ -390,7 +390,7 @@ Rules for running tracks, taken from what works in tmux-controller's own develop
 | The machine cannot carry the agents that build it | `02/B1` (issue #35): measured limit on concurrent builds; `18/W3a`: a slot for each controlled build command; the gate of N24 keeps the new scope back until both are done | M0, M2 |
 | A guest CLI cannot be driven well enough from Rust for the cutover | the early guest probes | M1 to M2 |
 | It is powerful but not easy | the interaction design is its own area with scripted tests; a usability pass per milestone, by the owner, by a newcomer, and by a model given only the screen | M1 onward |
-| Extensions in Rust are too slow to write, so the harness is less adaptable than pi | the model-written-extension spike; most customisation is files, not code | M2 |
+| Extensions in Rust are too slow to write, so the harness is less adaptable than pi | the model-written-extension spike; most customisation is files, not code | M3b |
 | Guest adapters break with every vendor release | each adapter has an acceptance test run nightly against the installed CLI; structured bridges preferred where they exist | M4 onward |
 | Budgets (memory, latency, size) are wrong | they are targets until measured; measured in the milestone named in [02](02-repo-and-toolchain.md) | M1 onward |
 | Writing security-critical code (ssh wire layer, sandbox, path layer) | libraries for primitives always; adversarial review by another model family as a package of its own; fuzzing in CI | M4, M5, M7 |

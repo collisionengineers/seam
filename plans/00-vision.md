@@ -93,7 +93,7 @@ These are the reasons to build this instead of improving the five tools. Each is
 27. **Network rules per agent.** An agent's commands run in their own network namespace whose only way out is the node, so "this agent may reach the package registry and the test database on node B, nothing else" is one rule the node can enforce.
 28. **Resource accounting per agent.** Each agent's processes run in their own control group: their memory and CPU are measured, limited and killed as a tree. The node's own use is shared and shown as one line.
 29. **Memory.** Today an agent costs roughly 0.75 GB. An idle agent of ours costs its transcript.
-30. **Secrets stay in the node.** The node uses a key on an agent's behalf; the agent's processes cannot read the user's key files. A project's own secrets are kept the same way: an agent cannot read `.env` in any mode, a stored value never enters a model request, a transcript or a recording, and the node uses it for the agent, or hands a value a person has declared disposable to one approved command ([areas/35](areas/35-project-secrets.md)).
+30. **Secrets stay in the node.** The node uses a key on an agent's behalf; the agent's processes cannot read the user's key files. A project's own secrets are kept the same way: an agent cannot read `.env` in any mode, a Protected value never reaches code an agent can edit, and known literal and encoded forms of a stored value are removed before any model request, transcript or recording. The node uses it for the agent, or hands a value a person has declared a disposable Fixture to one approved command; for that value the removal is a second line only, and the command's own code can encode or send it ([areas/35](areas/35-project-secrets.md)).
 
 ## What we are not building
 

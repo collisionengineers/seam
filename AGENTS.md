@@ -6,23 +6,27 @@ The plans are in [plans/](plans/README.md); [06 · How the build is run](plans/0
 
 ## The unit of work
 
-One work package is one issue and one pull request.
+One work package is one issue and one pull request. The track's lead may put two or three adjacent
+rows of one crate into one pull request when together they are at most three days; each row's done
+test is kept and named.
 
 1. Your track's lead assigns the issue. Do not start it while an issue it needs is open, unless the
    plan says it builds against an interface. A package bigger than three days of work is split first.
 2. Work in your own worktree on a branch `area/package-short-name` (`11/s2-committer`).
 3. Open a **draft** pull request early, with "Closes #n", what was built, how it was tested and what
    is knowingly left out.
-4. The checks are green, locally and on GitHub, before any review is asked for.
+4. The checks are green, locally and on GitHub, before any review is asked for. Nobody narrows
+   `cargo xtask check` to some crates. A red nightly stops its track.
 5. Two reviews in parallel, one by a GLM model and one by a GPT model. Neither sees the other first.
    Each gets the diff, the issue, the plan section and the record of the checks, and no summary or
-   suggested verdict from anyone. Each runs the tests in its own checkout of the same head and
-   writes its findings on the pull request as review comments.
+   suggested verdict from anyone. A track holds at most two green heads waiting for review. Each
+   runs the tests in its own checkout of the same head and writes its findings on the pull request
+   as review comments.
 6. The author fixes or answers each finding.
 7. Final review by Opus (Fable only if the owner names it), of one pull request at a time: the diff
    as it now stands, both reviews, how each finding was closed, and the package's own "done" test.
-   It approves or sends it back. A branch is rebased before this review, never after it: the
-   approval names one head, and a head that changes afterwards is not approved.
+   It approves or sends it back. A branch is rebased and rechecked before this review, never after
+   it: the approval names one head, and a head that changes afterwards is not approved.
 8. Only after that approval the track's lead squash-merges. Never the author, and never in a
    checkout that running agents use.
 
@@ -39,9 +43,12 @@ Rules that keep it honest:
   (`review:glm` or `review:gpt`), and its review's first line says that it stands in, and for which
   reviewer. The pull request records the slot, the provider's message from each attempt, and the
   stand-in's model. The two reviews are of two different families, neither the author's: a Gemini
-  model never stands in on a pull request that a Gemini model wrote, and never fills both slots.
-  When no such pair can be formed (a Gemini author with a blocked reviewer, or both reviewers
-  blocked), the pull request waits and the owner is told.
+  model never stands in on a pull request, or a part of one, that a Gemini model wrote, and never
+  fills both slots. When no such pair can be formed (a Gemini author with a blocked reviewer, or both
+  reviewers blocked), the pull request waits and the owner is told.
+- A pull request with authors of several families is reviewed part by part: each part gets two
+  reviews by two families other than the one that wrote it (a Gemini model takes the slot of the
+  family that wrote the part), and the final review reads the whole.
 - A reviewer reports and does not fix. A finding names a file and line and, if it claims a bug, the
   input that shows it.
 - A finding is closed by a change, by a test that shows it does not apply, or by the lead's ruling
@@ -88,7 +95,11 @@ From [02](plans/02-repo-and-toolchain.md#rules-for-code), which also says how to
 - One error type per crate, `thiserror` style; protocol errors have stable codes. `anyhow`-style
   catch-alls only in the binary and `xtask`.
 - No blocking in async code; file and process work goes through `seam-sys`.
-- A panic is a bug.
+- A panic is a bug. No `todo!` or `unimplemented!` outside tests, and no crate-wide
+  `#![allow(dead_code)]`, `#![allow(unused_*)]` or `#![allow(missing_docs)]`.
+- No caller-supplied `authority` or `principal` field in a protocol or MCP input schema. No
+  machine-specific home path (`/home/`, `C:\Users\`) in a committed plan, asset, ticket or doc.
+  Only `seam-store` writes the journal and store files.
 - `rustfmt` decides formatting.
 - A crate is created when its track starts. Each has a `README.md`: what it is for, what it must
   never depend on, where its tests are.

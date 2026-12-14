@@ -2,6 +2,8 @@
 
 2026-12-14. The final list of the completion plan ([research/completion-final-list.md](../research/completion-final-list.md)) replaced 78 existing package rows. Small models compared each old row with its replacement, ten rows to a job, and reported what the old row required that the new one no longer does: GLM 5.3 flash (areas 10 to 13 and 20 to 24), GPT 6 luna (14, and 24 to 27), GPT 6.1 terra (15 to 17, and 27 to 30 with the mirror of `14/A12`), Claude Sonnet (18, 19, 28, 31, 32 and `02/S2`). 78 pairs checked; the rows below had a loss. Rewording, added requirements and changed needs were not findings.
 
+This note checked the 78 rows that the final list replaced. It did not check the other existing rows that differ from the head of #71 (the ledger counts 84 changed rows in all, in [07](../07-completion.md)).
+
 Each finding is closed in the final list by its author (`astra`): the lost words restored, or a reason why they no longer apply.
 
 | ID | Lost from the old row | Kind | Found by | Closed by |

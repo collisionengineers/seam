@@ -14,7 +14,7 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 
 | Milestone | Packages | Merged | In review | Issue open | Not started |
 |---|---|---|---|---|---|
-| M0 | 60 | 9 | 4 | 38 | 9 |
+| M0 | 60 | 12 | 1 | 38 | 9 |
 | M1 | 46 | 0 | 0 | 4 | 42 |
 | M2 | 98 | 0 | 0 | 1 | 97 |
 | M3a | 93 | 0 | 0 | 0 | 93 |
@@ -27,10 +27,10 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 | M6 | 47 | 0 | 0 | 0 | 47 |
 | M7 | 30 | 0 | 0 | 0 | 30 |
 | M8 | 37 | 0 | 0 | 0 | 37 |
-| **All** | **653** | **9** | **4** | **43** | **597** |
+| **All** | **653** | **12** | **1** | **43** | **597** |
 
-- **Merged:** `10/P1`, `10/P2`, `11/S2`, `11/S2a`, `11/S2b`, `12/M1`, `12/M2`, `15/L1`, `17/F1`, the workspace skeleton (#40), the plan checker (#71) and the `serde_json` bump (#87), which are no package rows.
-- **In review:** pull requests #60, #70, #75, #76. They are taken up first when the build goes on ([05](05-decisions.md#answered-on-2026-12-14) N43).
+- **Merged:** `03/X1`, `10/P1`, `10/P2`, `11/S2`, `11/S2a`, `11/S2b`, `12/M1`, `12/M2`, `14/A1`, `15/L1`, `17/F1`, `24/W0`, the workspace skeleton (#40), the plan checker (#71) and the `serde_json` bump (#87), which are no package rows.
+- **In review:** pull request #70. It is taken up first when the build goes on ([05](05-decisions.md#answered-on-2026-12-14) N43).
 - **Not yet opened:** everything else. A package this plan adds or changes gets its issue after this plan's pull request is merged; the issues that exist already keep their numbers, and the final list says which package each belongs to.
 - **Not counted here:** `32/A6` is unscheduled until the owner decides N29, and has no row.
 
@@ -38,11 +38,11 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 
 The owner's word is that the calendar cuts nothing: "years is fine" (N42). These are scenarios, not promises, and they are estimated again after ten more merges.
 
-| Pace | Through M7 (607 packages left) | Through M8 (644 left) |
+| Pace | Through M7 (604 packages left) | Through M8 (641 left) |
 |---|---|---|
 | Six authors at once and three reviewed merges a day, every day (`astra`'s floor per milestone: the longest chain, the author-days and the merges, plus a fifth for overhead and the weeks of use) | about a year | a month more |
 | The same at five days a week | about 16 months | about 17 months |
-| The pace so far: 9 merged packages in the 9 days since 2026-12-05 | about 1.7 years | about 1.8 years |
+| The pace so far: 12 merged packages in the 9 days since 2026-12-05 | about 1.2 years | about 1.3 years |
 
 What holds the pace down is known: one cargo command at a time on each of two machines until #35 measures more (`02/B1`), one final reviewer (N45), and pull requests that wait. [06](06-build-process.md) now sends reviews out as soon as checks are green and keeps at most two green heads waiting per track; N45 and N46 ask the owner for a second final reviewer and a third machine.
 
@@ -58,7 +58,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `02/B2` | Survey native dependencies and cost across all candidate stacks for O3 (#34) | — | issue #34 |
 | 1 | `02/B3` | Fetch pinned sources and verify revisions with `cargo xtask refs` (#36) | — | issue #36 |
 | 1 | `02/B6` | Assign every pinned cargo tool in 02 its owner issue and installation check (#45) | — | issue #45 |
-| 1 | `03/X1` | Build the book skeleton, `cargo xtask docs` and CI as specified in 03 | — | in review #76 |
+| 1 | `03/X1` | Build the book skeleton, `cargo xtask docs` and CI as specified in 03 | — | **merged** #76 |
 | 1 | `03/X3` | Run documentation examples in an isolated temporary home and parse illustration blocks | — | issue #4 |
 | 1 | `03/X5` | Create the decision record template under `docs/decisions/` and record settled choices from 05 | — | issue #6 |
 | 1 | `03/X6` | Provide repository instructions in `AGENTS.md` and the crate README template | — | issue #7 |
@@ -66,7 +66,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `10/P1` | Base types: IDs, addresses, cursors, error enum, `hello` | — | **merged** #46 |
 | 1 | `11/S2` | Journal format and the committer: checksummed records, segments, proposals with expected revisions checked against staged state, sequence numbers… | — | **merged** #47 |
 | 1 | `19/G20` | Create `seam-guest` and its README for the shared manifest types… | — | issue #50 |
-| 1 | `24/W0` | Portability rules enforced: a lint that our crates above `seam-sys` use no OS API (with a listed exception file), and Windows CI for each portable… | — | in review #75 |
+| 1 | `24/W0` | Portability rules enforced: a lint that our crates above `seam-sys` use no OS API (with a listed exception file), and Windows CI for each portable… | — | **merged** #75 |
 | 2 | `02/B7` | Match 02’s setup and repair guide to the actual pinned tools (#44) | `02/B6` | issue #44 |
 | 2 | `02/B8` | Verify test target discovery and reject orphan sources, hidden suites and stub handlers in CI | `02/B6` |  |
 | 2 | `02/B9` | Extend the merged package checker with an independent inventory of areas, build and documentation IDs, table coverage and mirror checks | `03/X1` |  |
@@ -79,7 +79,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `11/S2b` | Idempotency keys: scope, fingerprint, stored result, retention, rebuilt before the first write is accepted… | `11/S2` | **merged** #57 |
 | 2 | `11/S16` | Bound committer admission by queued bytes and count (#55) | `11/S2` | issue #55 |
 | 2 | `12/M1` | `seam-vt::grid`: `CellEntry`, `ExtCell`, `Line`, `Grid` with put, scroll, trim, text extraction, absolute line numbers, `frame` | `10/P1` | **merged** #94, #56 |
-| 2 | `14/A1` | Item and thread types, tree operations (append, branch, fork by reference, active branch), journal trait | `10/P1` | in review #60 |
+| 2 | `14/A1` | Item and thread types, tree operations (append, branch, fork by reference, active branch), journal trait | `10/P1` | **merged** #60 |
 | 2 | `15/L1` | Types: `Request`, `Message`, `Block`, `StreamEvent`, `Usage`, `StopReason`, `ApiError`, `ModelRef`; serde and schema derives | `10/P1` | **merged** #73 |
 | 2 | `17/F1` | Create `seam-safety` and its README… | `10/P1` | **merged** #51 |
 | 2 | `24/W11` | Use portable path types at the journal boundary (#77) | `24/W0`, `11/S2`, `10/P1` | issue #77 |
@@ -111,7 +111,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 5 | `11/S15` | Separate the configured node display name from stable identity (#54) | `11/S1` | issue #54 |
 | 5 | `14/A4` | Versioned tool and broker interfaces in seam-agent with typed outputs, exposure and effect classes… | `14/A2` | issue #29 |
 | 5 | `36/Q3` | Measure occupied minutes by host, test and review stage per accepted head | `02/B1`, `02/B11` |  |
-| 6 | `11/S2d` | At G1 test input acceptance, turn end with mail and wake, task claim and approval answer across S2 through S2c… | `11/S2a`, `11/S2b`, `11/S2c`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18` | issue #21 |
+| 6 | `11/S2d` | At G1 test input acceptance, turn end with mail and wake, task claim and approval answer across S2 through S2c… | `11/S2a`, `11/S2b`, `11/S2c`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18` | issue #100, #21 |
 | 6 | `11/S4` | The front: connections, identity from socket peer, permissions, attach plumbing from `10/P4` | `11/S3`, `10/P4` | issue #23 |
 | 7 | `36/Q2` | Drive seeded protocol, crash and reconnect faults and minimize reproducible failures | `10/P7`, `11/S2d`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18`, `11/S4` |  |
 
@@ -171,7 +171,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | Step | Package | What | Needs | State |
 |---|---|---|---|---|
 | 1 | `11/S12` | Crash take-back through the holder, built on S12a: recover the latest committed screen state after an unplanned exit and reconcile late process exits | `11/S12a` |  |
-| 1 | `14/A3` | Commit rules and recovery, intent/effect/outcome with attempt ids, each parallel outcome committed as it happens, show-after-commit, unknown outcome | `14/A2`, `11/S2d`, `11/S2c` |  |
+| 1 | `14/A3` | Commit rules and recovery, intent/effect/outcome with attempt ids, each parallel outcome committed as it happens, show-after-commit, unknown outcome… | `14/A2`, `11/S2d`, `11/S2c` |  |
 | 1 | `14/A6` | Build typed context groups for sections, files, skills, attachments and `system_change` with source revision, origin, priority and permitted readers | `14/A2`, `14/A1` |  |
 | 1 | `14/A8` | Hook points with deadlines and failure policy; hooks before the final safety check | `14/A4` |  |
 | 1 | `14/A9` | Thread protocol surface: `thread/*`, `turn/*`, `draft/save`, attach with filters, held input | `14/A2`, `10/P4`, `11/S1` |  |

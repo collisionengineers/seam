@@ -10,6 +10,8 @@ use crate::build::{self, Admission, Cache, Pool};
 use crate::system;
 
 const GIB: u64 = 1024 * 1024;
+const STALL_LIMIT_PERCENT: u128 = 5;
+const SWAP_LIMIT_PERCENT: u128 = 1;
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Copy)]
@@ -17,6 +19,7 @@ struct Memory {
     total: u64,
     available: u64,
     swap_out: u64,
+    stall_us: Option<u64>,
 }
 
 impl Memory {
@@ -26,10 +29,16 @@ impl Memory {
         let total = crate::parse::mem_total_kib(&meminfo).ok_or("missing MemTotal")?;
         let available = number(&meminfo, "MemAvailable:").ok_or("missing MemAvailable")?;
         let swap_out = number(&read("/proc/vmstat")?, "pswpout").ok_or("missing pswpout")?;
+        let stall_us = match fs::read_to_string("/proc/pressure/memory") {
+            Ok(text) => Some(pressure_total(&text).ok_or("missing memory pressure some total")?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(format!("memory pressure: {error}")),
+        };
         Ok(Self {
             total,
             available,
             swap_out,
+            stall_us,
         })
     }
 
@@ -38,6 +47,7 @@ impl Memory {
             total: 8 * GIB,
             available: 6 * GIB,
             swap_out: 0,
+            stall_us: Some(0),
         }
     }
 
@@ -45,14 +55,50 @@ impl Memory {
         (self.total / 4).max(GIB)
     }
 
-    fn stop_reason(self, baseline: Self) -> Option<&'static str> {
-        if self.swap_out > baseline.swap_out {
-            Some("the host recorded swap-out")
-        } else if self.available <= baseline.reserve() {
+    fn validate(self, baseline: Self) -> Result<(), String> {
+        if self.swap_out < baseline.swap_out {
+            return Err("swap-out counter decreased during the round".into());
+        }
+        if let Some(before) = baseline.stall_us {
+            match self.stall_us {
+                Some(now) if now >= before => {}
+                _ => {
+                    return Err(
+                        "memory pressure counter disappeared or decreased during the round".into(),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn stop_reason(
+        self,
+        baseline: Self,
+        page_bytes: u64,
+        elapsed: Duration,
+    ) -> Option<&'static str> {
+        if self.available <= baseline.reserve() {
             Some("available memory reached the reserve")
+        } else if self.swap_bytes(baseline, page_bytes) * 100
+            > u128::from(baseline.total) * 1024 * SWAP_LIMIT_PERCENT
+        {
+            Some("swap-out exceeded 1% of RAM")
+        } else if self.stall_micros(baseline).is_some_and(|stall| {
+            u128::from(stall) * 1000 * 100 > elapsed.as_nanos() * STALL_LIMIT_PERCENT
+        }) {
+            Some("memory stall exceeded 5% of wall time")
         } else {
             None
         }
+    }
+
+    fn swap_bytes(self, baseline: Self, page_bytes: u64) -> u128 {
+        u128::from(self.swap_out.saturating_sub(baseline.swap_out)) * u128::from(page_bytes)
+    }
+
+    fn stall_micros(self, baseline: Self) -> Option<u64> {
+        Some(self.stall_us?.saturating_sub(baseline.stall_us?))
     }
 
     fn room_for(self, peak_per_build: u64, count: u64) -> bool {
@@ -70,6 +116,25 @@ fn number(text: &str, key: &str) -> Option<u64> {
         (words.next()? == key).then_some(())?;
         words.next()?.parse().ok()
     })
+}
+
+fn pressure_total(text: &str) -> Option<u64> {
+    let line = text
+        .lines()
+        .find(|line| line.split_whitespace().next() == Some("some"))?;
+    line.split_whitespace()
+        .find_map(|part| part.strip_prefix("total=")?.parse().ok())
+}
+
+fn page_bytes() -> Result<u64, String> {
+    system::output(system::command("getconf").arg("PAGESIZE"))
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|size| *size > 0)
+        .ok_or_else(|| "getconf PAGESIZE did not report a positive page size".into())
+}
+
+fn worthwhile(wall: Duration, single: Duration, count: usize) -> bool {
+    wall.as_nanos() <= single.as_nanos().saturating_mul(count as u128)
 }
 
 struct Scratch(PathBuf);
@@ -234,12 +299,15 @@ struct Row {
     peak_used: u64,
     peak_extra: u64,
     stop: Option<&'static str>,
+    swap_bytes: u128,
+    stall_us: Option<u64>,
 }
 
 struct Probe {
     sample: fn() -> Result<Memory, String>,
     stand_in: Option<PathBuf>,
     cache: Cache,
+    page_bytes: u64,
 }
 
 impl Probe {
@@ -254,6 +322,8 @@ impl Probe {
         let mut children = Vec::new();
         let mut lowest = baseline.available;
         let mut stop = None;
+        let mut latest = baseline;
+        let mut wall = Duration::ZERO;
         for workspace in workspaces {
             let mut command = if let Some(exe) = &self.stand_in {
                 let mut command = system::command(exe);
@@ -269,8 +339,11 @@ impl Probe {
                 cache.apply(&mut command);
             }
             let now = (self.sample)()?;
+            now.validate(baseline)?;
             lowest = lowest.min(now.available);
-            stop = now.stop_reason(baseline);
+            latest = now;
+            wall = start.elapsed();
+            stop = now.stop_reason(baseline, self.page_bytes, wall);
             if stop.is_some() {
                 break;
             }
@@ -286,8 +359,11 @@ impl Probe {
         }
         while stop.is_none() {
             let now = (self.sample)()?;
+            now.validate(baseline)?;
             lowest = lowest.min(now.available);
-            stop = now.stop_reason(baseline);
+            latest = now;
+            wall = start.elapsed();
+            stop = now.stop_reason(baseline, self.page_bytes, wall);
             if stop.is_some() {
                 break;
             }
@@ -302,9 +378,19 @@ impl Probe {
             }
             thread::sleep(SAMPLE_INTERVAL);
         }
+        if stop.is_none() {
+            let now = (self.sample)()?;
+            now.validate(baseline)?;
+            lowest = lowest.min(now.available);
+            latest = now;
+            wall = start.elapsed();
+            stop = now.stop_reason(baseline, self.page_bytes, wall);
+        }
         drop(children);
         Ok(Row {
-            wall: start.elapsed(),
+            wall,
+            swap_bytes: latest.swap_bytes(baseline, self.page_bytes),
+            stall_us: latest.stall_micros(baseline),
             peak_used: baseline.total.saturating_sub(lowest),
             peak_extra: baseline.available - lowest,
             stop,
@@ -325,6 +411,7 @@ pub fn run(smoke: bool) -> Result<(), String> {
             Probe {
                 sample: || Ok(Memory::fixture()),
                 stand_in: Some(exe),
+                page_bytes: 4096,
                 cache: if cfg!(target_os = "linux") {
                     Cache::detect()
                 } else {
@@ -345,6 +432,7 @@ pub fn run(smoke: bool) -> Result<(), String> {
             Probe {
                 sample: Memory::read,
                 stand_in: None,
+                page_bytes: page_bytes()?,
                 cache: Cache::detect(),
             },
             max,
@@ -365,18 +453,23 @@ pub fn run(smoke: bool) -> Result<(), String> {
         initial.reserve() / 1024
     );
     println!(
-        "{:>6}  {:>6}  {:>10}  {:>15}  {:>15}  Outcome",
-        "Builds", "Cache", "Wall (s)", "Peak used (MiB)", "Peak rise (MiB)"
+        "{:>6}  {:>6}  {:>10}  {:>15}  {:>15}  {:>13}  {:>10}  Outcome",
+        "Builds",
+        "Cache",
+        "Wall (s)",
+        "Peak used (MiB)",
+        "Peak rise (MiB)",
+        "Swap out (MiB)",
+        "Stall (%)"
     );
     let mut peak_per_build = 0;
     let mut recommended = 0;
+    let mut single = [Duration::ZERO; 2];
     for count in 1..=max {
         let baseline = (probe.sample)()?;
         let n = u64::try_from(count).map_err(|error| error.to_string())?;
-        if baseline.swap_out > initial.swap_out || !baseline.room_for(peak_per_build, n) {
-            println!(
-                "{count:>6}  Stopped before launch: projected memory would use the reserve or the host has swapped."
-            );
+        if !baseline.room_for(peak_per_build, n) {
+            println!("{count:>6}  Stopped before launch: projected memory would use the reserve.");
             break;
         }
         let dir = scratch.0.join(count.to_string());
@@ -396,26 +489,37 @@ pub fn run(smoke: bool) -> Result<(), String> {
         };
 
         let mut stopped = false;
-        for phase in ["cold", "warm"] {
+        let mut worthwhile_count = true;
+        for (phase_index, phase) in ["cold", "warm"].into_iter().enumerate() {
             let baseline = (probe.sample)()?;
-            if baseline.swap_out > initial.swap_out {
-                println!(
-                    "{count:>6}  {phase:>6}  Stopped before launch: the host recorded swap-out"
-                );
-                stopped = true;
-                break;
-            }
             let row = probe.round(&pool, &workspaces, cache.as_ref(), baseline)?;
+            let stall = row.stall_us.map_or_else(
+                || "n/a".into(),
+                |us| {
+                    format!(
+                        "{:.2}",
+                        Duration::from_micros(us).as_secs_f64() * 100.0 / row.wall.as_secs_f64()
+                    )
+                },
+            );
             println!(
-                "{count:>6}  {phase:>6}  {:>10.3}  {:>15}  {:>15}  {}",
+                "{count:>6}  {phase:>6}  {:>10.3}  {:>15}  {:>15}  {:>13.2}  {:>10}  {}",
                 row.wall.as_secs_f64(),
                 row.peak_used.div_ceil(1024),
                 row.peak_extra.div_ceil(1024),
+                row.swap_bytes as f64 / (1024.0 * 1024.0),
+                stall,
                 row.stop.unwrap_or("completed"),
             );
             if row.stop.is_some() {
                 stopped = true;
                 break;
+            }
+            if count == 1 {
+                single[phase_index] = row.wall;
+            } else if !worthwhile(row.wall, single[phase_index], count) {
+                worthwhile_count = false;
+                println!("        {phase} exceeds {count} times the single-build wall time");
             }
             peak_per_build = peak_per_build.max(row.peak_extra.div_ceil(n));
             if let Some(cache) = &cache {
@@ -432,17 +536,14 @@ pub fn run(smoke: bool) -> Result<(), String> {
             break;
         }
 
-        recommended = count;
+        if worthwhile_count {
+            recommended = count;
+        }
         // The shared daemon exposes only aggregate counters. Replay worktrees
         // separately with the same warmed cache and clean outputs to attribute hits.
         if let Some(cache) = &cache {
             for (index, workspace) in workspaces.iter().enumerate().skip(1) {
                 let baseline = (probe.sample)()?;
-                if baseline.swap_out > initial.swap_out {
-                    println!("        warm worktree replay stopped: the host recorded swap-out");
-                    stopped = true;
-                    break;
-                }
                 let row = probe.round(
                     &pool,
                     std::slice::from_ref(workspace),
@@ -552,25 +653,118 @@ mod tests {
         assert!(!baseline.room_for(GIB, 4));
     }
 
+    const SECOND: Duration = Duration::from_secs(1);
+
     #[test]
-    fn reserve_or_swap_out_stops_a_round() {
-        let baseline = Memory::fixture();
-        assert_eq!(baseline.stop_reason(baseline), None);
-        assert!(
+    fn no_swap_or_stall_continues() {
+        let base = Memory::fixture();
+        assert_eq!(base.stop_reason(base, 4096, SECOND), None);
+        assert_eq!(
             Memory {
-                available: baseline.reserve(),
-                ..baseline
+                available: base.reserve(),
+                ..base
             }
-            .stop_reason(baseline)
-            .is_some()
+            .stop_reason(base, 4096, SECOND),
+            Some("available memory reached the reserve")
         );
-        assert!(
+    }
+
+    #[test]
+    fn small_swap_without_stall_continues() {
+        let base = Memory::fixture();
+        assert_eq!(
             Memory {
-                swap_out: 1,
-                ..baseline
+                swap_out: 700,
+                ..base
             }
-            .stop_reason(baseline)
-            .is_some()
+            .stop_reason(base, 4096, SECOND),
+            None
         );
+    }
+
+    #[test]
+    fn stall_over_limit_stops_at_boundary() {
+        let base = Memory::fixture();
+        assert_eq!(
+            Memory {
+                stall_us: Some(50_000),
+                ..base
+            }
+            .stop_reason(base, 4096, SECOND),
+            None
+        );
+        assert_eq!(
+            Memory {
+                stall_us: Some(50_001),
+                ..base
+            }
+            .stop_reason(base, 4096, SECOND),
+            Some("memory stall exceeded 5% of wall time")
+        );
+    }
+
+    #[test]
+    fn swap_over_limit_stops_at_boundary() {
+        let base = Memory {
+            total: 8_000_000,
+            ..Memory::fixture()
+        };
+        // Choose a page size that makes 1% of the fixture RAM an exact page count.
+        let page_bytes = 1024;
+        let limit = base.total / 100;
+        assert_eq!(
+            Memory {
+                swap_out: limit,
+                ..base
+            }
+            .stop_reason(base, page_bytes, SECOND),
+            None
+        );
+        assert_eq!(
+            Memory {
+                swap_out: limit + 1,
+                ..base
+            }
+            .stop_reason(base, page_bytes, SECOND),
+            Some("swap-out exceeded 1% of RAM")
+        );
+    }
+
+    #[test]
+    fn missing_pressure_file_falls_back_to_swap() {
+        let base = Memory {
+            stall_us: None,
+            ..Memory::fixture()
+        };
+        assert_eq!(base.stop_reason(base, 4096, SECOND), None);
+        assert_eq!(
+            Memory {
+                swap_out: base.total / 4,
+                ..base
+            }
+            .stop_reason(base, 4096, SECOND),
+            Some("swap-out exceeded 1% of RAM")
+        );
+    }
+
+    #[test]
+    fn parses_some_total_without_confusing_full_or_averages() {
+        assert_eq!(
+            pressure_total("some avg10=0.00 avg60=0.01 total=15000\nfull avg10=1.00 total=42\n"),
+            Some(15000)
+        );
+        assert_eq!(pressure_total("full total=42\n"), None);
+    }
+
+    #[test]
+    fn concurrency_must_not_be_slower_than_sequential_builds() {
+        let one = Duration::from_secs(10);
+        assert!(worthwhile(Duration::from_secs(20), one, 2));
+        assert!(!worthwhile(
+            Duration::from_secs(20) + Duration::from_nanos(1),
+            one,
+            2
+        ));
+        assert!(worthwhile(Duration::from_secs(25), one, 3));
     }
 }

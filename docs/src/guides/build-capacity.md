@@ -48,7 +48,8 @@ which builds and links the workspace test targets.
 For each concurrency, the cold run starts with an empty isolated sccache.
 The warm run reuses that cache with fresh Cargo output directories. Both
 rows report wall time, peak host memory in use and peak rise above the
-round’s baseline, based on Linux `MemAvailable`. The shared sccache daemon
+round’s baseline, based on Linux `MemAvailable`, swap-out in MiB and the
+percentage of wall time stalled on memory. The shared sccache daemon
 reports aggregate hit rates over cacheable requests. The probe also reports
 the warm hit rate for each later worktree from an individual replay with
 fresh outputs, so concurrent requests cannot be counted against the wrong
@@ -58,8 +59,16 @@ rate is unavailable.
 The probe increases concurrency from one to the CPU count available to the
 process. It reserves the larger of 1 GiB and a quarter of RAM, with an
 additional 25% margin on projected build memory. It aborts its build groups
-if it reaches the reserve or sees swap-out. The recommendation is the
-highest concurrency to complete both rounds within the reserve. Record
+if available memory reaches the reserve, memory stalls exceed 5% of the
+round's wall time, or swap-out exceeds 1% of RAM during that round. Five
+percent allows brief reclaim while detecting sustained memory stalls; one
+percent allows incidental eviction of idle pages while stopping substantial
+swap traffic. The `some` total in Linux memory pressure supplies stall time;
+if the pressure file is absent, swap-out alone decides pressure. Swap pages
+are converted using the host page size. The table shows `n/a` for unavailable
+stall data. The recommendation is the highest concurrency whose cold and warm
+rounds completed and each took no longer than that concurrency times its
+corresponding single-build round. Record
 both hosts’ tables and recommendations in the
 toolchain plan, section 02/B1.
 

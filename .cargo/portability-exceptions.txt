@@ -115,11 +115,11 @@
 2026-12-14 #35 os-api std::fs::create_dir_all@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
 2026-12-14 #35 os-api std::fs::read@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
 2026-12-14 #35 os-api std::fs::read_dir@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
-2026-12-14 #35 os-api std::fs::read_to_string@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::read_to_string@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
 2026-12-14 #35 os-api std::fs::remove_dir_all@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
 2026-12-14 #35 os-api std::fs::write@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
 2026-12-14 #35 os-api std::io::stderr@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
-2026-12-14 #35 os-api std::io::stdout@13 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::io::stdout@12 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
 2026-12-14 #35 os-api std::os::unix::fs::DirBuilderExt@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
 2026-12-14 #35 os-api std::process::Command@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
 2026-12-14 #35 os-api std::process::Command::new@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.

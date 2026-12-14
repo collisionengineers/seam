@@ -37,5 +37,9 @@ fn admitted_stand_ins_compile_concurrently_with_separate_outputs() {
             );
         }
     }
-    assert!(report.contains("Recommended N: 3"), "{report}");
+    assert!(report.contains("Recommended N:"), "{report}");
+    assert!(
+        report.contains("Swap out (MiB)") && report.contains("Stall (%)"),
+        "{report}"
+    );
 }

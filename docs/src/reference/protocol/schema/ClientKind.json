@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "UnknownClientKind": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "const": "tui",
+      "description": "The terminal client.",
+      "type": "string"
+    },
+    {
+      "const": "desktop",
+      "description": "The desktop app.",
+      "type": "string"
+    },
+    {
+      "const": "mobile",
+      "description": "The Android app.",
+      "type": "string"
+    },
+    {
+      "const": "cli",
+      "description": "A command run from a shell or a script.",
+      "type": "string"
+    },
+    {
+      "const": "extension",
+      "description": "An extension process.",
+      "type": "string"
+    },
+    {
+      "const": "guest",
+      "description": "A guest's bridge.",
+      "type": "string"
+    },
+    {
+      "const": "node",
+      "description": "Another node.",
+      "type": "string"
+    },
+    {
+      "$ref": "#/$defs/UnknownClientKind",
+      "description": "A value this build does not know, kept as it was received."
+    }
+  ],
+  "description": "What kind of program the client is.\n\nA value this build does not know is made with `from_wire` only.",
+  "title": "ClientKind"
+}

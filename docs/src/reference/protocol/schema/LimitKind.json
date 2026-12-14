@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "UnknownLimitKind": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "const": "max_frame_bytes",
+      "description": "The size of one frame.",
+      "type": "string"
+    },
+    {
+      "const": "max_json_depth",
+      "description": "The nesting depth of a JSON message.",
+      "type": "string"
+    },
+    {
+      "const": "max_message_bytes",
+      "description": "The size of one JSON message.",
+      "type": "string"
+    },
+    {
+      "const": "max_streams",
+      "description": "Streams open on one connection.",
+      "type": "string"
+    },
+    {
+      "const": "max_subscriptions",
+      "description": "Subscriptions on one connection.",
+      "type": "string"
+    },
+    {
+      "$ref": "#/$defs/UnknownLimitKind",
+      "description": "A value this build does not know, kept as it was received."
+    }
+  ],
+  "description": "Which limit of `hello` was exceeded: the name of its field in `limits`.\n\nA value this build does not know is made with `from_wire` only.",
+  "title": "LimitKind"
+}

@@ -6,14 +6,16 @@ holds the base types (the cursor, the protocol error, `hello` and `capabilities`
 [`item`]s of an agent's thread ([14 · The agent core](../../plans/areas/14-agent-core.md), "Data")
 and the framing of a byte stream: `frame` is the frame format and its decoder, `mux` the streams of
 one connection and their flow control. Both take bytes and give bytes. Dispatch, with the write
-scheduler, and schema generation arrive with their own packages. IDs and addresses are in
+scheduler, arrives with its own package. `schema` lists every wire type once (adding one is a line there)
+and `reference` turns the list into the generated reference, without I/O. IDs and addresses are in
 `seam-base`.
 
 Must never depend on: any crate of this workspace other than `seam-base`, and nothing that does I/O.
 
 Tests: `tests/`, and beside the code for what only the inside can reach. `tests/exchange.rs` moves
 1 GiB each way over 16 streams through a 64 KiB pipe; `tests/fuzz.rs` holds the fuzz targets, run
-for long by `cargo xtask fuzz`.
+for long by `cargo xtask fuzz`. `tests/generated.rs` compares the committed JSON Schemas and pages in
+`docs/src/reference/protocol/` with what the types produce; `cargo xtask schema` writes them.
 
 Every public wire type derives the JSON Schema, and its doc comment is its reference documentation.
 Unknown fields are ignored, with one exception: the capability set, which is a ceiling, refuses

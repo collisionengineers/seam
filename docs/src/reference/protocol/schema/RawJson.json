@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Any JSON value, carried as the text it arrived as: decoding and encoding it again gives the same bytes, so numbers keep their digits and objects their order.",
+  "title": "RawJson"
+}

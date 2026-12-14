@@ -1,0 +1,16 @@
+{
+  "$defs": {
+    "Root": {
+      "description": "A directory root on a node, in one defined spelling.\n\nThe spelling is ours, not the operating system's, so that equal roots are equal on every\nmachine and a client never has to guess what a path means. A client treats it as opaque: a\nnode's path means something only on that node.\n\nA root is anchored and lexically clean. It is one of:\n\n- `/a/b`: rooted at `/`, segments separated by `/`;\n- `C:\\a\\b`: a drive letter (upper case), a separator, segments separated by `\\`;\n- `\\\\server\\share\\a\\b`: a share, segments separated by `\\`.\n\nOn input, `/` and `\\` both separate the components of a drive or share root, and only `/`\nthose of a `/` root (there `\\` is a character of a name); `.` components and empty ones are\ndropped, so `/a/./b//` is `/a/b`, and `c:/a` is `C:\\a`; a trailing separator is dropped. The\nserver and the share are components like the rest: `..` is refused there too, and an empty or\n`.` one leaves no server or no share.\n\nRefused: empty; not anchored (`a`, `C:a`, `\\a`, `\\\\server`: these depend on where the process\nis); any `..` component (what it names depends on links: resolve it first); and device paths.\nThat last rule is applied to the normal form, so that a root encodes to what it decodes from:\n`\\\\?\\` and `\\\\.\\` are refused however they are spelled, since every spelling of them begins\nwith the server `?` or `.` (`\\\\?/C:` would be written `\\\\?\\C:\\`, which is no root).\n\nWindows rewrites some names when it opens them: `work.` and `work ` lose their last character,\n`CON` is the console, `file:stream` is an alternate data stream. Here they are spellings like\nany other, kept as written and distinct from what they would become, so a cut can only narrow\nthem. What they open is decided beneath the parent's handle, with no such rewriting (17/F3).\n\nA spelling is never a grant. Whether a root may be opened is decided by the broker, which\nholds a directory handle for each root of the parent and derives a child's root handles from\nthe parent's held handles, never by resolving the child's spelling on its own (17/F3); a\nsymlink inside the parent's root is the parent's to give, a link out of it is not a path.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A set of directory roots. A path is allowed when it is under one of them.\n\nEvery root is comparable, since a [`Root`] is anchored and clean; so a cut of two sets keeps,\nfor every pair of roots with one under the other, the deeper one: a path is allowed only if\nboth allow it. A symlink is not resolved here; see [`Root`] for who opens what.",
+  "items": {
+    "$ref": "#/$defs/Root"
+  },
+  "title": "Roots",
+  "type": "array",
+  "uniqueItems": true
+}

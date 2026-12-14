@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How often a node has started. It grows on every start and on a restore from\nbackup (`plans/areas/11-node-and-store.md`, \"Incarnation and attempts\").",
+  "format": "uint64",
+  "minimum": 0,
+  "title": "Incarnation",
+  "type": "integer"
+}

@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "Token": {
+      "description": "A secret that proves an extension's or a guest's identity. `Debug` does not\nshow it.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How the caller proves who it is. The node never trusts an identity a client\nmerely states: a uid or a key is read from the transport, not from here.",
+  "oneOf": [
+    {
+      "description": "The user id of the peer of the local socket.",
+      "properties": {
+        "kind": {
+          "const": "local",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "The mesh key the link was authenticated with.",
+      "properties": {
+        "kind": {
+          "const": "mesh",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "A token, for extensions and guests.",
+      "properties": {
+        "kind": {
+          "const": "token",
+          "type": "string"
+        },
+        "token": {
+          "$ref": "#/$defs/Token",
+          "description": "The secret."
+        }
+      },
+      "required": [
+        "kind",
+        "token"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Identity"
+}

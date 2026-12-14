@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of an [`ItemKind::Assistant`] item.",
+  "properties": {
+    "reasoning": {
+      "description": "A summary of the model's reasoning, if the model gives one.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text": {
+      "description": "The answer's text.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "title": "Assistant",
+  "type": "object"
+}

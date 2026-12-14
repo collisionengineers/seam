@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The stable ID of a node: `node_` and 16 lower-case hex digits.",
+  "pattern": "^node_[0-9a-f]{16}$",
+  "title": "NodeId",
+  "type": "string"
+}

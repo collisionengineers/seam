@@ -74,6 +74,10 @@ impl JsonSchema for RawJson {
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!(true)
+        schemars::json_schema!({
+            "description": "Any JSON value, carried as the text it arrived as: decoding and \
+                encoding it again gives the same bytes, so numbers keep their digits and \
+                objects their order."
+        })
     }
 }

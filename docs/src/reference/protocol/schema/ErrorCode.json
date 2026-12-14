@@ -1,0 +1,107 @@
+{
+  "$defs": {
+    "UnknownErrorCode": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "const": "protocol_error",
+      "description": "Malformed framing. The connection is closed.",
+      "type": "string"
+    },
+    {
+      "const": "stalled",
+      "description": "The peer's socket accepted nothing for too long while control frames\nwaited. The connection is closed.",
+      "type": "string"
+    },
+    {
+      "const": "version_mismatch",
+      "description": "The major protocol versions differ. The connection is refused.",
+      "type": "string"
+    },
+    {
+      "const": "invalid_params",
+      "description": "The parameters of a request cannot be read or make no sense.",
+      "type": "string"
+    },
+    {
+      "const": "method_not_found",
+      "description": "The receiver does not know the method.",
+      "type": "string"
+    },
+    {
+      "const": "unsupported",
+      "description": "The request requires a capability the receiver does not know.",
+      "type": "string"
+    },
+    {
+      "const": "permission_denied",
+      "description": "The caller may not do this.",
+      "type": "string"
+    },
+    {
+      "const": "not_found",
+      "description": "There is no such object.",
+      "type": "string"
+    },
+    {
+      "const": "conflict",
+      "description": "The object changed since the revision the caller expected.",
+      "type": "string"
+    },
+    {
+      "const": "key_reused",
+      "description": "The idempotency key was already used with other parameters.",
+      "type": "string"
+    },
+    {
+      "const": "dedupe_window_expired",
+      "description": "A mesh retry with a verifiable age arrived after the receiver's\ndeduplication window. The original outcome is unknown.",
+      "type": "string"
+    },
+    {
+      "const": "limit_exceeded",
+      "description": "A limit stated in `hello` was exceeded. The connection stays.",
+      "type": "string"
+    },
+    {
+      "const": "input_leased",
+      "description": "A person holds the pane's input lease.",
+      "type": "string"
+    },
+    {
+      "const": "budget_exceeded",
+      "description": "The budget does not allow the request.",
+      "type": "string"
+    },
+    {
+      "const": "rebuilding",
+      "description": "An index is being rebuilt and cannot answer yet.",
+      "type": "string"
+    },
+    {
+      "const": "store_fault",
+      "description": "Writing the journal failed: the node takes no changes until it has\nbeen restarted.",
+      "type": "string"
+    },
+    {
+      "const": "outcome_unknown",
+      "description": "Whether an effect outside the node happened is not known.",
+      "type": "string"
+    },
+    {
+      "const": "internal",
+      "description": "The node failed in a way that is not the caller's doing.",
+      "type": "string"
+    },
+    {
+      "$ref": "#/$defs/UnknownErrorCode",
+      "description": "A value this build does not know, kept as it was received."
+    }
+  ],
+  "description": "The stable code of a protocol error or of a reason to close a connection.\n\nA value this build does not know is made with `from_wire` only.",
+  "title": "ErrorCode"
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of a [`ItemKind::Compaction`] item. Its parts, one per origin\nclass, are compaction's to add (`plans/areas/14-agent-core.md`, \"Context\").",
+  "properties": {
+    "summary": {
+      "description": "The summary the model sees in place of the older items.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "summary"
+  ],
+  "title": "Compaction",
+  "type": "object"
+}

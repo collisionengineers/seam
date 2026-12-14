@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A named rule set that sets an agent's defaults (\"Rules and modes\" in `plans/areas/17-safety.md`).\n\nOrdered from the strictest to the most permissive, `plan < ask < edit < auto < bypass`, so the\ncut of two modes is the smaller.\n\nA mode never widens beyond the lists. Whatever the mode, `net.hosts` is a hard ceiling, and so\nare `fs`, `tools`, `mcp` and `outward`: a mode's \"ask\" only turns something the set lists into a\nquestion, it never makes an unlisted thing reachable. The rule sets themselves are package\n17/F4; `bypass` is only ever set by a person, per agent, and is recorded.",
+  "oneOf": [
+    {
+      "const": "plan",
+      "description": "Read only; read-only commands run, others are denied; no network; never asks.",
+      "type": "string"
+    },
+    {
+      "const": "ask",
+      "description": "Reads; writes ask; read-only commands run, others ask; listed hosts ask.",
+      "type": "string"
+    },
+    {
+      "const": "edit",
+      "description": "Like `Ask`, and writes inside its own folders are allowed.",
+      "type": "string"
+    },
+    {
+      "const": "auto",
+      "description": "Reads and writes inside its folders; all commands run inside the sandbox, risky ones ask;\nthe network allow-list applies.",
+      "type": "string"
+    },
+    {
+      "const": "bypass",
+      "description": "Everything, with no sandbox and no asks. A different and weaker guarantee.",
+      "type": "string"
+    }
+  ],
+  "title": "Mode"
+}

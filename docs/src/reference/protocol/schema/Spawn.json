@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "Depth": {
+      "$ref": "#/$defs/Limit",
+      "description": "How many levels an agent may have below it, [`Limit`] with its own policy: a child's depth is\nthe smaller of what it asked for and one less than its parent's, so depth shrinks down the\ntree, and a set with depth zero may not spawn."
+    },
+    "Limit": {
+      "description": "A ceiling: a whole number of units, or `\"unlimited\"`. Never assumed: a missing one is an error.",
+      "oneOf": [
+        {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "const": "unlimited",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`spawn` in the capability set: whether an agent may start children, how many, and which\nprofiles and nodes it may give them.",
+  "properties": {
+    "max_children": {
+      "$ref": "#/$defs/Limit",
+      "description": "The most children at once."
+    },
+    "max_depth": {
+      "$ref": "#/$defs/Depth",
+      "description": "The most levels below it, this one excluded; `Unlimited` or a finite number. A child's is\none less than its parent's."
+    },
+    "may": {
+      "description": "Whether it may spawn at all. A child gets it only if both say yes and the depth it gets is\nabove zero: a set with depth zero may not spawn.",
+      "type": "boolean"
+    },
+    "nodes": {
+      "description": "The nodes it may start a child on; not listed means none.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "profiles": {
+      "description": "The profiles it may give a child; not listed means none.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "may",
+    "max_children",
+    "max_depth",
+    "profiles",
+    "nodes"
+  ],
+  "title": "Spawn",
+  "type": "object"
+}

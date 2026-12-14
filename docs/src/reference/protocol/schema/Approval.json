@@ -1,0 +1,21 @@
+{
+  "$defs": {
+    "CallId": {
+      "description": "The ID of one tool call, shared by every record of that call: the intent\nand each outcome. The loop assigns it; a provider's own call ID may be\nreused for it.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of an [`ItemKind::Approval`] item. The approval object, with\nits options, who may answer and the answer, is `plans/areas/17-safety.md`'s;\nthe thread shows that the call waits.",
+  "properties": {
+    "call": {
+      "$ref": "#/$defs/CallId",
+      "description": "The call that waits."
+    }
+  },
+  "required": [
+    "call"
+  ],
+  "title": "Approval",
+  "type": "object"
+}

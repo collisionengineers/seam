@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "UnknownPermission": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "const": "observe",
+      "description": "See objects and their events.",
+      "type": "string"
+    },
+    {
+      "const": "input",
+      "description": "Type into panes and threads.",
+      "type": "string"
+    },
+    {
+      "const": "resize",
+      "description": "Change sizes.",
+      "type": "string"
+    },
+    {
+      "const": "approve",
+      "description": "Answer approvals.",
+      "type": "string"
+    },
+    {
+      "const": "spawn",
+      "description": "Start agents and panes.",
+      "type": "string"
+    },
+    {
+      "const": "manage",
+      "description": "Change and remove objects.",
+      "type": "string"
+    },
+    {
+      "const": "admin",
+      "description": "Administer the node.",
+      "type": "string"
+    },
+    {
+      "$ref": "#/$defs/UnknownPermission",
+      "description": "A value this build does not know, kept as it was received."
+    }
+  ],
+  "description": "Something a connection may do.\n\nA value this build does not know is made with `from_wire` only.",
+  "title": "Permission"
+}

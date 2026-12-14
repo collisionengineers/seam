@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A position in the events of one subscription. Opaque to clients: keep it and\ngive it back as `since`. It survives a node restart.\n\nAny string is accepted off the wire. A node answers `resync` for a cursor it\ncannot serve, including one it cannot read.",
+  "title": "Cursor",
+  "type": "string"
+}

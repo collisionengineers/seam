@@ -12,10 +12,11 @@ html5gum.workspace = true
 percent-encoding.workspace = true
 pulldown-cmark = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
+seam-proto = { workspace = true, optional = true }
 
 [features]
 default = ["book"]
-book = ["dep:pulldown-cmark", "dep:tempfile"]
+book = ["dep:pulldown-cmark", "dep:tempfile", "dep:seam-proto"]
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "UnknownOrigin": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "const": "person",
+      "description": "From the person the thread answers to.",
+      "type": "string"
+    },
+    {
+      "const": "project",
+      "description": "From the project's files: context files, skills, attachments.",
+      "type": "string"
+    },
+    {
+      "const": "tool",
+      "description": "From a tool's result.",
+      "type": "string"
+    },
+    {
+      "const": "agent",
+      "description": "From another agent.",
+      "type": "string"
+    },
+    {
+      "const": "node",
+      "description": "From the node itself: a notice, a wake, a held input.",
+      "type": "string"
+    },
+    {
+      "$ref": "#/$defs/UnknownOrigin",
+      "description": "A value this build does not know, kept as it was received."
+    }
+  ],
+  "description": "The origin class of an item: where its content came from. A fork keeps\nit on every item it shares, and compaction keeps the classes apart, so\nthat text that came from a tool result or another agent is never taken\nfor an instruction from the person.\n\nA value this build does not know is made with `from_wire` only.",
+  "title": "Origin"
+}

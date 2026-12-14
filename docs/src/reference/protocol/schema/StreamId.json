@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The number of a stream of one connection. Stream 0 is control; the others\ncarry data and are opened by a control request.",
+  "format": "uint32",
+  "minimum": 0,
+  "title": "StreamId",
+  "type": "integer"
+}

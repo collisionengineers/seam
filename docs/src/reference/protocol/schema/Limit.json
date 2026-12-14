@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A ceiling: a whole number of units, or `\"unlimited\"`. Never assumed: a missing one is an error.",
+  "oneOf": [
+    {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    {
+      "const": "unlimited",
+      "type": "string"
+    }
+  ],
+  "title": "Limit"
+}

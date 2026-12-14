@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "An item's place: the ID of the thread that committed it, a dot, and the item's position there, from zero. An item keeps this ID whichever thread's history it is in.",
+  "pattern": "^thr_[0-9a-f]{16}_(0|[1-9][0-9]*)_(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+  "title": "ItemId",
+  "type": "string"
+}

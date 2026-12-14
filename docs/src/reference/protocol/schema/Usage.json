@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a model request or a turn used, in tokens. Cost is the model layer's\nto compute from the registry; a thread keeps the counts.",
+  "properties": {
+    "cache_read": {
+      "description": "Tokens read from the provider's cache of an earlier request.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "cache_write": {
+      "description": "Tokens written to that cache.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "input": {
+      "description": "Tokens read that were not read from a cache.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "known": {
+      "description": "Whether the provider reported the counts. An estimate has this false.",
+      "type": "boolean"
+    },
+    "output": {
+      "description": "Tokens written.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "reasoning": {
+      "description": "Tokens of reasoning.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "input",
+    "output",
+    "cache_read",
+    "cache_write",
+    "reasoning",
+    "known"
+  ],
+  "title": "Usage",
+  "type": "object"
+}

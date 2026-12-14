@@ -189,6 +189,13 @@ fn check_provenance(root: &Path, output: &Path, chapters: &[PathBuf]) -> Result<
             if image {
                 continue;
             }
+            // A generated JSON Schema is copied as it is.
+            if generated_schema(&path)
+                && source.join(&path).is_file()
+                && fs::read(source.join(&path)).ok() == fs::read(html.join(&path)).ok()
+            {
+                continue;
+            }
             let name = path.to_str().unwrap_or("");
             let toc = name
                 .strip_prefix("toc-")
@@ -682,6 +689,15 @@ fn check_includes(root: &Path, path: &Path, stack: &mut Vec<PathBuf>) -> Result<
     Ok(())
 }
 
+/// A JSON Schema file that `cargo xtask schema` generates: the only files of
+/// the book's source that are neither Markdown nor an image.
+fn generated_schema(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "json")
+        && path
+            .parent()
+            .is_some_and(|dir| dir.ends_with("reference/protocol/schema"))
+}
+
 fn source_pages(source: &Path, directory: &Path, pages: &mut Vec<PathBuf>) -> Result<(), String> {
     let path = source.join(directory);
     let error = |error| format!("{}: {error}", path.display());
@@ -721,7 +737,8 @@ fn source_pages(source: &Path, directory: &Path, pages: &mut Vec<PathBuf>) -> Re
                 ext.to_str(),
                 Some("md" | "png" | "jpg" | "jpeg" | "gif" | "webp")
             )
-        }) {
+        }) && !generated_schema(&relative)
+        {
             return Err(format!(
                 "{}: source file type is not allowed",
                 source.join(&relative).display()

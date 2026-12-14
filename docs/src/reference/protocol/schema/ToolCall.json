@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "CallId": {
+      "description": "The ID of one tool call, shared by every record of that call: the intent\nand each outcome. The loop assigns it; a provider's own call ID may be\nreused for it.",
+      "type": "string"
+    },
+    "PaneId": {
+      "description": "The ID of a pane: `pane_`, the node's 16 hex digits, `_`, its incarnation, `_`, a counter. Both numbers are below 2^64.",
+      "pattern": "^pane_[0-9a-f]{16}_(0|[1-9][0-9]*)_(0|[1-9][0-9]*)$",
+      "type": "string"
+    },
+    "ToolLink": {
+      "description": "What a tool call shows beside its result. A variant this build does not know is kept as received.",
+      "oneOf": [
+        {
+          "properties": {
+            "link": {
+              "const": "pane",
+              "type": "string"
+            },
+            "pane": {
+              "$ref": "#/$defs/PaneId",
+              "description": "The pane."
+            }
+          },
+          "required": [
+            "link",
+            "pane"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "link": {
+              "const": "diff",
+              "type": "string"
+            },
+            "path": {
+              "description": "The file, relative to the thread's folder.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "link",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A variant this build does not know, kept as received.",
+          "properties": {
+            "link": {
+              "not": {
+                "enum": [
+                  "pane",
+                  "diff"
+                ]
+              },
+              "type": "string"
+            }
+          },
+          "required": [
+            "link"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ToolState": {
+      "description": "Where a tool call stands in one record of it. A variant this build does not know is kept as received.",
+      "oneOf": [
+        {
+          "properties": {
+            "attempt": {
+              "description": "This run of the call, from one.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "state": {
+              "const": "started",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "attempt"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "result": {
+              "description": "What the tool returned."
+            },
+            "state": {
+              "const": "completed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "result"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "description": "Why, for the model.",
+              "type": "string"
+            },
+            "state": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A variant this build does not know, kept as received.",
+          "properties": {
+            "state": {
+              "not": {
+                "enum": [
+                  "started",
+                  "completed",
+                  "failed"
+                ]
+              },
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of a [`ItemKind::ToolCall`] item: one record of one call.\n\nItems are immutable, so a call is more than one record, all with the same\n`call`: one as `started` before the tool runs, and again as `completed` or\n`failed` once it has (`plans/areas/14-agent-core.md`, \"Commit rules\"). The\nlatest record of a call is its state.",
+  "properties": {
+    "arguments": {
+      "description": "The arguments as the broker checked them."
+    },
+    "call": {
+      "$ref": "#/$defs/CallId",
+      "description": "The call this is a record of."
+    },
+    "links": {
+      "description": "What the call shows beside its result: the pane it ran in, the diff it\nmade.",
+      "items": {
+        "$ref": "#/$defs/ToolLink"
+      },
+      "type": "array"
+    },
+    "name": {
+      "description": "The tool's name.",
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/ToolState",
+      "description": "Where the call stands in this record."
+    }
+  },
+  "required": [
+    "call",
+    "name",
+    "arguments",
+    "state"
+  ],
+  "title": "ToolCall",
+  "type": "object"
+}

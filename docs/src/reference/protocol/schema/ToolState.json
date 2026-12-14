@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Where a tool call stands in one record of it. A variant this build does not know is kept as received.",
+  "oneOf": [
+    {
+      "properties": {
+        "attempt": {
+          "description": "This run of the call, from one.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "const": "started",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "attempt"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "result": {
+          "description": "What the tool returned."
+        },
+        "state": {
+          "const": "completed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "result"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "error": {
+          "description": "Why, for the model.",
+          "type": "string"
+        },
+        "state": {
+          "const": "failed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "error"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "A variant this build does not know, kept as received.",
+      "properties": {
+        "state": {
+          "not": {
+            "enum": [
+              "started",
+              "completed",
+              "failed"
+            ]
+          },
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "ToolState"
+}

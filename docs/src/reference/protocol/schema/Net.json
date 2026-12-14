@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "Hosts": {
+      "description": "The hosts an agent may reach: all of them, none, or a list of names.\n\nNames are compared as written; one canonical host grammar for policy and enforcement is\n17/F8's. An empty list means `none`.",
+      "oneOf": [
+        {
+          "const": "all",
+          "description": "Every host.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "No host.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Only the hosts named.",
+          "properties": {
+            "list": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "list"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Network: `net` in the capability set.",
+  "properties": {
+    "hosts": {
+      "$ref": "#/$defs/Hosts",
+      "description": "The hosts the agent may reach. A hard ceiling in every mode: a mode's \"ask\" never makes an\nunlisted host reachable (17, \"Rules and modes\")."
+    }
+  },
+  "required": [
+    "hosts"
+  ],
+  "title": "Net",
+  "type": "object"
+}

@@ -1,0 +1,24 @@
+{
+  "$defs": {
+    "Capability": {
+      "description": "The name of an optional feature. It is used only if both sides list it.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The `data` of `unsupported`.",
+  "properties": {
+    "requires": {
+      "description": "The required capabilities the receiver does not know.",
+      "items": {
+        "$ref": "#/$defs/Capability"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "requires"
+  ],
+  "title": "UnsupportedData",
+  "type": "object"
+}

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A path a person types: `session:window.pane`, `team/agent` or `#task`, each optionally after `@node/`.",
+  "pattern": "^(@[^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+/)?([^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+:[^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+\\.[^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+|[^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+/[^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+|#[^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+)$",
+  "title": "Address",
+  "type": "string"
+}

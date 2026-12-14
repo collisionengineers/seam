@@ -672,6 +672,7 @@ dependencies = [
  "percent-encoding",
  "proc-macro2",
  "pulldown-cmark",
+ "seam-proto",
  "serde",
  "serde_json",
  "syn",

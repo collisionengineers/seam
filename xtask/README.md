@@ -23,3 +23,20 @@ is broken.
 
 Tests: beside the code in `src/`; `tests/bare_machine.rs` runs the bootstrap with no compiler on
 `PATH`.
+
+`cargo xtask check` scans first-party Rust for the [area 24 portability rules](../plans/areas/24-windows.md#what-version-1-must-do-so-this-stays-cheap),
+including source behind platform `cfg`s. It follows modules from Cargo's build targets and skips
+test-only items and test and benchmark targets. The scanner's parser dependencies are for tests;
+`doctor` and `setup` still build without them.
+
+Cargo workspace membership identifies the first-party crates. The scan checks direct dependencies
+of portable crates against the approved list and follows imports across target-specific Cargo
+dependencies and Rust modules. It reports constructs it cannot follow, including glob imports,
+`extern crate`, out-of-package module paths and `include!`.
+
+The check prints each entry in [the exception file](../.cargo/portability-exceptions.txt). Each
+entry includes a date, issue and reason. An API exception identifies the exact API and file.
+Use `@N` after the API to account for exactly N occurrences. The scanner checks workspace macro
+definitions and calls across crates and checks paths and literals in attributes. Exceptions for
+unknown dependency macros, including attribute macros and derives, name the macro and file.
+An unscanned workspace member needs an entry naming the package and its manifest.

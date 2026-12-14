@@ -24,6 +24,19 @@ fn steps(fast: bool, nextest: bool) -> Vec<Step> {
     };
     let mut steps = vec![
         step(&["fmt", "--all", "--check"]),
+        step(&[
+            "test",
+            "--locked",
+            "-p",
+            "xtask",
+            "--test",
+            "portability",
+            "--",
+            "workspace_portability",
+            "--exact",
+            "--include-ignored",
+            "--nocapture",
+        ]),
         // Unused dependencies. Quick, so `--fast` keeps it.
         step(&["machete"]),
         step(&[
@@ -98,6 +111,7 @@ mod tests {
             names(false, true),
             [
                 "fmt --all",
+                "test --locked",
                 "machete",
                 "clippy --workspace",
                 "nextest run",
@@ -114,6 +128,7 @@ mod tests {
             names(true, false),
             [
                 "fmt --all",
+                "test --locked",
                 "machete",
                 "clippy --workspace",
                 "test --workspace",

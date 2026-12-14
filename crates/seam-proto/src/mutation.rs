@@ -44,13 +44,15 @@ pub struct Committed {
     pub result: RawJson,
 }
 
-/// Implemented by the store. Serialize the following with other proposals.
+/// Implemented by the store. Run these steps serially with other proposals.
+/// Use by generic type only. Like the store's `Proposer::submit`, the future
+/// owns its submission and does not borrow the handle across an await.
 ///
 /// 1. Check the retained key first. A match returns the stored answer without
 ///    another publication, even if the expectations are now stale. A different
 ///    fingerprint gives `key_reused`.
 /// 2. For a new or expired key compare every expectation. A mismatch gives
-///    `conflict` with [the current revision](crate::ConflictData).
+///    `conflict` with [the object and current revision](crate::ConflictData).
 /// 3. Commit the changes, key and result in one record. Advance each changed
 ///    object once. Sync and publish in commit order before answering.
 ///
@@ -68,5 +70,5 @@ pub trait Commit {
     fn commit(
         &self,
         mutation: Mutation<Self::Change>,
-    ) -> impl Future<Output = Result<Committed, Error>> + Send;
+    ) -> impl Future<Output = Result<Committed, Error>> + Send + use<Self>;
 }

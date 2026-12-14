@@ -3,7 +3,8 @@
 //!
 //! So far: [`Cursor`], the protocol [`Error`], [`hello`], the capability set
 //! ([`capabilities`]), the framing of a byte stream ([`frame`] and [`mux`]) and
-//! the [`item`]s of a thread. IDs and addresses come from `seam-base`.
+//! the [`item`]s of a thread, and the [`schema`] inventory with the generated
+//! [`reference`](mod@reference). IDs and addresses come from `seam-base`.
 
 mod open_enum;
 mod tagged;
@@ -16,6 +17,8 @@ pub mod hello;
 pub mod item;
 pub mod mux;
 mod raw;
+pub mod reference;
+pub mod schema;
 
 pub use cursor::{Cursor, CursorParts, UnreadableCursor};
 pub use error::{

@@ -43,3 +43,12 @@ pick up, exporting `Usage` as `llm_usage` (`LlmUsage`) and `RawJson` as `llm_raw
 - Floating-point fields (`Request.temperature` and the fields of `Cost`) must be finite; non-finite
   values (`NaN`, `±∞`) are refused during serialization instead of silently turning into JSON
   `null`.
+- Types that narrow or condition fail closed: `ToolChoice`, `Lineage` and `ProviderData` refuse any
+  unknown field (without parsing its number), and `ToolChoice` refuses a field of another variant.
+  A request lists the capabilities its newer fields need in `requires`; this build knows none, so a
+  non-empty list is refused as `unsupported`.
+- Every exported type is read from a JSON object only (never the array form). Integers are written
+  without a fraction or an exponent. These and the nesting limit are the only places where a
+  schema accepts what the decoder refuses; the schema descriptions say so.
+- An unknown block or event has `Provenance` `Absent`, `Readable` or `Unreadable`; its bytes are
+  kept in every case, and a repeated `provider_data` is refused.

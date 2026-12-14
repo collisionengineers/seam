@@ -4,9 +4,9 @@
 use seam_base::{Incarnation, NodeId, ThreadId};
 use seam_llm::{
     ApiError, ApiErrorCode, Block, CacheBreakpoints, CachePolicy, CacheTtl, Cost, Done, FamilyId,
-    ImageBlock, ImageDetail, Lineage, MAX_BLOCK_DEPTH, Message, Metadata, ModelRef, ProviderData,
-    RawJson, Request, Role, StopReason, StreamEvent, SystemSection, TextBlock, Thinking,
-    ThinkingBlock, ToolChoice, ToolResultBlock, ToolSpec, ToolUseBlock, Usage,
+    ImageBlock, ImageDetail, Lineage, MAX_BLOCK_DEPTH, Message, Metadata, ModelRef, Provenance,
+    ProviderData, RawJson, Request, Role, StopReason, StreamEvent, SystemSection, TextBlock,
+    Thinking, ThinkingBlock, ToolChoice, ToolResultBlock, ToolSpec, ToolUseBlock, Usage,
 };
 use serde::Serialize;
 
@@ -132,6 +132,7 @@ fn full_request_with_tools_thinking_images_and_lineage() {
     let opaque = raw(r#"{"id":"rs_01","encrypted_content":"abc==","z":1.50}"#);
 
     let request = Request {
+        requires: Vec::new(),
         model: ModelRef::new("anthropic", "claude-sonnet-4-5"),
         system: vec![SystemSection {
             name: "preamble".into(),
@@ -616,7 +617,7 @@ fn unknown_fields_with_huge_numbers_never_refuse_a_known_shape() {
             r#"{{"kind":"text","text":"t",{f}}},"#,
             r#"{{"kind":"tool_result","tool_use_id":"c","content":[{{"kind":"text","text":"x",{f}}}],{f}}}"#,
             r#"]}}],"#,
-            r#""tool_choice":{{"kind":"tool","name":"n",{f}}},"#,
+            r#""tool_choice":{{"kind":"tool","name":"n"}},"#,
             r#""cache":{{"breakpoints":{{"kind":"last_turns","turns":2,{f}}},{f}}},"#,
             r#""metadata":{{{f}}},{f}}}"#
         ),
@@ -631,14 +632,13 @@ fn unknown_fields_with_huge_numbers_never_refuse_a_known_shape() {
         request.cache.breakpoints,
         CacheBreakpoints::LastTurns { turns: 2 }
     );
-    // The two shapes the first review named, alone.
-    for bad_known in [
-        r#"{"model":{"id":"m"},"messages":[],"tool_choice":{"kind":"auto","future":1e400}}"#,
+    // The cache shape the first review named, alone. (Its tool-choice shape is
+    // now refused, as an unknown field there may be a restriction; see
+    // `tool_choice_fails_closed`.)
+    let request: Request = parse(
         r#"{"model":{"id":"m"},"messages":[],"cache":{"breakpoints":{"kind":"system","future":1e400}}}"#,
-    ] {
-        let request: Request = parse(bad_known);
-        assert!(request.messages.is_empty());
-    }
+    );
+    assert!(request.messages.is_empty());
     // Unknown fields on the stream events and the error are skipped the same way.
     for event in [
         r#"{"kind":"stop","reason":"end_turn","future":1e400}"#,
@@ -860,9 +860,16 @@ fn unknown_kinds_expose_lineage_when_they_carry_it() {
     let StreamEvent::Unknown(event_unknown) = &event else {
         panic!("unknown event")
     };
-    assert_eq!(event_unknown.lineage(), Some(&lineage_value()));
+    assert_eq!(
+        event_unknown.provenance().readable(),
+        Some(&ProviderData {
+            lineage: lineage_value(),
+            opaque: Some(raw("1e400")),
+        })
+    );
     assert_eq!(json(&event), wire);
-    // A provider_data in a future shape: still decodes, lineage unknown, bytes kept.
+    // A provider_data in a future shape: still decodes, bytes kept, and the
+    // provenance is unreadable (see `unknown_kinds_have_three_provenance_states`).
     let future = r#"{"kind":"redacted_thinking","provider_data":{"lineage":{"v":2}}}"#;
     let block: Block = parse(future);
     assert_eq!(block.lineage(), None);
@@ -1164,4 +1171,316 @@ fn data_through_a_value_is_changed_without_an_error() {
         "a Value round trip cannot keep the bytes"
     );
     assert_eq!(json(&parse::<Block>(text)), text);
+}
+
+fn error_text<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) -> String {
+    match serde_json::from_str::<T>(text) {
+        Ok(value) => panic!("{text} decoded as {value:?}"),
+        Err(error) => error.to_string(),
+    }
+}
+
+// ---- Rulings F1 to F6 on the second round ----
+
+/// F1 (GPT new 1, GLM new 1): a tool choice narrows what the model may do, so an
+/// unknown field is refused, without its number being parsed, and so is a
+/// known field in a variant that does not take it.
+#[test]
+fn tool_choice_fails_closed() {
+    let request =
+        |choice: &str| format!(r#"{{"model":{{"id":"m"}},"messages":[],"tool_choice":{choice}}}"#);
+    for bad in [
+        // GLM's four inputs.
+        r#"{"kind":"auto","allowed_tools":["read"]}"#,
+        r#"{"kind":"auto","disable_parallel_tool_use":true}"#,
+        r#"{"kind":"required","allowed_tools":["read"]}"#,
+        r#"{"kind":"tool","name":"read","disable_parallel_tool_use":true}"#,
+        // GPT's: a known constraint in a variant that does not take it.
+        r#"{"kind":"required","name":"read"}"#,
+        r#"{"kind":"auto","name":"read"}"#,
+        r#"{"kind":"none","name":"read"}"#,
+        // The first round's input, now refused.
+        r#"{"kind":"auto","future":1e400}"#,
+        r#"{"kind":"auto","kind":"none"}"#,
+        r#"{"kind":"tool"}"#,
+    ] {
+        let error = error_text::<Request>(&request(bad));
+        assert!(!error.contains("out of range"), "{bad}: {error}");
+        assert_refused::<ToolChoice>(bad);
+    }
+    // Every spelling that is listed still decodes.
+    for good in [
+        r#"{"kind":"auto"}"#,
+        r#"{"kind":"none"}"#,
+        r#"{"kind":"required"}"#,
+        r#"{"kind":"tool","name":"read"}"#,
+        r#"{"name":"read","kind":"tool"}"#,
+    ] {
+        let _: Request = parse(&request(good));
+    }
+    assert!(error_text::<ToolChoice>(r#"{"kind":"auto","x":1}"#).contains("`x`"));
+}
+
+/// F1 (GLM new 2): a lineage and the provider data around it condition replay,
+/// so an unknown field is refused.
+#[test]
+fn lineage_and_provider_data_fail_closed() {
+    let thinking = |lineage_extra: &str, data_extra: &str| {
+        format!(
+            r#"{{"kind":"thinking","text":"t","signature":"sig","provider_data":{{"lineage":{{"family":"openai_responses","provider":"openai","model":"o3","account":"acct_1","prefix":"thr_1"{lineage_extra}}}{data_extra}}}}}"#
+        )
+    };
+    let _: Block = parse(&thinking("", ""));
+    for (lineage_extra, data_extra) in [
+        (r#","workspace":"ws_b""#, ""),
+        (r#","region":1e400"#, ""),
+        ("", r#","scope":"x""#),
+    ] {
+        assert_refused::<Block>(&thinking(lineage_extra, data_extra));
+    }
+    assert_refused::<Lineage>(
+        r#"{"family":"faux","provider":"p","model":"m","account":"a","prefix":"x","workspace":"w"}"#,
+    );
+    assert_refused::<ProviderData>(&format!(r#"{{"lineage":{LINEAGE_WIRE},"scope":"x"}}"#));
+    // Known blocks without a signature carry the same strict provider data.
+    assert_refused::<Block>(&format!(
+        r#"{{"kind":"text","text":"t","provider_data":{{"lineage":{LINEAGE_WIRE},"x":1}}}}"#
+    ));
+}
+
+/// F2 (GPT new 1, GLM new 1): `requires` lists capabilities; this build knows
+/// none, so a non-empty list is refused as `unsupported`, before anything in
+/// the request is acted on, and any other shape is malformed.
+#[test]
+fn requires_refuses_unknown_capabilities() {
+    let request = |extra: &str| format!(r#"{{"model":{{"id":"m"}},"messages":[]{extra}}}"#);
+    let _: Request = parse(&request(""));
+    let _: Request = parse(&request(r#","requires":[]"#));
+    // GPT's input: a future narrowing field with the capability it needs.
+    let error = error_text::<Request>(&request(
+        r#","requires":["llm.tool_allowlist"],"tool_allowlist":["read"]"#,
+    ));
+    assert!(error.starts_with("unsupported:"), "{error}");
+    assert!(error.contains("llm.tool_allowlist"), "{error}");
+    // GLM's input: a field that conditions the request, with its capability.
+    let error = error_text::<Request>(&request(r#","store":false,"requires":["no_store"]"#));
+    assert!(error.starts_with("unsupported:"), "{error}");
+    // The same capability refuses before a later malformed field is looked at, and
+    // a request whose other content is valid is still refused as a whole.
+    for malformed in [
+        "false",
+        "true",
+        "1",
+        "null",
+        r#""x""#,
+        "[1]",
+        r#"[null]"#,
+        "{}",
+        "[[]]",
+    ] {
+        let error = error_text::<Request>(&request(&format!(r#","requires":{malformed}"#)));
+        assert!(!error.starts_with("unsupported:"), "{malformed}: {error}");
+    }
+    // The encoder never writes what the decoder refuses.
+    let mut built = Request::new(ModelRef::alias("m"), vec![]);
+    built.requires = vec!["x".into()];
+    let error = serde_json::to_string(&built).err().map(|e| e.to_string());
+    assert!(
+        error
+            .as_deref()
+            .is_some_and(|e| e.starts_with("unsupported:")),
+        "{error:?}"
+    );
+    built.requires.clear();
+    assert!(!json(&built).contains("requires"));
+}
+
+/// F3, F4 (GPT new 2, GLM new 3): an unknown kind has absent, readable or
+/// unreadable provenance, the bytes are kept in each case, and two
+/// `provider_data` keys are refused.
+#[test]
+fn unknown_kinds_have_three_provenance_states() {
+    let with = |provider_data: &str| {
+        format!(r#"{{"kind":"future_thinking","n":1e400,"provider_data":{provider_data}}}"#)
+    };
+    let readable = format!(r#"{{"lineage":{LINEAGE_WIRE}}}"#);
+    let unreadable = [
+        // GPT's input: a prefix that is not a string.
+        r#"{"lineage":{"family":"faux","provider":"p","model":"m","account":"other","prefix":42}}"#,
+        // GLM's inputs: a field this build does not know.
+        r#"{"lineage":{"family":"openai_responses","provider":"openai","model":"o3","account":"acct_1","prefix":"thr_1","workspace":"ws_b"}}"#,
+        r#"{"lineage":{"family":"openai_responses","provider":"openai","model":"o3","account":"acct_1","prefix":"thr_1","region":"eu-west-1"}}"#,
+        r#"{"lineage":{"v":2}}"#,
+        r#"[]"#,
+        r#"7"#,
+    ];
+    let state_of_block = |text: &str| match parse::<Block>(text) {
+        Block::Unknown(unknown) => unknown.provenance().clone(),
+        other => panic!("{other:?}"),
+    };
+    let state_of_event = |text: &str| match parse::<StreamEvent>(text) {
+        StreamEvent::Unknown(unknown) => unknown.provenance().clone(),
+        other => panic!("{other:?}"),
+    };
+    let absent = r#"{"kind":"future_thinking","n":1e400}"#;
+    let null = with("null");
+    for text in [absent, null.as_str()] {
+        assert_eq!(state_of_block(text), Provenance::Absent, "{text}");
+        assert_eq!(state_of_event(text), Provenance::Absent, "{text}");
+    }
+    let good = with(&readable);
+    for state in [state_of_block(&good), state_of_event(&good)] {
+        assert_eq!(state.readable().map(|d| &d.lineage), Some(&lineage_value()));
+    }
+    for bad in unreadable {
+        let text = with(bad);
+        assert_eq!(state_of_block(&text), Provenance::Unreadable, "{text}");
+        assert_eq!(state_of_event(&text), Provenance::Unreadable, "{text}");
+        // Bytes kept in every state, and the lineage of the block is not exposed.
+        assert_eq!(json(&parse::<Block>(&text)), text);
+        assert_eq!(json(&parse::<StreamEvent>(&text)), text);
+        assert_eq!(parse::<Block>(&text).lineage(), None);
+    }
+    // GLM's duplicate key: refused, in both, in either order.
+    let one = r#"{"lineage":{"family":"faux","provider":"p1","model":"m1","account":"a1","prefix":"x1"}}"#;
+    let two = r#"{"lineage":{"family":"faux","provider":"p2","model":"m2","account":"a2","prefix":"x2"}}"#;
+    for dup in [
+        format!(r#"{{"kind":"redacted_thinking","provider_data":{one},"provider_data":{two}}}"#),
+        format!(r#"{{"provider_data":{one},"kind":"redacted_thinking","provider_data":null}}"#),
+    ] {
+        assert_refused::<Block>(&dup);
+        assert_refused::<StreamEvent>(&dup);
+    }
+}
+
+/// F5 (GPT new 3): an exported type is read from a JSON object only; the array
+/// form the serde derive accepts is refused for every one of them.
+#[test]
+fn exported_types_are_read_from_objects_only() {
+    // GPT's input.
+    assert_refused::<Request>(r#"{"model":[null,"m"],"messages":[]}"#);
+    assert_refused::<ModelRef>(r#"[null,"m"]"#);
+    let shapes = [
+        r#"[]"#,
+        r#"["a"]"#,
+        r#"["a","b"]"#,
+        r#"[null,"m"]"#,
+        r#"["a","b","c"]"#,
+        r#"["a","b",{}]"#,
+        r#"[0,0,0,0,0,false]"#,
+        r#"[0,0,0,0,0,0,0]"#,
+        r#"[null,null,null,null,null,null,null,null]"#,
+    ];
+    fn all_refused<T: serde::de::DeserializeOwned + std::fmt::Debug>(shapes: &[&str]) {
+        for shape in shapes {
+            assert_refused::<T>(shape);
+        }
+    }
+    all_refused::<ModelRef>(&shapes);
+    all_refused::<SystemSection>(&shapes);
+    all_refused::<ToolSpec>(&shapes);
+    all_refused::<CachePolicy>(&shapes);
+    all_refused::<Metadata>(&shapes);
+    all_refused::<Request>(&shapes);
+    all_refused::<Message>(&shapes);
+    all_refused::<Lineage>(&shapes);
+    all_refused::<ProviderData>(&shapes);
+    all_refused::<TextBlock>(&shapes);
+    all_refused::<ThinkingBlock>(&shapes);
+    all_refused::<ToolUseBlock>(&shapes);
+    all_refused::<ToolResultBlock>(&shapes);
+    all_refused::<ImageBlock>(&shapes);
+    all_refused::<Usage>(&shapes);
+    all_refused::<Cost>(&shapes);
+    all_refused::<Done>(&shapes);
+    all_refused::<ApiError>(&shapes);
+    all_refused::<Block>(&shapes);
+    all_refused::<StreamEvent>(&shapes);
+    all_refused::<ToolChoice>(&shapes);
+    all_refused::<CacheBreakpoints>(&shapes);
+    // Nested too: the array form inside a request.
+    assert_refused::<Request>(r#"{"model":{"id":"m"},"messages":[["user",[]]]}"#);
+    assert_refused::<Request>(r#"{"model":{"id":"m"},"messages":[],"cache":[]}"#);
+    assert_refused::<Request>(r#"{"model":{"id":"m"},"messages":[],"metadata":[]}"#);
+}
+
+/// F5 (GPT new 3): integers are written without a fraction or an exponent, which
+/// a JSON Schema cannot say; the descriptions of the schemas with integers do.
+#[test]
+fn integers_are_written_plain_and_the_schemas_say_so() {
+    for spelling in ["1.0", "1e2", "1E2", "10e-1", "0.0", "-0"] {
+        let request = format!(r#"{{"model":{{"id":"m"}},"messages":[],"max_tokens":{spelling}}}"#);
+        assert_refused::<Request>(&request);
+        let usage = format!(
+            r#"{{"input":{spelling},"output":0,"cache_read":0,"cache_write":0,"reasoning":0,"known":true}}"#
+        );
+        assert_refused::<Usage>(&usage);
+        assert_refused::<ApiError>(&format!(
+            r#"{{"code":"server","message":"m","status":{spelling}}}"#
+        ));
+        assert_refused::<StreamEvent>(&format!(r#"{{"kind":"text_start","index":{spelling}}}"#));
+        assert_refused::<CacheBreakpoints>(&format!(
+            r#"{{"kind":"last_turns","turns":{spelling}}}"#
+        ));
+    }
+    for name in [
+        "request",
+        "llm_usage",
+        "api_error",
+        "cache_breakpoints",
+        "stream_event",
+    ] {
+        let schema = seam_llm::schemas()
+            .into_iter()
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.schema.to_value());
+        let description = schema
+            .as_ref()
+            .and_then(|schema| schema["description"].as_str())
+            .unwrap_or_default();
+        assert!(
+            description.contains("without a fraction or an exponent"),
+            "{name}: {description}"
+        );
+    }
+    for name in ["block", "tool_result_block"] {
+        let schema = seam_llm::schemas()
+            .into_iter()
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.schema.to_value());
+        let description = schema
+            .as_ref()
+            .and_then(|schema| schema["description"].as_str())
+            .unwrap_or_default();
+        assert!(description.contains("32 levels"), "{name}: {description}");
+    }
+}
+
+/// F6 (GPT new 7, GLM new 4): for the fields the matrix test above does not
+/// reach: `Start.request_id`, `Metadata.thread` and the end events' `provider_data`.
+#[test]
+fn absent_null_and_empty_for_the_remaining_optional_fields() {
+    let start = |extra: &str| format!(r#"{{"kind":"start","model":{{"id":"m"}}{extra}}}"#);
+    let absent: StreamEvent = parse(&start(""));
+    let null: StreamEvent = parse(&start(r#","request_id":null"#));
+    let empty: StreamEvent = parse(&start(r#","request_id":"""#));
+    assert_eq!(absent, null);
+    assert_ne!(absent, empty);
+    assert!(!json(&null).contains("request_id"));
+    assert!(json(&empty).contains(r#""request_id":"""#));
+    let metadata = |extra: &str| format!("{{{extra}}}");
+    let absent: Metadata = parse(&metadata(""));
+    let null: Metadata = parse(&metadata(r#""thread":null"#));
+    assert_eq!(absent, null);
+    assert!(!json(&null).contains("thread"));
+    // An empty thread id is not a thread id.
+    assert_refused::<Metadata>(&metadata(r#""thread":"""#));
+    for kind in ["text_end", "thinking_end", "tool_use_end"] {
+        let end = |extra: &str| format!(r#"{{"kind":"{kind}","index":0{extra}}}"#);
+        let absent: StreamEvent = parse(&end(""));
+        let null: StreamEvent = parse(&end(r#","provider_data":null"#));
+        assert_eq!(absent, null, "{kind}");
+        assert!(!json(&null).contains("provider_data"));
+        assert_refused::<StreamEvent>(&end(r#","provider_data":{}"#));
+    }
 }

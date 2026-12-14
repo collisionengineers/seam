@@ -11,8 +11,11 @@ use crate::raw::serialize_finite_f64;
 /// The token fields align with thread usage counts. When a model has no prices
 /// in the registry, `cost` is omitted (shown as unknown, never as zero). When a
 /// stream ends without a usage trailer, `known` is `false`.
+///
+/// Integers on this wire are written without a fraction or an exponent (`1`, not `1.0` or `1e0`); a value spelt otherwise is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "LlmUsage", transform = crate::schema::bound_unsigned_integers)]
+#[serde(remote = "Self")]
 pub struct Usage {
     /// Tokens read that were not served from a prompt cache.
     pub input: u64,
@@ -36,6 +39,7 @@ pub struct Usage {
 /// Every component must be a finite number; non-finite values fail to
 /// serialize.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct Cost {
     /// Cost of uncached input tokens, in USD.
     #[serde(serialize_with = "serialize_finite_f64")]
@@ -53,3 +57,7 @@ pub struct Cost {
     #[serde(serialize_with = "serialize_finite_f64")]
     pub total: f64,
 }
+
+crate::raw::object_only!(Usage);
+
+crate::raw::object_only!(Cost);

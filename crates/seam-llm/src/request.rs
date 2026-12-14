@@ -17,7 +17,7 @@ use seam_base::ThreadId;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::open_enum::open_enum;
-use crate::raw::{extract_kind, serialize_finite_opt_f64};
+use crate::raw::{extract_kind, member_keys, serialize_finite_opt_f64};
 use crate::{Message, ModelRef, RawJson};
 
 /// One named section of a request's system prompt.
@@ -25,6 +25,7 @@ use crate::{Message, ModelRef, RawJson};
 /// Sections are ordered from most to least stable so that changing a later
 /// section leaves the prefix up to that section identical.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct SystemSection {
     /// The section's name (for example `preamble`, `tools`, `environment`).
     pub name: String,
@@ -34,6 +35,7 @@ pub struct SystemSection {
 
 /// The declaration of one tool offered to the model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct ToolSpec {
     /// The tool's name.
     pub name: String,
@@ -50,10 +52,12 @@ pub struct ToolSpec {
 
 /// How the model may choose among the tools listed on a request.
 ///
-/// Unknown fields on known variants are ignored without parsing their numbers;
-/// unknown `"kind"` values are refused.
+/// A tool choice narrows what the model may do, so it fails closed: a field
+/// not listed here is refused, and so is a field of another variant (a `name`
+/// on anything but `tool`), because either could be a restriction that
+/// ignoring would widen. Unknown `"kind"` values are refused as well.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ToolChoice {
     /// The model decides whether to call a tool or reply with text.
     #[default]
@@ -78,16 +82,29 @@ impl<'de> Deserialize<'de> for ToolChoice {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = RawJson::deserialize(deserializer)?;
         let kind = extract_kind(raw.get()).map_err(serde::de::Error::custom)?;
+        let allowed: &[&str] = match kind.as_str() {
+            "auto" | "none" | "required" => &["kind"],
+            "tool" => &["kind", "name"],
+            other => {
+                return Err(serde::de::Error::custom(format!(
+                    "unknown tool_choice kind `{other}`"
+                )));
+            }
+        };
+        for key in member_keys(raw.get()).map_err(serde::de::Error::custom)? {
+            if !allowed.contains(&key.as_str()) {
+                return Err(serde::de::Error::custom(format!(
+                    "field `{key}` is not allowed in a tool_choice of kind `{kind}`"
+                )));
+            }
+        }
         match kind.as_str() {
             "auto" => Ok(Self::Auto),
             "none" => Ok(Self::None),
             "required" => Ok(Self::Required),
-            "tool" => serde_json::from_str::<ToolChoiceToolWire>(raw.get())
+            _ => serde_json::from_str::<ToolChoiceToolWire>(raw.get())
                 .map(|w| Self::Tool { name: w.name })
                 .map_err(serde::de::Error::custom),
-            other => Err(serde::de::Error::custom(format!(
-                "unknown tool_choice kind `{other}`"
-            ))),
         }
     }
 }
@@ -153,8 +170,11 @@ impl fmt::Display for Thinking {
 /// Where explicit prompt-cache breakpoints are placed on wire families that
 /// support them.
 ///
-/// Unknown fields on known variants are ignored without parsing their numbers;
-/// unknown `"kind"` values are refused.
+/// Integers on this wire are written without a fraction or an exponent (`1`, not `1.0` or `1e0`); a value spelt otherwise is refused.
+///
+/// Breakpoints decide only where the provider caches a prefix, never what the
+/// model may do or spend, so unknown fields on known variants are ignored
+/// without parsing their numbers; unknown `"kind"` values are refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[schemars(transform = crate::schema::bound_unsigned_integers)]
@@ -207,6 +227,7 @@ open_enum! {
 
 /// Prompt caching preferences for one model request.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct CachePolicy {
     /// Where explicit cache breakpoints should be placed when supported.
     #[serde(default)]
@@ -227,6 +248,7 @@ pub struct CachePolicy {
 /// Correlation metadata attached to a model request for tracing, scheduling,
 /// reservations and recordings.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct Metadata {
     /// The thread that originated this request, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -262,6 +284,41 @@ fn deserialize_stream_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result
     Ok(true)
 }
 
+/// Stable error text when `requires` names a capability this build lacks.
+const REQUIRES_ERROR: &str =
+    "unsupported: the request requires a capability this build does not know";
+
+fn deserialize_requires<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<String>, D::Error> {
+    let names = Vec::<String>::deserialize(deserializer)?;
+    if names.is_empty() {
+        Ok(names)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "{REQUIRES_ERROR}: {}",
+            names.join(", ")
+        )))
+    }
+}
+
+fn serialize_requires<S: Serializer>(names: &[String], serializer: S) -> Result<S::Ok, S::Error> {
+    if names.is_empty() {
+        names.serialize(serializer)
+    } else {
+        Err(serde::ser::Error::custom(REQUIRES_ERROR))
+    }
+}
+
+fn requires_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "type": "array",
+        "items": { "type": "string" },
+        "maxItems": 0,
+        "default": [],
+    })
+}
+
 fn stream_true_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "type": "boolean",
@@ -273,10 +330,20 @@ fn stream_true_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
 /// One provider-independent model request.
 ///
 /// Model requests are streaming-only: `stream` defaults to `true` when omitted
-/// and `false` is refused. Unknown fields sent by newer versions are ignored.
+/// and `false` is refused. Unknown fields sent by newer versions are ignored,
+/// except that a field which narrows or conditions the request is only ever
+/// sent together with the capability it needs in `requires`: a request that
+/// lists a capability this build does not know is refused as `unsupported`
+/// before anything in it is acted on. This build knows no capability, so any
+/// non-empty `requires` is refused; the field is an array of strings and any
+/// other shape is malformed.
+///
+/// Integers on this wire are written without a fraction or an exponent (`1`, not `1.0` or `1e0`); a value spelt otherwise is refused.
+///
 /// `temperature`, when present, must be a finite floating-point number.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::schema::bound_unsigned_integers)]
+#[serde(remote = "Self")]
 pub struct Request {
     /// The target model (pinned to a provider or named by registry alias).
     pub model: ModelRef,
@@ -313,6 +380,17 @@ pub struct Request {
     /// Correlation metadata for tracing, scheduling and recording.
     #[serde(default)]
     pub metadata: Metadata,
+    /// Capabilities the request needs; empty or absent when it needs none. A
+    /// capability this build does not know refuses the request as
+    /// `unsupported`, and this build knows none, so the list is always empty.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "serialize_requires",
+        deserialize_with = "deserialize_requires"
+    )]
+    #[schemars(schema_with = "requires_schema")]
+    pub requires: Vec<String>,
     /// Always `true`: model requests are streaming-only. Defaults to `true`
     /// when omitted; `false` is refused.
     #[serde(
@@ -341,7 +419,18 @@ impl Request {
             temperature: None,
             cache: CachePolicy::default(),
             metadata: Metadata::default(),
+            requires: Vec::new(),
             stream: true,
         }
     }
 }
+
+crate::raw::object_only!(SystemSection);
+
+crate::raw::object_only!(ToolSpec);
+
+crate::raw::object_only!(CachePolicy);
+
+crate::raw::object_only!(Metadata);
+
+crate::raw::object_only!(Request);

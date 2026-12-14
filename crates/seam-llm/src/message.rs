@@ -31,7 +31,7 @@ use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::open_enum::open_enum;
-use crate::raw::extract_kind_and_provider_data;
+use crate::raw::{Provenance, extract_kind_and_provider_data};
 use crate::schema::append_open_kind_branch;
 use crate::{FamilyId, RawJson};
 
@@ -68,6 +68,7 @@ pub enum Role {
 
 /// One turn's message in a model request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct Message {
     /// Who produced this message.
     pub role: Role,
@@ -112,8 +113,10 @@ impl Message {
 ///
 /// All five fields are required so a wire family can decide whether to replay,
 /// adapt or drop provider state after a fork, compaction, model change or
-/// account change.
+/// account change. A field not listed here is refused, because it could be a
+/// further condition on replay.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct Lineage {
     /// The wire protocol family that produced the block.
     pub family: FamilyId,
@@ -128,11 +131,13 @@ pub struct Lineage {
 }
 
 /// Provider-specific replay data carried on a block, always tagged with its
-/// full lineage.
+/// full lineage. A field not listed here is refused, because it could condition
+/// replay.
 ///
 /// `opaque` is kept as raw JSON, preserving `null` vs absence and exact JSON
 /// bytes across round trips.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self", deny_unknown_fields)]
 pub struct ProviderData {
     /// Which wire family, provider, model, account and prefix produced this data.
     pub lineage: Lineage,
@@ -162,6 +167,7 @@ open_enum! {
 
 /// Plain text content inside a message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct TextBlock {
     /// The text content.
     pub text: String,
@@ -259,6 +265,7 @@ impl ThinkingBlock {
 }
 
 #[derive(Deserialize)]
+#[serde(remote = "Self")]
 struct ThinkingBlockWire {
     text: String,
     #[serde(default)]
@@ -288,7 +295,7 @@ impl Serialize for ThinkingBlock {
 
 impl<'de> Deserialize<'de> for ThinkingBlock {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = ThinkingBlockWire::deserialize(deserializer)?;
+        let wire = <ThinkingBlockWire as Deserialize>::deserialize(deserializer)?;
         if wire.signature.is_some() && wire.provider_data.is_none() {
             return Err(serde::de::Error::custom(THINKING_SIGNATURE_LINEAGE_ERROR));
         }
@@ -302,6 +309,7 @@ impl<'de> Deserialize<'de> for ThinkingBlock {
 
 /// A tool invocation emitted by the model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct ToolUseBlock {
     /// The call identifier, paired with a tool-result block's `tool_use_id`.
     pub id: String,
@@ -315,6 +323,10 @@ pub struct ToolUseBlock {
 }
 
 /// The result of executing a tool call, returned to the model.
+///
+/// Blocks nest through this one (a result holds blocks, which may be results)
+/// at most 32 levels deep, the outermost block counting as level 1. A deeper
+/// value is refused when written and when read, which a JSON Schema cannot say.
 #[derive(Debug, Clone, PartialEq, Eq, JsonSchema)]
 pub struct ToolResultBlock {
     /// The tool-use block's `id` this result answers.
@@ -334,6 +346,7 @@ pub struct ToolResultBlock {
 }
 
 #[derive(Deserialize)]
+#[serde(remote = "Self")]
 struct ToolResultWire {
     tool_use_id: String,
     #[serde(default)]
@@ -383,13 +396,14 @@ impl Serialize for ToolResultBlock {
 
 impl<'de> Deserialize<'de> for ToolResultBlock {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = ToolResultWire::deserialize(deserializer)?;
+        let wire = <ToolResultWire as Deserialize>::deserialize(deserializer)?;
         Self::from_wire_at_depth(wire, 2).map_err(serde::de::Error::custom)
     }
 }
 
 /// An inline image sent to a model that supports image input.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct ImageBlock {
     /// MIME media type (for example `image/png`, `image/jpeg`, `image/webp`, `image/gif`).
     pub media: String,
@@ -406,16 +420,16 @@ pub struct ImageBlock {
 /// A content block whose `"kind"` this build does not know, kept verbatim as
 /// JSON so that newer versions' block kinds round-trip byte-for-byte.
 ///
-/// If the wire object carries a valid `provider_data` field, its lineage is
-/// exposed so a wire family can decide whether to adapt or drop the block on a
-/// fork, compaction, model change or account change. When absent, a family must
-/// use provenance from the containing thread item or drop the block rather than
-/// replaying it blindly.
+/// The lineage of its `provider_data` has three states (see [`Provenance`]):
+/// absent, readable, or present but unreadable. A wire family may fall back to
+/// the provenance of the containing thread item only when it is absent, and
+/// never replays the block when it is unreadable. The bytes are kept in every
+/// case. A repeated `provider_data` key is refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnknownBlock {
     kind: String,
     raw: RawJson,
-    provider_data: Option<ProviderData>,
+    provenance: Provenance,
 }
 
 impl UnknownBlock {
@@ -431,20 +445,11 @@ impl UnknownBlock {
         &self.raw
     }
 
-    /// Lineage-tagged provider data extracted from the wire object, if present
-    /// and valid.
+    /// Where this block's replay data comes from: absent, readable or
+    /// unreadable. See [`Provenance`].
     #[must_use]
-    pub const fn provider_data(&self) -> Option<&ProviderData> {
-        self.provider_data.as_ref()
-    }
-
-    /// Provenance lineage extracted from `provider_data`, if present.
-    #[must_use]
-    pub const fn lineage(&self) -> Option<&Lineage> {
-        match &self.provider_data {
-            Some(pd) => Some(&pd.lineage),
-            None => None,
-        }
+    pub const fn provenance(&self) -> &Provenance {
+        &self.provenance
     }
 }
 
@@ -550,7 +555,7 @@ impl Block {
             Self::ToolUse(b) => b.provider_data.as_ref(),
             Self::ToolResult(b) => b.provider_data.as_ref(),
             Self::Image(b) => b.provider_data.as_ref(),
-            Self::Unknown(u) => u.provider_data(),
+            Self::Unknown(u) => u.provenance.readable(),
         }
     }
 
@@ -580,7 +585,7 @@ impl Block {
         if depth > MAX_BLOCK_DEPTH {
             return Err(serde::de::Error::custom(BLOCK_DEPTH_ERROR));
         }
-        let (kind, unknown_pd) = extract_kind_and_provider_data(raw.get())?;
+        let (kind, provenance) = extract_kind_and_provider_data(raw.get())?;
         match kind.as_str() {
             "text" => serde_json::from_str(raw.get()).map(Self::Text),
             "thinking" => serde_json::from_str(raw.get()).map(Self::Thinking),
@@ -593,7 +598,7 @@ impl Block {
             _ => Ok(Self::Unknown(UnknownBlock {
                 kind,
                 raw,
-                provider_data: unknown_pd,
+                provenance,
             })),
         }
     }
@@ -707,3 +712,19 @@ impl<'de> Deserialize<'de> for Block {
         Self::from_raw(raw).map_err(serde::de::Error::custom)
     }
 }
+
+crate::raw::object_only!(Message);
+
+crate::raw::object_only!(Lineage);
+
+crate::raw::object_only!(ProviderData);
+
+crate::raw::object_only!(TextBlock);
+
+crate::raw::object_only!(ToolUseBlock);
+
+crate::raw::object_only!(ImageBlock);
+
+crate::raw::object_only!(ThinkingBlockWire, de);
+
+crate::raw::object_only!(ToolResultWire, de);

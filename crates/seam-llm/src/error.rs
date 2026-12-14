@@ -54,9 +54,12 @@ open_enum! {
 /// `details` is carried as raw JSON, keeping `null` and absence distinct and
 /// preserving the exact JSON bytes on round trips. Unknown fields sent by newer
 /// versions are ignored.
+///
+/// Integers on this wire are written without a fraction or an exponent (`1`, not `1.0` or `1e0`); a value spelt otherwise is refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, thiserror::Error)]
 #[schemars(transform = crate::schema::bound_unsigned_integers)]
 #[error("{code}: {message}")]
+#[serde(remote = "Self")]
 pub struct ApiError {
     /// The stable error classification.
     pub code: ApiErrorCode,
@@ -228,3 +231,5 @@ impl ApiError {
         self
     }
 }
+
+crate::raw::object_only!(ApiError);

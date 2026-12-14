@@ -147,6 +147,7 @@ fn structs() {
             "temperature",
             "cache",
             "metadata",
+            "requires",
             "stream",
         ],
         &["model", "messages"],
@@ -271,6 +272,7 @@ const NOT_WIRE_TYPES: &[&str] = &[
     "ExportedSchema",
     "schemas",
     "MAX_BLOCK_DEPTH",
+    "Provenance",
     "UnknownApiErrorCode",
     "UnknownBlock",
     "UnknownCacheTtl",
@@ -502,7 +504,15 @@ fn accepts(root: &Value, schema: &Value, instance: &Value) -> bool {
             "string" => instance.is_string(),
             "boolean" => instance.is_boolean(),
             "null" => instance.is_null(),
-            "integer" => instance.as_u64().is_some() || instance.as_i64().is_some(),
+            // As JSON Schema says: `1.0` is an integer. The decoder does not
+            // take it (a named exception, see `named_exceptions`).
+            "integer" => {
+                instance.as_u64().is_some()
+                    || instance.as_i64().is_some()
+                    || instance
+                        .as_f64()
+                        .is_some_and(|n| n.is_finite() && n.fract() == 0.0)
+            }
             "number" => instance.is_number(),
             _ => true,
         };
@@ -518,8 +528,42 @@ fn accepts(root: &Value, schema: &Value, instance: &Value) -> bool {
     {
         return false;
     }
+    if instance.as_u64().is_none()
+        && instance.as_i64().is_none()
+        && let (Some(number), Some(max)) = (
+            instance.as_f64(),
+            schema.get("maximum").and_then(Value::as_u64),
+        )
+    {
+        // A number past `u64` reads as a float. `u64::MAX` is not exact as one:
+        // it is the float `2^64`, so reaching it already is past the maximum.
+        #[allow(clippy::cast_precision_loss)]
+        let limit = max as f64;
+        if number > limit || (max == u64::MAX && number >= limit) {
+            return false;
+        }
+    }
     if instance.as_i64().is_some_and(|n| n < 0)
         && schema.get("minimum").and_then(Value::as_i64) == Some(0)
+    {
+        return false;
+    }
+    if let (Some(object), Some(false)) = (
+        instance.as_object(),
+        schema.get("additionalProperties").and_then(Value::as_bool),
+    ) {
+        let declared = schema.get("properties").and_then(Value::as_object);
+        if object
+            .keys()
+            .any(|key| declared.is_none_or(|properties| !properties.contains_key(key)))
+        {
+            return false;
+        }
+    }
+    if let (Some(list), Some(max)) = (
+        instance.as_array(),
+        schema.get("maxItems").and_then(Value::as_u64),
+    ) && list.len() as u64 > max
     {
         return false;
     }
@@ -885,4 +929,158 @@ fn manual_tagged_serializers_match_derived_schemas() {
         ),
     ];
     assert_tagged_wire_matches_schema(&events);
+}
+
+/// F1: the schemas of the types that fail closed say so.
+#[test]
+fn closed_types_say_additional_properties_false() {
+    let tool_choice = exported("tool_choice");
+    let variants = tool_choice["oneOf"].as_array().cloned().unwrap_or_default();
+    assert_eq!(variants.len(), 4);
+    for variant in &variants {
+        assert_eq!(variant["additionalProperties"], false, "{variant}");
+    }
+    assert_eq!(exported("lineage")["additionalProperties"], false);
+    assert_eq!(exported("provider_data")["additionalProperties"], false);
+    // The decoder and the schema agree on the inputs of the second round.
+    for (instance, expect) in [
+        (r#"{"kind":"auto"}"#, true),
+        (r#"{"kind":"auto","allowed_tools":["read"]}"#, false),
+        (r#"{"kind":"required","name":"read"}"#, false),
+        (
+            r#"{"kind":"tool","name":"read","disable_parallel_tool_use":true}"#,
+            false,
+        ),
+        (r#"{"kind":"tool","name":"read"}"#, true),
+    ] {
+        same_answer::<ToolChoice>("tool_choice", instance, expect);
+    }
+    let lineage = |extra: &str| {
+        format!(
+            r#"{{"family":"faux","provider":"p","model":"m","account":"a","prefix":"x"{extra}}}"#
+        )
+    };
+    same_answer::<Lineage>("lineage", &lineage(""), true);
+    same_answer::<Lineage>("lineage", &lineage(r#","workspace":"w""#), false);
+    same_answer::<ProviderData>(
+        "provider_data",
+        &format!(r#"{{"lineage":{}}}"#, lineage("")),
+        true,
+    );
+    same_answer::<ProviderData>(
+        "provider_data",
+        &format!(r#"{{"lineage":{},"scope":1}}"#, lineage("")),
+        false,
+    );
+}
+
+/// F2 and F5: `requires`, and the object-only reading, agree in schema and decoder.
+#[test]
+fn requires_and_object_form_agree() {
+    let request = |extra: &str| format!(r#"{{"model":{{"id":"m"}},"messages":[]{extra}}}"#);
+    for (extra, expect) in [
+        ("", true),
+        (r#","requires":[]"#, true),
+        (r#","requires":["llm.tool_allowlist"]"#, false),
+        (r#","requires":false"#, false),
+        (r#","requires":[1]"#, false),
+        (r#","requires":null"#, false),
+    ] {
+        same_answer::<Request>("request", &request(extra), expect);
+    }
+    same_answer::<Request>("request", r#"{"model":[null,"m"],"messages":[]}"#, false);
+    same_answer::<Request>("request", r#"[]"#, false);
+}
+
+/// F5: the two things a schema cannot say, named. For each, the decoder refuses
+/// what the schema accepts, and the description of the schema says so; no other
+/// exception is allowed (every other instance in this file has equal answers).
+#[test]
+fn named_exceptions() {
+    // 1. Integers written with a fraction or an exponent: JSON Schema calls
+    //    `1.0` an integer; the decoder refuses it.
+    for spelling in ["1.0", "1e2"] {
+        let instance = format!(r#"{{"model":{{"id":"m"}},"messages":[],"max_tokens":{spelling}}}"#);
+        let root = exported("request");
+        let value: Value = serde_json::from_str(&instance).unwrap_or_default();
+        assert!(accepts(&root, &root, &value), "{instance}");
+        assert!(
+            serde_json::from_str::<Request>(&instance).is_err(),
+            "{instance}"
+        );
+        let description = root["description"].as_str().unwrap_or_default();
+        assert!(description.contains("without a fraction or an exponent"));
+    }
+    // 2. Nesting: a text leaf under 32 tool results is 33 levels; the schema is
+    //    recursive and accepts it, the decoder refuses it.
+    let mut text = r#"{"kind":"text","text":"leaf"}"#.to_owned();
+    for _ in 0..32 {
+        text = format!(r#"{{"kind":"tool_result","tool_use_id":"c","content":[{text}]}}"#);
+    }
+    let root = exported("block");
+    let value: Value = serde_json::from_str(&text).unwrap_or_default();
+    assert!(accepts(&root, &root, &value));
+    assert!(serde_json::from_str::<Block>(&text).is_err());
+    assert!(
+        exported("tool_result_block")["description"]
+            .as_str()
+            .is_some_and(|d| d.contains("32 levels"))
+    );
+}
+
+/// F6 (GLM new 5): every unsigned integer in every exported schema carries its
+/// maximum, so removing one from `bound_unsigned_integers` fails here and not
+/// only in a validator that might read a big number as a float.
+#[test]
+fn unsigned_integers_carry_their_maximum() {
+    fn walk(path: &str, node: &Value, found: &mut Vec<String>, bad: &mut Vec<String>) {
+        match node {
+            Value::Object(map) => {
+                if let Some(format) = map.get("format").and_then(Value::as_str) {
+                    let max: Option<u64> = match format {
+                        "uint16" => Some(u64::from(u16::MAX)),
+                        "uint32" => Some(u64::from(u32::MAX)),
+                        "uint64" => Some(u64::MAX),
+                        _ => None,
+                    };
+                    if let Some(max) = max {
+                        found.push(format!("{path}:{format}"));
+                        if map.get("maximum").and_then(Value::as_u64) != Some(max)
+                            || map.get("minimum").and_then(Value::as_u64) != Some(0)
+                        {
+                            bad.push(format!("{path}:{format}"));
+                        }
+                    }
+                }
+                for (key, child) in map {
+                    walk(&format!("{path}/{key}"), child, found, bad);
+                }
+            }
+            Value::Array(list) => {
+                for (index, child) in list.iter().enumerate() {
+                    walk(&format!("{path}/{index}"), child, found, bad);
+                }
+            }
+            _ => {}
+        }
+    }
+    let (mut found, mut bad) = (Vec::new(), Vec::new());
+    for entry in schemas() {
+        walk(entry.name, &entry.schema.to_value(), &mut found, &mut bad);
+    }
+    assert!(bad.is_empty(), "no bound: {bad:?}");
+    for field in [
+        "request",
+        "llm_usage",
+        "api_error",
+        "cache_breakpoints",
+        "stream_event",
+    ] {
+        assert!(
+            found.iter().any(|f| f.starts_with(field)),
+            "no unsigned integer found under {field}: {found:?}"
+        );
+    }
+    assert!(found.iter().any(|f| f.ends_with("uint64")));
+    assert!(found.iter().any(|f| f.ends_with("uint32")));
 }

@@ -326,6 +326,7 @@ fn request() -> impl Strategy<Value = Request> {
                 metadata,
                 stream,
             )| Request {
+                requires: Vec::new(),
                 model,
                 system,
                 messages,
@@ -500,6 +501,36 @@ proptest! {
     fn message_and_block_round_trip(msg in message(), blk in block()) {
         round_trip(&msg)?;
         round_trip(&blk)?;
+    }
+
+    /// The five standalone block codecs round-trip on their own, and each
+    /// writes the tagged block's bytes minus the tag.
+    #[test]
+    fn standalone_block_codecs_round_trip(
+        text in text_block(),
+        thinking in thinking_block(),
+        tool_use in tool_use_block(),
+        image in image_block(),
+        result in tool_result_block(proptest::collection::vec(block(), 0..3)),
+    ) {
+        round_trip(&text)?;
+        round_trip(&thinking)?;
+        round_trip(&tool_use)?;
+        round_trip(&image)?;
+        round_trip(&result)?;
+        let tagged = [
+            (serde_json::to_string(&Block::Text(text.clone()))?, serde_json::to_string(&text)?, "text"),
+            (serde_json::to_string(&Block::Thinking(thinking.clone()))?, serde_json::to_string(&thinking)?, "thinking"),
+            (serde_json::to_string(&Block::ToolUse(tool_use.clone()))?, serde_json::to_string(&tool_use)?, "tool_use"),
+            (serde_json::to_string(&Block::Image(image.clone()))?, serde_json::to_string(&image)?, "image"),
+            (serde_json::to_string(&Block::ToolResult(result.clone()))?, serde_json::to_string(&result)?, "tool_result"),
+        ];
+        for (tagged, standalone, kind) in tagged {
+            prop_assert_eq!(
+                tagged,
+                standalone.replacen('{', &format!(r#"{{"kind":"{kind}","#), 1)
+            );
+        }
     }
 
     #[test]

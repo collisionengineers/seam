@@ -21,7 +21,7 @@ pub use message::{
     TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock, UnknownBlock, UnknownImageDetail,
 };
 pub use model::{FamilyId, ModelRef, UnknownFamilyId};
-pub use raw::RawJson;
+pub use raw::{Provenance, RawJson};
 pub use request::{
     CacheBreakpoints, CachePolicy, CacheTtl, Metadata, Request, SystemSection, Thinking,
     ToolChoice, ToolSpec, UnknownCacheTtl,

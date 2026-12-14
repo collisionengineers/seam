@@ -21,9 +21,9 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::open_enum::open_enum;
-use crate::raw::extract_kind_and_provider_data;
+use crate::raw::{Provenance, extract_kind_and_provider_data};
 use crate::schema::{append_open_kind_branch, bound_unsigned_integers};
-use crate::{ApiError, Lineage, ModelRef, ProviderData, RawJson, Usage};
+use crate::{ApiError, ModelRef, ProviderData, RawJson, Usage};
 
 const KNOWN_STREAM_EVENT_KINDS: &[&str] = &[
     "start",
@@ -70,6 +70,7 @@ open_enum! {
 /// Raw terminal metadata returned by a wire family when a stream ends, kept for
 /// recordings and replay.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(remote = "Self")]
 pub struct Done {
     /// The provider's raw usage JSON payload, kept byte-for-byte when present.
     #[serde(
@@ -89,7 +90,7 @@ pub struct Done {
 pub struct UnknownStreamEvent {
     kind: String,
     raw: RawJson,
-    provider_data: Option<ProviderData>,
+    provenance: Provenance,
 }
 
 impl UnknownStreamEvent {
@@ -105,20 +106,11 @@ impl UnknownStreamEvent {
         &self.raw
     }
 
-    /// Lineage-tagged provider data extracted from the wire object, if present
-    /// and valid.
+    /// Where this event's replay data comes from: absent, readable or
+    /// unreadable. See [`Provenance`].
     #[must_use]
-    pub const fn provider_data(&self) -> Option<&ProviderData> {
-        self.provider_data.as_ref()
-    }
-
-    /// Provenance lineage extracted from `provider_data`, if present.
-    #[must_use]
-    pub const fn lineage(&self) -> Option<&Lineage> {
-        match &self.provider_data {
-            Some(pd) => Some(&pd.lineage),
-            None => None,
-        }
+    pub const fn provenance(&self) -> &Provenance {
+        &self.provenance
     }
 }
 
@@ -127,6 +119,8 @@ impl UnknownStreamEvent {
 ///
 /// Unknown fields on known event kinds are ignored. An event whose `"kind"`
 /// this build does not know is kept verbatim as received.
+///
+/// Integers on this wire are written without a fraction or an exponent (`1`, not `1.0` or `1e0`); a value spelt otherwise is refused.
 // `serde(..)` is read by the schema derive; serialization and deserialization
 // go through the manual implementations below so `RawJson` fields inside
 // `provider_data`, `ApiError::details` and unknown events survive byte-for-byte.
@@ -276,7 +270,7 @@ impl StreamEvent {
     /// Returns an error if `raw` is not a JSON object with a single string
     /// `"kind"` field, or if a known kind's payload is malformed.
     pub fn from_raw(raw: RawJson) -> Result<Self, serde_json::Error> {
-        let (kind, unknown_pd) = extract_kind_and_provider_data(raw.get())?;
+        let (kind, provenance) = extract_kind_and_provider_data(raw.get())?;
         let json = raw.get();
         match kind.as_str() {
             "start" => {
@@ -360,7 +354,7 @@ impl StreamEvent {
             _ => Ok(Self::Unknown(UnknownStreamEvent {
                 kind,
                 raw,
-                provider_data: unknown_pd,
+                provenance,
             })),
         }
     }
@@ -516,3 +510,5 @@ impl<'de> Deserialize<'de> for StreamEvent {
         Self::from_raw(raw).map_err(serde::de::Error::custom)
     }
 }
+
+crate::raw::object_only!(Done);

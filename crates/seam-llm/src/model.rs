@@ -40,6 +40,7 @@ open_enum! {
 #[derive(
     Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
+#[serde(remote = "Self")]
 pub struct ModelRef {
     /// The provider id, if pinned (for example `anthropic`, `openrouter` or `faux`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -76,3 +77,5 @@ impl fmt::Display for ModelRef {
         }
     }
 }
+
+crate::raw::object_only!(ModelRef);

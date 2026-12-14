@@ -40,7 +40,7 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 
 ## Work packages
 
-| ID | What | Crates | Needs | Done when |
+| ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
 | R0 (M4) | Spike: toolkit on Android; what cannot be Rust; an empty app built and installed from `rowan` (M4, first days) | mobile | 22/D0 | a signed debug package runs on the owner's phone; the list for N4 is written |
 | 28/R1 (M4) | Connection and pairing in M4 using the M2 one-node exchange in `20/N5a`, a device key in the Android keystore, QR scan, three words and reconnect · 3 days | mobile, client | 28/R0, 10/P5a, 20/N5a | Scan the QR displayed by `seam pair` on a reachable node, compare the three words and confirm the chosen grant. Kill the app and reopen it. It reconnects without asking and retains only the approved grant. A revoked phone is refused. |

@@ -109,7 +109,7 @@ A room is a standing conversation several agents and people post into, for desig
 
 In this table M3 means M3a, since the split of M3 on 2026-12-07 ([04](../04-roadmap.md)).
 
-| ID | What | Crates | Needs | Done when |
+| ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
 | K1a (M3a) | Attachment type, content-store entries, limits, deny list, `attachment_read` (text) and `attachment_save`, origin marks, rights check on every read; **no mail**: it serves tickets, posts and questions of a board · 2–3 days | proto, store, safety, tools | 11/S2a, 17/F3, 14/A4 | A file changed after attaching is read as attached. A denied path names its rule. A principal without the grant cannot read the bytes. A crash between copy and commit leaves no record |
 | K1 (M3a) | Mail attachments: the message and its attachments committed as one record. `K1a` already delivers the `Attachment` type, the content-store entries, the limits, the deny list and the rights check, so K1 adds only the mail commit (M3a) | team, store | K1a, 18/T4 | a file changed after sending is read by the recipient as sent; a crash between copy and commit leaves no half message |

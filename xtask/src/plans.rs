@@ -236,37 +236,44 @@ fn package_id(token: &str, local_area: Option<&str>) -> Option<String> {
     }
 }
 
-// A pipe escaped in Markdown, or inside a single-backtick code span, is cell text.
+const PACKAGE_HEADER: [&str; 5] = ["ID", "Package", "Crates", "Needs", "Done when"];
+
+// Tables split before inline Markdown is parsed. Only a backslash immediately
+// before a pipe makes it part of the cell, even inside a code span.
+fn pipes(line: &str) -> impl Iterator<Item = usize> {
+    line.match_indices('|')
+        .map(|(index, _)| index)
+        .filter(|&index| !line[..index].ends_with('\\'))
+}
+
 fn cells(line: &str) -> Option<Vec<&str>> {
-    let line = line.trim().strip_prefix('|')?.strip_suffix('|')?;
+    let line = line.trim().strip_prefix('|')?;
     let mut cells = Vec::new();
-    let (mut start, mut escaped, mut code) = (0, false, false);
-    for (index, byte) in line.bytes().enumerate() {
-        match byte {
-            _ if escaped => escaped = false,
-            b'\\' => escaped = true,
-            b'`' => code = !code,
-            b'|' if !code => {
-                cells.push(line[start..index].trim());
-                start = index + 1;
-            }
-            _ => {}
-        }
+    let mut start = 0;
+    for index in pipes(line) {
+        cells.push(line[start..index].trim());
+        start = index + 1;
     }
-    if escaped || code {
-        return None;
-    }
-    cells.push(line[start..].trim());
-    Some(cells)
+    (start == line.len() && !cells.is_empty()).then_some(cells)
+}
+
+fn is_separator(cells: &[&str]) -> bool {
+    cells.len() == PACKAGE_HEADER.len()
+        && cells.iter().all(|cell| {
+            let rule = cell.strip_prefix(':').unwrap_or(cell);
+            let rule = rule.strip_suffix(':').unwrap_or(rule);
+            !rule.is_empty() && rule.bytes().all(|b| b == b'-')
+        })
 }
 
 fn area_packages<'a>(file: &'a str, text: &'a str, errors: &mut Vec<String>) -> Vec<Package<'a>> {
     let mut packages = Vec::new();
     let mut in_section = false;
     let mut in_table = false;
-    for (line, text) in text.lines().enumerate() {
+    let mut lines = text.lines().enumerate().peekable();
+    while let Some((line, text)) = lines.next() {
         if text.starts_with("## ") {
-            in_section = text == "## Work packages";
+            in_section = text.trim_end() == "## Work packages";
         }
         let heading = text.starts_with('#') && text.trim_start_matches('#').starts_with(' ');
         if !in_section || text.trim().is_empty() || heading {
@@ -277,43 +284,39 @@ fn area_packages<'a>(file: &'a str, text: &'a str, errors: &mut Vec<String>) -> 
             file,
             line: line + 1,
         };
-        // Some sections also contain unrelated tables. Recognise a package
-        // header even when a missing outer pipe prevents normal cell parsing.
-        let mut labels = text
-            .trim()
-            .trim_start_matches('|')
-            .split('|')
-            .map(str::trim);
-        let header = labels.next() == Some("ID")
-            || (labels.nth(1) == Some("Crates") && labels.next() == Some("Needs"));
-        if !in_table && !header {
-            continue;
-        }
-        // Only a blank line or heading ends a table. Keep checking later
-        // packages even if this line was wrapped, truncated or annotated.
-        in_table = true;
-        let Some(cells) = cells(text) else {
-            errors.push(format!(
-                "{location}: invalid package table line: expected one line with outer pipes and closed code spans"
-            ));
-            continue;
-        };
-        if header {
-            if !matches!(cells.as_slice(), ["ID", _, "Crates", "Needs", _])
-                || cells.iter().any(|cell| cell.is_empty())
+        if !in_table {
+            if pipes(text).next().is_none() {
+                continue;
+            }
+            in_table = true;
+            if cells(text).as_deref() != Some(PACKAGE_HEADER.as_slice()) {
+                errors.push(format!(
+                    "{location}: invalid package header: expected | ID | Package | Crates | Needs | Done when |"
+                ));
+            }
+            // Leave a misplaced first data row for the normal checks below.
+            if lines
+                .next_if(|(_, next)| cells(next).as_deref().is_some_and(is_separator))
+                .is_none()
             {
                 errors.push(format!(
-                    "{location}: invalid package header: expected five columns with ID first, Crates third and Needs fourth"
+                    "{location}: package header must be followed by a five-cell separator"
                 ));
             }
             continue;
         }
-        if cells.len() == 5
-            && cells.iter().all(|cell| {
-                let rule = cell.trim_matches(':');
-                !rule.is_empty() && rule.bytes().all(|b| b == b'-')
-            })
-        {
+        let Some(cells) = cells(text) else {
+            errors.push(format!(
+                "{location}: invalid package table line: expected one line with outer pipes"
+            ));
+            continue;
+        };
+        if cells == PACKAGE_HEADER {
+            errors.push(format!("{location}: unexpected header in package rows"));
+            continue;
+        }
+        if is_separator(&cells) {
+            errors.push(format!("{location}: unexpected separator in package rows"));
             continue;
         }
         if cells.iter().any(|cell| cell.is_empty()) {
@@ -347,7 +350,8 @@ fn area_packages<'a>(file: &'a str, text: &'a str, errors: &mut Vec<String>) -> 
             }
         } else {
             errors.push(format!(
-                "{location}: invalid package row: expected five cells"
+                "{location}: invalid package row: expected five cells, found {}",
+                cells.len()
             ));
         }
     }
@@ -388,6 +392,7 @@ fn roadmap_packages<'a>(
     let mut packages = BTreeMap::new();
     let mut in_index = false;
     let mut found_index = false;
+    let mut saw_heading = false;
     let mut milestone = None;
     for (line, text) in text.lines().enumerate() {
         let location = Location {
@@ -400,6 +405,7 @@ fn roadmap_packages<'a>(
                 errors.push(format!("{location}: duplicate {INDEX_HEADING}"));
             }
             found_index |= in_index;
+            saw_heading = false;
             milestone = None;
             continue;
         }
@@ -407,6 +413,7 @@ fn roadmap_packages<'a>(
             continue;
         }
         if let Some(heading) = text.strip_prefix("### ") {
+            saw_heading = true;
             milestone = Some(heading).filter(|entry| MILESTONES.contains(entry));
             if milestone.is_none() {
                 errors.push(format!("{location}: invalid roadmap milestone {heading:?}"));
@@ -430,7 +437,7 @@ fn roadmap_packages<'a>(
                     ));
                 }
             }
-        } else if milestone.is_some() || !text.starts_with(char::is_alphabetic) {
+        } else if saw_heading || !text.starts_with(char::is_alphabetic) {
             // The index may introduce the list with prose before its first milestone.
             errors.push(format!(
                 "{location}: expected a roadmap milestone heading or an unindented '- ' package list"
@@ -654,6 +661,183 @@ mod tests {
     }
 
     #[test]
+    fn windows_paths_cannot_hide_extra_cells_or_dependencies() {
+        let report = fixture(
+            r"| P1 (M0) | `C:\` | sys | P2, 99/MISSING | `D:\` | sys | — | ok |
+| P2 (M2) | later | sys | P1 | ok |",
+            "### M0\n- 10/P1\n### M2\n- 10/P2",
+        );
+        assert!(report.errors.contains(&format!(
+            "{AREA}:4: invalid package row: expected five cells, found 8"
+        )));
+    }
+
+    #[test]
+    fn unescaped_pipe_inside_backticks_still_splits_cells() {
+        let report = fixture(
+            "| P1 (M0) | `pane/open|close` | proto | — | ok |",
+            "### M0\n- 10/P1",
+        );
+        assert!(report.errors.contains(&format!(
+            "{AREA}:4: invalid package row: expected five cells, found 6"
+        )));
+    }
+
+    #[test]
+    fn backticks_do_not_change_which_pipes_are_escaped() {
+        for description in [
+            r"Windows root `C:\`",
+            r"`\`",
+            r"`pane/open\|close`",
+            "`unclosed",
+        ] {
+            let report = fixture(
+                &format!("| P1 (M0) | {description} | sys | — | ok |"),
+                "### M0\n- 10/P1",
+            );
+            assert!(
+                report.errors.is_empty(),
+                "{description}: {:?}",
+                report.errors
+            );
+            assert_eq!(report.packages, 1);
+        }
+    }
+
+    #[test]
+    fn shifted_columns_cannot_hide_a_table_without_an_id_header() {
+        let report = fixture(
+            "| P1 (M0) | ok | proto | — | ok |\n\n\
+             | Package | Crates | Needs | Done when |\n\
+             |---|---|---|---|\n\
+             | P2 (M1) | proto | 99/X1 | bad |",
+            "### M0\n- 10/P1",
+        );
+        assert!(
+            report
+                .errors
+                .iter()
+                .any(|e| e.starts_with(&format!("{AREA}:6: invalid package header")))
+        );
+    }
+
+    #[test]
+    fn every_table_in_work_packages_needs_the_exact_header() {
+        let mut missed = Vec::new();
+        for header in [
+            "| `ID` | Milestone | Package | Crates | Needs | Done when |",
+            "| id | Package | Crates | Needs | Done when |",
+            "| ID | What | Crates | Needs | Done when |",
+            "| ID | Package | Crates | Needs | Done |",
+            "| Slice | Goal |",
+            "| Item | Name | Code | Dependencies | Test |",
+            "ID | Package | Crates | Needs | Done when",
+        ] {
+            let report = fixture(
+                &format!("| P1 (M0) | ok | proto | — | ok |\n\n{header}\n|---|---|---|---|---|"),
+                "### M0\n- 10/P1",
+            );
+            if !report
+                .errors
+                .iter()
+                .any(|e| e.starts_with(&format!("{AREA}:6:")))
+            {
+                missed.push(header);
+            }
+        }
+        assert!(missed.is_empty(), "{missed:?}");
+    }
+
+    #[test]
+    fn the_separator_must_immediately_follow_the_header() {
+        let mut missed = Vec::new();
+        for tail in [
+            "| P1 (M0) | one | proto | — | ok |",
+            "| P1 (M0) | no separator | proto | — | ok |",
+            "|::--::|---|---|---|---|\n| P1 (M0) | one | proto | — | ok |",
+            "|---|---|---|---|\n| P1 (M0) | one | proto | — | ok |",
+            "\n|---|---|---|---|---|",
+            "## Tests",
+            "",
+        ] {
+            let area =
+                format!("## Work packages\n| ID | Package | Crates | Needs | Done when |\n{tail}");
+            let report = validate([(AREA, area.as_str())], "## Package index\n### M0\n- 10/P1");
+            if !report
+                .errors
+                .iter()
+                .any(|e| e.starts_with(&format!("{AREA}:2:")) && e.contains("separator"))
+            {
+                missed.push(tail);
+            }
+        }
+        assert!(missed.is_empty(), "{missed:?}");
+    }
+
+    #[test]
+    fn extra_separators_and_headers_are_errors_between_package_rows() {
+        let report = fixture(
+            "| P1 (M0) | one | proto | — | ok |\n\
+             |---|---|---|---|---|\n\
+             | P2 (M0) | two | proto | P1 | ok |\n\
+             | ID | Package | Crates | Needs | Done when |\n\
+             | P3 (M0) | three | proto | 11/S9 | ok |",
+            "### M0\n- 10/P1, 10/P2, 10/P3",
+        );
+        assert_eq!(
+            report.errors,
+            [
+                format!("{AREA}:5: unexpected separator in package rows"),
+                format!("{AREA}:7: unexpected header in package rows"),
+                format!("{AREA}:8: 10/P3 needs undefined package 11/S9"),
+            ]
+        );
+    }
+
+    #[test]
+    fn trailing_blanks_on_work_packages_do_not_hide_bad_rows() {
+        let good = format!("{HEADER}| P1 (M0) | ok | proto | — | ok |");
+        let other = "plans/areas/11-test.md";
+        for blanks in [" ", "\t "] {
+            let broken = format!(
+                "## Work packages{blanks}\n\
+                 | ID | Package | Crates | Needs | Done when |\n\
+                 |---|---|---|---|---|\n\
+                 | S1 (M0) | broken | store | 99/MISSING | missing pipe\n"
+            );
+            let report = validate(
+                [(AREA, good.as_str()), (other, broken.as_str())],
+                "## Package index\n### M0\n- 10/P1",
+            );
+            assert!(
+                report
+                    .errors
+                    .iter()
+                    .any(|e| e.starts_with(&format!("{other}:4: invalid package table line")))
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_milestones_do_not_reopen_the_roadmap_introduction() {
+        for heading in ["M2 (extra)", "M2 "] {
+            let report = fixture(
+                "| P1 (M0) | one | proto | — | ok |",
+                &format!("### M0\n- 10/P1\n### {heading}\nand 10/P1"),
+            );
+            assert_eq!(
+                report.errors,
+                [
+                    format!("{ROADMAP}:4: invalid roadmap milestone {heading:?}"),
+                    format!(
+                        "{ROADMAP}:5: expected a roadmap milestone heading or an unindented '- ' package list"
+                    ),
+                ]
+            );
+        }
+    }
+
+    #[test]
     fn invalid_package_headers_do_not_hide_a_second_table() {
         for header in [
             "| ID | Milestone | Package | Crates | Needs | Done when |",
@@ -683,10 +867,11 @@ mod tests {
     }
 
     #[test]
-    fn non_package_tables_and_introductory_text_are_allowed() {
+    fn other_sections_allow_tables_and_work_packages_allows_prose_and_multiple_tables() {
         let text = format!(
-            "## Work packages\n| Slice | Goal |\n|---|---|\n| A | description |\n\n\
-             | ID | What | Crates | Needs | Done when |\n|---|---|---|---|---|\n\
+            "## Design\n| Slice | Goal |\n|---|---|\n| A | description |\n\n\
+             ## Work packages\nFirst table.\n\n\
+             | ID | Package | Crates | Needs | Done when |\n|:-|--:|:-:|--|---|\n\
              | P1 (M0) | description | proto | — | done |\n\n\
              {HEADER}| P2 (M1) | second | proto | P1 | done |\n## Tests\nother text"
         );
@@ -706,7 +891,6 @@ mod tests {
             "| P2 (M0) | bad | proto | — | bad | <!-- note -->",
             "wrapped continuation",
             "| P2 (M0) | bad | proto | — | escaped \\|",
-            "| P2 (M0) | bad | proto | — | `unclosed |",
             "| P2 (M0) | bad | proto | — | |",
         ] {
             let report = fixture(

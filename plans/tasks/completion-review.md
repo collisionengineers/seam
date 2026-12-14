@@ -44,7 +44,7 @@ Your checkout is your own. One cargo command runs on this machine at a time, so 
 
 `flock /tmp/seam-cargo.lock env CARGO_BUILD_JOBS=4 cargo xtask check --fast`
 
-It begins with the plan check, which must print `652 plan packages checked.` Say what it printed.
+It begins with the plan check, which must print `653 plan packages checked.` Say what it printed.
 
 ## The form of your review
 

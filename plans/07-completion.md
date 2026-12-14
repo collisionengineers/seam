@@ -2,11 +2,11 @@
 
 **What this is.** The owner asked for the tasks "until full completion of the seam project", with what is done marked ([BRIEF](BRIEF.md) 38). This file is that list: every work package of every area, grouped by milestone and ordered by what it needs, with its state on GitHub. It is made from the package tables in [areas/](areas/) and the package index in [04](04-roadmap.md#package-index), which stay the source: a package is changed there, and this file is made again. The state column is from GitHub on 2026-12-14.
 
-**How it was made.** Three planners (`astra`, `carbon`, `glm`) examined mcode and Scafforge, each proposed a completion plan, and they argued two rounds. The lead ruled on what stayed open ([tasks/completion-4.md](tasks/completion-4.md), decisions 42 to 59 in [05](05-decisions.md#decided-in-this-plan)). The result adds five areas ([33](areas/33-missions-and-evidence.md) missions and evidence, [34](areas/34-context-and-memory.md) context and memory, [35](areas/35-project-secrets.md) project secrets, [36](areas/36-qualification-release-support.md) qualification, release and support, [37](areas/37-editor-bridge.md) the editor bridge) and 173 packages, and changes 137 of the 477 that were there at the head of [#71](https://github.com/collisionengineers/seam/pull/71) (a row counts when any cell of the same ID differs). The rows are in [research/completion-final-list.md](research/completion-final-list.md); the check of the 78 rows that the final list replaced, against the rows they replaced, is in [reviews/completion-row-check.md](reviews/completion-row-check.md).
+**How it was made.** Three planners (`astra`, `carbon`, `glm`) examined mcode and Scafforge, each proposed a completion plan, and they argued two rounds. The lead ruled on what stayed open ([tasks/completion-4.md](tasks/completion-4.md), decisions 42 to 59 in [05](05-decisions.md#decided-in-this-plan)). The result adds five areas ([33](areas/33-missions-and-evidence.md) missions and evidence, [34](areas/34-context-and-memory.md) context and memory, [35](areas/35-project-secrets.md) project secrets, [36](areas/36-qualification-release-support.md) qualification, release and support, [37](areas/37-editor-bridge.md) the editor bridge) and 173 packages, and changes 168 of the 477 that were there at the head of [#71](https://github.com/collisionengineers/seam/pull/71) (a row counts when any cell of the same ID differs). The rows are in [research/completion-final-list.md](research/completion-final-list.md); the check of the 78 rows that the final list replaced, against the rows they replaced, is in [reviews/completion-row-check.md](reviews/completion-row-check.md).
 
 ## What complete means
 
-**Version 1 is complete at the end of M7**, by one decision: `36/Q20`. A person on clean machines installs Seam and does the journeys of every milestone, and the release is what the plans say it is. That is 615 packages. **M8 is depth after version 1** (37 packages, the full node on Windows among them), and `36/Q22` qualifies what M8 turns on. Publishing is the owner's.
+**Version 1 is complete at the end of M7**, by one decision: `36/Q20`. A person on clean machines installs Seam and does the journeys of every milestone, and the release is what the plans say it is. That is 616 packages. **M8 is depth after version 1** (37 packages, the full node on Windows among them), and `36/Q22` qualifies what M8 turns on. Publishing is the owner's.
 
 A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not by its last package: each has one exit decision, and a week of real use where the roadmap asks for one. The three gates stay where they were: G1 (commit) in M0, G2 (link) in M0 to M1, G3 (confinement) in M2 before the first real tool. None has passed.
 
@@ -14,7 +14,7 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 
 | Milestone | Packages | Merged | In review | Issue open | Not started |
 |---|---|---|---|---|---|
-| M0 | 59 | 9 | 4 | 38 | 8 |
+| M0 | 60 | 9 | 4 | 38 | 9 |
 | M1 | 46 | 0 | 0 | 4 | 42 |
 | M2 | 98 | 0 | 0 | 1 | 97 |
 | M3a | 93 | 0 | 0 | 0 | 93 |
@@ -27,7 +27,7 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 | M6 | 47 | 0 | 0 | 0 | 47 |
 | M7 | 30 | 0 | 0 | 0 | 30 |
 | M8 | 37 | 0 | 0 | 0 | 37 |
-| **All** | **652** | **9** | **4** | **43** | **596** |
+| **All** | **653** | **9** | **4** | **43** | **597** |
 
 - **Merged:** `10/P1`, `10/P2`, `11/S2`, `11/S2a`, `11/S2b`, `12/M1`, `12/M2`, `15/L1`, `17/F1`, the workspace skeleton (#40), the plan checker (#71) and the `serde_json` bump (#87), which are no package rows.
 - **In review:** pull requests #60, #70, #75, #76. They are taken up first when the build goes on ([05](05-decisions.md#answered-on-2026-12-14) N43).
@@ -38,7 +38,7 @@ A milestone is finished by its exit check in [04](04-roadmap.md#milestones), not
 
 The owner's word is that the calendar cuts nothing: "years is fine" (N42). These are scenarios, not promises, and they are estimated again after ten more merges.
 
-| Pace | Through M7 (606 packages left) | Through M8 (643 left) |
+| Pace | Through M7 (607 packages left) | Through M8 (644 left) |
 |---|---|---|
 | Six authors at once and three reviewed merges a day, every day (`astra`'s floor per milestone: the longest chain, the author-days and the merges, plus a fifth for overhead and the weeks of use) | about a year | a month more |
 | The same at five days a week | about 16 months | about 17 months |
@@ -50,7 +50,7 @@ What holds the pace down is known: one cargo command at a time on each of two ma
 
 Inside a milestone, **Step** is the earliest point at which a package can start: step 1 needs nothing from its own milestone, and a package is one step after the latest thing it needs there. Packages on the same step can be built side by side. It is an order of dependence, not a schedule: [06](06-build-process.md) and the track leads decide who builds what and when, and M2 runs beside M1 as [04](04-roadmap.md#tracks) shows. `M5` holds the mesh work that is due by the end of M5 and tied to none of its three parts. "(interface)" marks a need for another package's interface only.
 
-### M0 · Foundations · 59 packages
+### M0 · Foundations · 60 packages
 
 | Step | Package | What | Needs | State |
 |---|---|---|---|---|
@@ -78,7 +78,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `11/S2a` | Durability: group commit, sync before answer, torn-tail cut, the `store_fault` stop on a failed write or sync, blob write order, read-only start on… | `11/S2` | **merged** #59 |
 | 2 | `11/S2b` | Idempotency keys: scope, fingerprint, stored result, retention, rebuilt before the first write is accepted… | `11/S2` | **merged** #57 |
 | 2 | `11/S16` | Bound committer admission by queued bytes and count (#55) | `11/S2` | issue #55 |
-| 2 | `12/M1` | `seam-vt::grid`: `CellEntry`, `ExtCell`, `Line`, `Grid` with put, scroll, trim, text extraction, absolute line numbers, `frame` | `10/P1` | **merged** #56 |
+| 2 | `12/M1` | `seam-vt::grid`: `CellEntry`, `ExtCell`, `Line`, `Grid` with put, scroll, trim, text extraction, absolute line numbers, `frame` | `10/P1` | **merged** #94, #56 |
 | 2 | `14/A1` | Item and thread types, tree operations (append, branch, fork by reference, active branch), journal trait | `10/P1` | in review #60 |
 | 2 | `15/L1` | Types: `Request`, `Message`, `Block`, `StreamEvent`, `Usage`, `StopReason`, `ApiError`, `ModelRef`; serde and schema derives | `10/P1` | **merged** #73 |
 | 2 | `17/F1` | Create `seam-safety` and its README… | `10/P1` | **merged** #51 |
@@ -100,11 +100,12 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 4 | `10/P3a` | Idempotency and `expect` wired to the journal | `10/P3`, `11/S2b` |  |
 | 4 | `10/P4` | Attach machinery: barrier snapshot, per-subscription bounded queue, cursor with incarnation, filters, paged snapshots, reserved control room, `resync` | `10/P3`, `11/S2` | issue #12 |
 | 4 | `10/P7` | Test client, scripted fake node and independently replayable transcript for first TUI and extension tests | `10/P3` | issue #15 |
-| 4 | `11/S1` | Create `seam-node` and its README… | `10/P5` | issue #16 |
-| 4 | `11/S2c` | Incarnation and attempts: `state/incarnation`, attempt ids in `started` records and in the child's environment, `seam store restore` | `11/S2`, `10/P5` | issue #20 |
+| 4 | `11/S1` | Create `seam-node` and its README… | `10/P5`, `03/X4` | issue #16 |
+| 4 | `11/S2c` | Incarnation and attempts: `state/incarnation`, attempt ids in `started` records and in the child's environment, the library operation for restoring a… | `11/S2`, `10/P5` | issue #20 |
 | 4 | `11/S18` | Validate raw payloads before recording or projecting them (#84) | `11/S17` | issue #84 |
 | 4 | `14/A2` | The loop against the fake provider, streaming, tool batches, both queues, interrupt, dispositions | `14/A1`, `15/L2` | issue #28 |
 | 5 | `02/B5` | Build the Linux musl node on each pull request and check static linkage and startup (#42) | `11/S1` | issue #42 |
+| 5 | `11/S2e` | Wire `seam store repair` and `seam store restore` to the store libraries under the exclusive home lock | `03/X4`, `03/X2`, `11/S1`, `11/S2a`, `11/S2c` |  |
 | 5 | `11/S3` | Bus and supervisor: seq, bounded subscribers, panic capture, named tasks | `11/S2`, `11/S1` | issue #22 |
 | 5 | `11/S14` | Move the store’s filesystem operations into seam-sys (#52) | `11/S2a`, `10/P5`, `11/S1` | issue #52 |
 | 5 | `11/S15` | Separate the configured node display name from stable identity (#54) | `11/S1` | issue #54 |
@@ -112,7 +113,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 5 | `36/Q3` | Measure occupied minutes by host, test and review stage per accepted head | `02/B1`, `02/B11` |  |
 | 6 | `11/S2d` | At G1 test input acceptance, turn end with mail and wake, task claim and approval answer across S2 through S2c… | `11/S2a`, `11/S2b`, `11/S2c`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18` | issue #21 |
 | 6 | `11/S4` | The front: connections, identity from socket peer, permissions, attach plumbing from `10/P4` | `11/S3`, `10/P4` | issue #23 |
-| 7 | `36/Q2` | Drive seeded protocol, crash and reconnect faults and minimize reproducible failures | `10/P7`, `11/S2d`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18` |  |
+| 7 | `36/Q2` | Drive seeded protocol, crash and reconnect faults and minimize reproducible failures | `10/P7`, `11/S2d`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18`, `11/S4` |  |
 
 ### M1 · Multiplexer and terminal client · 46 packages
 
@@ -132,11 +133,11 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `13/T3` | Create `seam-tui` and its README… | `12/M5`, `11/S1` |  |
 | 2 | `23/V1` | View-model framework in `seam-client`: subscription → model → change set; snapshot tests | `10/P4`, `13/T1` |  |
 | 2 | `26/U1` | The action registry: compiled-in defaults, shared names, typed arguments, scopes and node dispatch eligibility; bindings resolve to actions… | `13/T1`, `03/X2`, `10/P6` |  |
-| 3 | `11/S11` | Holder spike (M1): `seam hold` as sole PTY reader, offsets, ring, input and resize path, exits; measure the cost per byte against the direct path | `12/M7` |  |
+| 3 | `11/S11` | Holder spike (M1): `seam hold` as sole PTY reader, offsets, ring, input and resize path, exits; measure the cost per byte against the direct path | `12/M7`, `03/X4` |  |
 | 3 | `12/M6` | `seam-vt::diff` and `reflow`: `GridOp` coding, grid-to-grid diff, rewrap on resize; the wire-form measurement | `12/M4` |  |
 | 3 | `12/M8` | sessions, windows, `LayoutTree`, floating panes, z-order, modal, zoom, presets, `arrange` with chrome as a pure function in `seam-base`, JSON save… | `12/M7`, `10/P3` |  |
 | 3 | `12/M11` | Capture command panes, `pane/open { kind: Command }`, offsets, status, stable block ID, authenticated launch and input provenance, proof class and… | `12/M7` |  |
-| 3 | `12/M14` | Rust corpus and differential harness studying the barriers in tmux's `bench/common.inc` and `pane.inc` (wait-for barrier plus DSR reply `ESC[1;10R`)… | `12/M4`, `12/M7` | issue #92 |
+| 3 | `12/M14` | Create the `tests` workspace member (`tests/Cargo.toml`) and its README… | `12/M4`, `12/M7` | issue #92 |
 | 3 | `12/M16` | Limit terminal history bytes independently of line count (#72) | `12/M4` | issue #72 |
 | 3 | `12/M17` | Carry portable working directories through pane creation (#79) | `12/M7`, `24/W11` | issue #79 |
 | 3 | `26/U5` | Key presets `simple` and `tmux`; first-run choice; pass-through; all direct keys optional | `26/U1`, `13/T3` |  |
@@ -145,7 +146,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 4 | `23/V2` | Status line and border models; presence in the node (who is attached, focused object) | `23/V1`, `12/M8`, `11/S1` |  |
 | 5 | `11/S12a` | Planned holder hand-back: save screen state at the quiesced offset, replay the holder ring after attach, mark gaps and request repaint | `11/S10`, `12/M7a`, `12/M4`, `11/S1` |  |
 | 5 | `12/M13` | the record and state at an offset: `RecEvent` stream into `seam-store` blocks, `Gap`, `recording: off`, size limit, asciinema export, saved state… | `12/M7`, `12/M7a`, `11/S2`, `11/S10` |  |
-| 5 | `12/M15` | budgets: `benches/vt/{parse,diff}`, `benches/mux/{attach,flood,resize}` and the holder against `Direct` (`11/S11`) | `12/M7`, `12/M7a`, `12/M10`, `12/M14` |  |
+| 5 | `12/M15` | Create the `benches` workspace member (`benches/Cargo.toml`) and its README… | `12/M7`, `12/M7a`, `12/M10`, `12/M14` |  |
 | 5 | `13/T2` | `PaneGrid`: apply `grid/snapshot` and `grid/frame` by the epoch and base-frame rule, viewport, paged history cache, clip and letterbox views, the… | `13/T1`, `12/M10` |  |
 | 5 | `19/G2` | Add revision-guarded input and evidence recognizers. | `19/G1`, `12/M5`, `12/M10` |  |
 | 6 | `12/M12` | `pane/read` (grid and recording, by lines or bytes, `complete: false`, gaps), `pane/search`, `pane/wait` (all conditions) | `12/M10`, `12/M11`, `12/M13` |  |
@@ -157,10 +158,10 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 9 | `13/T6` | Terminal pane input path: `pane/input`, `client/resize`, `window/lease` and `window/resize` as holder, per-client zoom, `pane/input-lease`… | `13/T5`, `12/M9`, `12/M10`, `12/M11`, `23/V2` |  |
 | 9 | `13/T8` | Build menus and a live-preview picker from the list panel… | `13/T5`, `26/U1`, `13/T13a`, `03/X4` |  |
 | 9 | `26/U4` | Mouse input in the terminal client, including focus, border drag, wheel history, selection, menus and the fallback for terminals that keep the right… | `13/T5`, `12/M8`, `13/T13a` |  |
-| 10 | `11/S13` | Planned upgrade through the holder with `seam node restart` | `11/S12a`, `13/T1`, `13/T6` |  |
+| 10 | `11/S13` | Planned upgrade through the holder with `seam node restart` | `11/S12a`, `13/T1`, `13/T6`, `11/S4` |  |
 | 10 | `13/T7` | Copy mode and search: paging, cursor, selection by char, word and line, search through `pane/search`, copy on release, yank with OSC 52, follow | `13/T6`, `12/M12` |  |
 | 10 | `26/U2` | Build the menu panel with groups, keys, search and mouse support… | `26/U1`, `13/T8`, `13/T13a` |  |
-| 11 | `13/T16` | Discover or start one node, attach two terminals, detach and resume after restart | `13/T7`, `13/T8`, `26/U2`, `26/U3`, `26/U4`, `12/M12`, `11/S13`, `11/S1`, `11/S4`, `11/S8`, `10/P7` |  |
+| 11 | `13/T16` | Discover or start one node, attach two terminals, detach and resume after restart | `13/T7`, `13/T8`, `26/U2`, `26/U3`, `26/U4`, `12/M12`, `11/S13`, `11/S1`, `11/S4`, `11/S8`, `10/P7`, `12/M14` |  |
 | 11 | `26/U16` | M1 usability pass and its task-list format, reused by U16a to U16e: the owner, and a person who has not seen it, each do a list of ten tasks without… | `26/U2`, `26/U3`, `26/U4`, `26/U5`, `13/T13a` |  |
 | 12 | `36/Q4` | Install and remove a staged Linux build from a clean home preserving user state | `02/B5`, `13/T16`, `11/S9`, `11/S13` |  |
 | 13 | `36/Q25` | Verify the joined multiplexer and compare timing, memory and idle behaviour on a fixed host | `36/Q3`, `36/Q4`, `12/M15`, `26/U16`, `10/P7`, `11/S2d`, `36/Q1`, `36/Q2` |  |
@@ -176,7 +177,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `14/A9` | Thread protocol surface: `thread/*`, `turn/*`, `draft/save`, attach with filters, held input | `14/A2`, `10/P4`, `11/S1` |  |
 | 1 | `15/L3` | `Transport` trait, `Http` over `hyper` + `rustls`, SSE reader (comments, multi-line data, `event:`), JSON streaming decoder, `Recording` and… | `15/L1` |  |
 | 1 | `15/L4` | Usage and cost, `Family::usage` per family on fixture JSON, `Prices`, sums per turn, cache breakpoints policy, the reservation requests and… | `15/L1` |  |
-| 1 | `16/C1` | Create `seam-config` and its README… | `10/P3`, `11/S1`, `03/X4` |  |
+| 1 | `16/C1` | Create `seam-config` and its README… | `10/P3`, `11/S1`, `03/X4`, `03/X2` |  |
 | 1 | `17/F2` | Command parser and rule engine (ported cases from tmc's bash rules and Codex's exec policy tests) | `17/F1` |  |
 | 1 | `17/F3` | Broker, node implementation of the interface from areas/14 A4… | `17/F1`, `14/A4`, `11/S1` |  |
 | 1 | `17/F6` | Baseline sandbox (M2): Landlock, seccomp, namespaces where available, network `none`/`all`, profile from capabilities, the probe… | `17/F1`, `10/P5` |  |
@@ -190,9 +191,8 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `15/L5` | Schedule requests by deadlines, retry policy, header-based limits and ageing… | `15/L1`, `15/L4` |  |
 | 2 | `15/L6` | `AnthropicMessages`: messages, tools, adaptive and budget thinking with signatures, `cache_control`, `betas`, usage with 1-hour cache… | `15/L3`, `15/L4` |  |
 | 2 | `15/L7` | `OpenAiResponses`: items, function calls with argument deltas, reasoning items and summaries, `prompt_cache_key`, usage | `15/L3`, `15/L4` |  |
-| 2 | `15/L8` | `OpenAiChat` with `Quirks`: tool-call deltas, `stream_options.include_usage` when `stream_usage`, every `reasoning_param`, `reasoning_fields`… | `15/L3`, `15/L4` |  |
 | 2 | `15/L9` | Registry: `assets/models/models.toml` (versioned by date), user `models.toml`, merge, alias resolution, capability queries… | `15/L1`, `16/C1` |  |
-| 2 | `16/C3` | Live reload: watcher, merge, diff, `settings/changed` with classes, `settings/update`, `settings/reload` and doctor's "needs restart" | `16/C1`, `11/S3` |  |
+| 2 | `16/C3` | Live reload: watcher, merge, diff, `settings/changed` with classes, `settings/update`, `settings/reload` and the "needs restart" report in… | `16/C1`, `11/S3`, `11/S8` |  |
 | 2 | `17/F4` | Modes as rule sets; profile field; `on_ask`; old mode names mapped; mode shown in pane and status | `17/F2` |  |
 | 2 | `17/F5` | Bind approvals to the operation hash, authenticated actor and revision… | `17/F3`, `11/S2d`, `10/P4`, `11/S2c` |  |
 | 2 | `17/F7` | cgroups: per-agent group, limits, usage, freeze and kill tree; the process-tree control that `18/W3a` uses to hold and release a build slot and that… | `17/F6` |  |
@@ -201,26 +201,26 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `26/U13` | Settings view, key editor with conflict check, theme preview | `16/C1`, `26/U1`, `13/T3` |  |
 | 2 | `34/C1` | Compile typed request groups deterministically for ordinary, streaming, compaction and standalone paths | `14/A6`, `15/L1`, `15/L2` |  |
 | 2 | `35/S2` | Store encrypted project entries with random immutable versions, a human-selected class and atomic replacement | `35/S1`, `11/S2b`, `35/S9` |  |
-| 2 | `35/S10` | Filter holder replay and PTY output before grid, title, recording, export and tool publication | `35/S9`, `12/M13`, `12/M10`, `11/S12` |  |
 | 2 | `35/S11` | Filter before tools, hooks and journal… | `35/S9`, `14/A6`, `14/A8`, `15/L3` |  |
 | 3 | `10/P5a` | Direct TCP with TLS and local device grants from `20/N2a`; listening is off by default and binds to loopback unless configured | `10/P5`, `20/N2a` |  |
 | 3 | `11/S24` | Authenticated status and bounded audit observations | `17/F10`, `11/S5`, `35/S9` |  |
 | 3 | `14/A19` | Bound repeated failure across steering and oscillation… | `14/A13`, `14/A3`, `14/A9`, `17/F5`, `17/F7` |  |
-| 3 | `15/L10` | Thinking levels: maps, `clamp`, per-family translation, errors on unmapped levels | `15/L6`, `15/L7`, `15/L8` |  |
-| 3 | `15/L11` | Credentials: route credential options and resolution, handles from the node's secret store, `seam exec` resolution, `seam models auth status` | `15/L9`, `11/S7` |  |
-| 3 | `15/L13` | `GoogleGemini`: SSE stream, function declarations, thought signatures, usage and Vertex variant | `15/L6`, `15/L7`, `15/L8` |  |
-| 3 | `15/L14` | Budgets and wakeups: memory per in-flight stream, idle timers, adapter overhead | `15/L5` |  |
+| 3 | `15/L8` | `OpenAiChat` with `Quirks`: tool-call deltas, `stream_options.include_usage` when `stream_usage`, every `reasoning_param`, `reasoning_fields`… | `15/L3`, `15/L4`, `15/L9` |  |
+| 3 | `15/L11` | Credentials: route credential options and resolution, handles from the node's secret store, standalone credential resolution… | `15/L9`, `11/S7` |  |
+| 3 | `15/L14` | Budgets and wakeups: memory per in-flight stream, idle timers, adapter overhead | `15/L5`, `12/M15` |  |
 | 3 | `17/F12` | Probe Ubuntu 24.04 AppArmor (#41) and WSL2 with stock controls | `17/F6`, `17/F7` | issue #41 |
 | 3 | `35/S3` | Provide person-only local set, list, rotate, remove and lock through private input | `35/S2`, `17/F5`, `13/T4`, `03/X4` |  |
 | 3 | `35/S4` | Enforce one path, identity and content policy across all modes… | `17/F3`, `16/C1`, `17/F2`, `17/F4` |  |
 | 3 | `35/S7` | Bind a private use grant to class, version, person, operation, inputs, destination, attempt and count | `35/S2`, `17/F5`, `17/F3` |  |
 | 4 | `11/S8a` | Preview and export an explicitly selected incident bundle with `seam doctor --bundle` | `11/S8`, `11/S3`, `11/S24`, `35/S11`, `03/X4` |  |
-| 4 | `15/L12` | Replay tooling, `seam llm replay`, redaction, the committed corpus per family with synthetic prompts | `15/L6`, `15/L7`, `15/L8`, `15/L13`, `35/S11`, `03/X4` |  |
+| 4 | `15/L10` | Thinking levels: maps, `clamp`, per-family translation, errors on unmapped levels | `15/L6`, `15/L7`, `15/L8` |  |
+| 4 | `15/L13` | `GoogleGemini`: SSE stream, function declarations, thought signatures, usage and Vertex variant | `15/L6`, `15/L7`, `15/L8` |  |
 | 4 | `20/N5a` | One-node pairing on a reachable address over `10/P5a`… | `20/N2a`, `10/P5a`, `13/T1`, `03/X4` |  |
 | 4 | `35/S5` | Preview and import literal dotenv entries privately with an idempotent migration and Git-history report | `35/S3`, `35/S4` |  |
 | 4 | `35/S6` | Enforce the live command root and descriptor boundary without copying a clean project | `35/S4`, `17/F6`, `17/F7` |  |
 | 4 | `35/S9a` | Release only a bounded status or independently verified result from a strict operation | `35/S7`, `35/S9` |  |
 | 4 | `35/S22` | Custodian recovery and audited loss of the unlock source | `35/S2`, `35/S3`, `11/S2c` |  |
+| 5 | `15/L12` | Replay tooling, `seam llm replay`, redaction, the committed corpus per family with synthetic prompts | `15/L6`, `15/L7`, `15/L8`, `15/L13`, `35/S11`, `03/X4`, `12/M14` |  |
 | 5 | `22/D5` | Create `seam-desktop` and its README for the pairing preview… | `22/D1`, `10/P5a`, `20/N1a`, `20/N2a`, `20/N5a` |  |
 | 5 | `35/S23` | Before the first model request or tool, offer exclusion or refusal for unmanaged secrets… | `35/S4`, `35/S6`, `35/S11`, `17/F10`, `13/T1`, `23/V1` |  |
 | 6 | `16/C2` | Trust, `trust.toml`, `workspace/trust(s)`, project-layer gating, the notice in threads, the audit entry | `16/C1`, `17/F10`, `14/A6`, `35/S4`, `35/S23` |  |
@@ -233,7 +233,6 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 7 | `16/C5` | Context files: discovery up the tree, caps, `thread/context-sources` | `16/C2`, `14/A6` |  |
 | 7 | `19/G21` | Versioned discovery harness for the early guest probes | `19/G2`, `17/F11`, `19/G20`, `12/M7`, `12/M11`, `11/S12` |  |
 | 7 | `35/S8` | Use protected values only inside the node on its own authenticated connection to a fixed destination and operation | `35/S6`, `35/S7`, `12/M11`, `35/S9a`, `17/F11` |  |
-| 8 | `14/A5` | `shell` and `pane` tools on the multiplexer, inside the baseline sandbox… | `14/A4a`, `12/M7`, `12/M11`, `12/M12`, `17/F6`, `35/S10` |  |
 | 8 | `14/A10` | Run `seam exec` in text and JSON modes through the shared request compiler and execution receipt path | `14/A4a`, `17/F6`, `14/A13`, `34/C2`, `35/S11`, `15/L6`, `15/L11`, `15/L5` |  |
 | 8 | `14/A12` | `todo` (the agent's plan, shown in its pane) and the `ask` tool with its schema (the definition above, with no task) on 17's approval of kind… | `14/A4`, `14/A9`, `17/F5`, `23/V1`, `14/A4a` |  |
 | 8 | `14/A14` | Require a current preimage and unambiguous edit range… | `14/A4a`, `14/A13` |  |
@@ -242,31 +241,33 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 8 | `19/G9a` | Run the early pi discovery probe against its original TUI and record RPC evidence separately | `19/G2`, `17/F6`, `19/G21`, `12/M7`, `12/M11`, `11/S12` |  |
 | 8 | `19/G22` | Record early Claude and Codex bridge limits using installed versions | `19/G21` |  |
 | 8 | `19/G23` | Probe installed agy and independently probe opencode 1.x and 2.x in their original TUIs | `19/G21` |  |
+| 8 | `35/S10` | Filter holder replay and PTY output before grid, title, recording, export and tool publication | `35/S9`, `12/M13`, `12/M10`, `11/S12`, `12/M12`, `13/T1`, `11/S4`, `35/S8` |  |
 | 9 | `13/T12` | Themes; the settings list, key editor with conflict check and theme preview of 26/U13 drawn here | `16/C7`, `26/U13` |  |
-| 9 | `14/A16` | Result windows with a bounded continuation read | `14/A13`, `14/A5` |  |
-| 9 | `18/W3a` | Per-`shell`-command Cargo slot admission, holder identity and crash recovery, and the capacity status record. | `02/B1`, `14/A5`, `17/F3`, `17/F6`, `17/F7`, `11/S2c`, `11/S2d` |  |
+| 9 | `14/A5` | `shell` and `pane` tools on the multiplexer, inside the baseline sandbox… | `14/A4a`, `12/M7`, `12/M11`, `12/M12`, `17/F6`, `35/S10` |  |
 | 9 | `23/V3` | "Needs you" list in the node with the five kinds, clear rules and urgency, filtered per person; a question entry counts `n/m` answered per `ask`… | `17/F5`, `14/A9`, `14/A12` |  |
-| 9 | `23/V6` | Command-block navigation and the two-way link to tool calls | `12/M7`, `12/M11`, `14/A5` |  |
 | 10 | `11/S21` | Join attach on pane, inbox, grants and attempt after a drain or crash | `14/A9`, `17/F5`, `23/V3`, `11/S6`, `11/S12`, `13/T16` |  |
-| 10 | `13/T9` | Transcript model, drawing and interaction handlers tested through the headless driver in `26/U9`… | `14/A9`, `13/T4`, `17/F5`, `23/V3`, `23/V6` |  |
-| 10 | `13/T14` | Budgets: attach path, redraw cost, input latency, idle check | `13/T12`, `13/T13a` |  |
-| 10 | `18/W0` | The Git-isolation spike (may finish at the start of M3a) (Git execution and isolation): boundaries, clone fallback and their disk cost; it also names… | `18/W3a`, `17/F3`, `17/F6`, `17/F7`, `16/C2` |  |
-| 10 | `18/W3c` | Controlled environment of an admitted build command, idle eviction, the memory limit of the agent's control group, and `seam host capacity`. | `18/W3a`, `17/F6`, `17/F7` |  |
-| 11 | `13/T10` | Composer machinery: the editor, drafts per person (conflict keeps the rejected copy; a submit clears the revision), submission calls… | `13/T9`, `14/A9`, `16/C1`, `16/C4`, `16/C6` |  |
-| 11 | `26/U9` | Transcript interaction: fold and unfold, open file, show a command's pane, copy, edit and resend, fork from here; approval cards with buttons and keys | `13/T9`, `13/T13a`, `17/F5` |  |
-| 11 | `35/S12` | Approve a named secret use in the terminal with class, actor, target, manifest, lifetime and output policy | `35/S8`, `35/S10`, `35/S11`, `14/A4`, `13/T9`, `17/F11`, `35/S23`, `35/S5`, `14/A5`, `14/A10`, `35/S9a` |  |
-| 12 | `13/T17` | Share request preparation in the resident and standalone paths… | `13/T10`, `14/A10`, `11/S21`, `14/A12`, `14/A7`, `14/A19`, `18/W3a`, `13/T8`, `15/L9` |  |
-| 12 | `26/U6` | Composer behavior including the key table, steering and follow-up queue display, modes with Shift+Tab, history and its search, `$EDITOR` and… | `13/T10`, `14/A9`, `13/T13a` |  |
-| 12 | `26/U8` | Resolve `@` mentions on the node and return chips with sizes… | `14/A6`, `14/A9`, `12/M12`, `13/T10`, `13/T13a` |  |
-| 12 | `35/S13` | Rotate and revoke at M2, cancel owned uses, reconcile late effects, audit without values | `35/S12`, `11/S6`, `17/F10`, `11/S24`, `35/S22` |  |
-| 13 | `34/C3` | Explain omissions and prefix changes through a viewer-scoped `seam context explain` and reproduce authorized selections | `34/C2`, `13/T10`, `15/L26`, `15/L6`, `15/L7`, `15/L8`, `15/L9`, `14/A7`, `14/A10`, `13/T17`, `11/S5`, `10/P6`, `03/X2`, `15/L3`, `14/A8` |  |
-| 13 | `35/S25` | Direct use of one person-declared disposable fixture by one approved command… | `35/S9`, `35/S13`, `14/A5`, `18/W3a` |  |
-| 14 | `26/U7` | Register M2 `/` commands over the composer, including the M1 screen and program actions… | `26/U1`, `16/C4`, `13/T10`, `13/T13a`, `13/T8`, `13/T12`, `15/L9`, `14/A7`, `16/C5`, `34/C3`, `15/L10`, `11/S8`, `17/F4`, `23/V3`, `16/C7`, `26/U13`, `14/A9` |  |
-| 14 | `36/Q6` | Build an independent coding corpus with held-out tasks, refusal controls and external oracles | `13/T17`, `10/P7`, `14/A14`, `36/Q1`, `11/S2d`, `34/C3` |  |
-| 15 | `14/A11` | Establish the opt-in two-provider coding baseline with repeated held-out trials and independent oracles | `14/A5`, `15/L3`, `15/L6`, `15/L7`, `36/Q6`, `15/L11`, `15/L12`, `16/C6`, `34/C2`, `15/L26`, `35/S25` |  |
-| 15 | `26/U15` | Terminal agent first run, hints, `/help` and tmux aliases… | `26/U7`, `13/T13a`, `26/U5`, `26/U3` |  |
-| 16 | `26/U17` | Check registrations, offline completion, preview, JSON output or interactive exception | `26/U7`, `26/U8`, `03/X2`, `26/U15`, `13/T13a` |  |
-| 17 | `26/U16a` | Run the M2 native-agent usability pass under U16, including production two-client recovery and the week of real use | `26/U16`, `26/U6`, `26/U7`, `26/U8`, `26/U9`, `26/U13`, `26/U15`, `36/Q25`, `14/A11`, `11/S21`, `35/S13`, `18/W3c`, `26/U17` |  |
+| 10 | `13/T14` | Budgets: attach path, redraw cost, input latency, idle check | `13/T12`, `13/T13a`, `12/M15` |  |
+| 10 | `14/A16` | Result windows with a bounded continuation read | `14/A13`, `14/A5` |  |
+| 10 | `18/W3a` | Per-`shell`-command Cargo slot admission, holder identity and crash recovery, and the capacity status record. | `02/B1`, `14/A5`, `17/F3`, `17/F6`, `17/F7`, `11/S2c`, `11/S2d` |  |
+| 10 | `23/V6` | Command-block navigation and the two-way link to tool calls | `12/M7`, `12/M11`, `14/A5` |  |
+| 11 | `13/T9` | Transcript model, drawing and interaction handlers tested through the headless driver in `26/U9`… | `14/A9`, `13/T4`, `17/F5`, `23/V3`, `23/V6` |  |
+| 11 | `18/W0` | The Git-isolation spike (may finish at the start of M3a) (Git execution and isolation): boundaries, clone fallback and their disk cost; it also names… | `18/W3a`, `17/F3`, `17/F6`, `17/F7`, `16/C2` |  |
+| 11 | `18/W3c` | Controlled environment of an admitted build command, idle eviction, the memory limit of the agent's control group, and `seam host capacity`. | `18/W3a`, `17/F6`, `17/F7` |  |
+| 12 | `13/T10` | Composer machinery: the editor, drafts per person (conflict keeps the rejected copy; a submit clears the revision), submission calls… | `13/T9`, `14/A9`, `16/C1`, `16/C4`, `16/C6` |  |
+| 12 | `26/U9` | Transcript interaction: fold and unfold, open file, show a command's pane, copy, edit and resend, fork from here; approval cards with buttons and keys | `13/T9`, `13/T13a`, `17/F5` |  |
+| 12 | `35/S12` | Approve a named secret use in the terminal with class, actor, target, manifest, lifetime and output policy | `35/S8`, `35/S10`, `35/S11`, `14/A4`, `13/T9`, `17/F11`, `35/S23`, `35/S5`, `14/A5`, `14/A10`, `35/S9a` |  |
+| 13 | `13/T17` | Share request preparation in the resident and standalone paths… | `13/T10`, `14/A10`, `11/S21`, `14/A12`, `14/A7`, `14/A19`, `18/W3a`, `13/T8`, `15/L9` |  |
+| 13 | `26/U6` | Composer behavior including the key table, steering and follow-up queue display, modes with Shift+Tab, history and its search, `$EDITOR` and… | `13/T10`, `14/A9`, `13/T13a` |  |
+| 13 | `26/U8` | Resolve `@` mentions on the node and return chips with sizes… | `14/A6`, `14/A9`, `12/M12`, `13/T10`, `13/T13a` |  |
+| 13 | `35/S13` | Rotate and revoke at M2, cancel owned uses, reconcile late effects, audit without values | `35/S12`, `11/S6`, `17/F10`, `11/S24`, `35/S22` |  |
+| 14 | `34/C3` | Explain omissions and prefix changes through a viewer-scoped `seam context explain` and reproduce authorized selections | `34/C2`, `13/T10`, `15/L26`, `15/L6`, `15/L7`, `15/L8`, `15/L9`, `14/A7`, `14/A10`, `13/T17`, `11/S5`, `10/P6`, `03/X2`, `15/L3`, `14/A8` |  |
+| 14 | `35/S25` | Direct use of one person-declared disposable fixture by one approved command… | `35/S9`, `35/S13`, `14/A5`, `18/W3a` |  |
+| 15 | `26/U7` | Register M2 `/` commands over the composer, including the M1 screen and program actions… | `26/U1`, `16/C4`, `13/T10`, `13/T13a`, `13/T8`, `13/T12`, `15/L9`, `14/A7`, `16/C5`, `34/C3`, `15/L10`, `11/S8`, `17/F4`, `23/V3`, `16/C7`, `26/U13`, `14/A9` |  |
+| 15 | `36/Q6` | Build an independent coding corpus with held-out tasks, refusal controls and external oracles | `13/T17`, `10/P7`, `14/A14`, `36/Q1`, `11/S2d`, `34/C3` |  |
+| 16 | `14/A11` | Establish the opt-in two-provider coding baseline with repeated held-out trials and independent oracles | `14/A5`, `15/L3`, `15/L6`, `15/L7`, `36/Q6`, `15/L11`, `15/L12`, `16/C6`, `34/C2`, `15/L26`, `35/S25`, `12/M14` |  |
+| 16 | `26/U15` | Terminal agent first run, hints, `/help` and tmux aliases… | `26/U7`, `13/T13a`, `26/U5`, `26/U3` |  |
+| 17 | `26/U17` | Check registrations, offline completion, preview, JSON output or interactive exception | `26/U7`, `26/U8`, `03/X2`, `26/U15`, `13/T13a` |  |
+| 18 | `26/U16a` | Run the M2 native-agent usability pass under U16, including production two-client recovery and the week of real use | `26/U16`, `26/U6`, `26/U7`, `26/U8`, `26/U9`, `26/U13`, `26/U15`, `36/Q25`, `14/A11`, `11/S21`, `35/S13`, `18/W3c`, `26/U17` |  |
 
 ### M3a · Native teams, boards, artifacts and worktrees · 93 packages
 
@@ -307,10 +308,10 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 5 | `18/W1b` | Brokered creation and reuse, `spawn --worktree auto\|BRANCH`, the repo-relative working folder, trusted setup links | `18/W1a`, `18/W0`, `18/T3`, `11/S2c`, `17/F3`, `17/F6`, `17/F7`, `16/C2`, `35/S6`, `31/A1` |  |
 | 5 | `26/U11` | Automatic layout with smart split, `/layout` with preview, team layout rules as data and handling for a screen that is too small | `12/M8`, `18/T3`, `26/U7`, `31/A1` |  |
 | 5 | `31/A7` | Terminal `/tasks` pane and ticket pane with its thread, with keys for create, assign, claim, accept… | `31/A1`, `31/A4`, `31/A5`, `23/V1`, `13/T4`, `13/T13a`, `26/U9` |  |
-| 5 | `32/A3b` | The read-only preview: `seam-preview`, `seam-sys::open_url` and its can-open check, the scripts rule, the Open and Save texts, *save*… | `32/A1b`, `15/L3` |  |
+| 5 | `32/A3b` | Create `seam-preview` and its README for read-only previews… | `32/A1b`, `15/L3` |  |
 | 6 | `16/C18` | Bind one board and optional first ticket idempotently… | `16/C17`, `11/S2b`, `31/A2`, `31/A5` |  |
 | 6 | `18/T5` | Wait, requester routes, nested roll-up, lead wake and scoped observers. | `18/T4` |  |
-| 6 | `18/T6` | Board and assignment notifications on the board's claim and state storage (`31/A1` owns it; `31/B1` adapts the legacy calls and amends this row)… | `18/T4`, `31/A1` |  |
+| 6 | `18/T6` | Board and assignment notifications on the board's claim and state storage (`31/A1` owns it; `31/B1` adapts the legacy calls and amends this row)… | `18/T4`, `31/A1`, `31/A2` |  |
 | 6 | `18/W1c` | Recovery of a creation after a crash, and the explicit acceptance of a weaker isolation profile. | `18/W1b`, `18/W0`, `11/S2c`, `17/F7` |  |
 | 6 | `26/U8a` | Add local agent and board-task mention resolvers | `26/U8`, `18/T4`, `31/A1` |  |
 | 6 | `27/K1` | Mail attachments: the message and its attachments committed as one record… | `27/K1a`, `18/T4` |  |
@@ -318,7 +319,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 6 | `27/K13` | Message kinds, receipts that say how a message landed, the wake budget, parked subagents revived by a message (M3) | `18/T4`, `17/F9` |  |
 | 6 | `31/A8` | Board thread pane; `/task add`, `/task idea`, `/post`, `/attach` (template with brief); the "since I last looked" filter and its Markdown copy | `31/A3`, `31/A7`, `26/U7`, `23/V2` |  |
 | 6 | `31/B5` | Per-label counts and the label view | `31/A1`, `31/A7` |  |
-| 6 | `32/A3d` | The opt-in browser test: the WebDriver client, the hostile fixture, the results record, the prerequisites row in 02 and the optional `doctor` line… | `32/A3b` |  |
+| 6 | `32/A3d` | The opt-in browser test: the WebDriver client, the hostile fixture, the results record, the prerequisites row in 02 and the optional `doctor` line… | `32/A3b`, `12/M14` |  |
 | 6 | `33/M3` | Pin the success predicate, required observations and full input manifest independently of the candidate | `33/M1`, `18/W1b`, `14/A13`, `02/B10`, `35/S2`, `35/S7` |  |
 | 6 | `35/S15a` | Qualify the opt-in filtered lease against Git history and linked object stores | `35/S6a`, `18/W0`, `35/S6b`, `18/W1b`, `31/A1` |  |
 | 7 | `18/T7` | Scoped approval router and tree budget allocation. | `18/T2`, `18/T5`, `17/F5`, `17/F9` |  |
@@ -372,7 +373,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 |---|---|---|---|---|
 | 1 | `15/L15` | Per-model catalogue routes, validation and custom host rows | `15/L6`, `15/L7`, `15/L8`, `15/L9` |  |
 | 1 | `15/L18` | Host-bound login records and node-owned scoped transport handles | `15/L11`, `11/S7`, `17/F3` |  |
-| 1 | `16/C8` | Create `seam-ext` and its README… | `16/C6`, `10/P5`, `10/P7`, `17/F5`, `17/F6` |  |
+| 1 | `16/C8` | Create `seam-ext` and its README… | `16/C6`, `10/P5`, `10/P7`, `17/F5`, `17/F6`, `13/T9` |  |
 | 1 | `29/MC8a` | Shared legacy codecs and schema bounds | `29/MC1` |  |
 | 1 | `29/MC8c` | Shared modern codecs and negotiation | `29/MC1` |  |
 | 1 | `30/H1` | Spike before-image latency, storage and retention | `11/S2a`, `17/F3`, `17/F6`, `14/A4a` |  |
@@ -384,16 +385,16 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `15/L17a` | Device-code grant and polling | `15/L18`, `17/F3` |  |
 | 2 | `15/L18a` | Refresh intent, rotation and recovery | `15/L18`, `11/S2` |  |
 | 2 | `15/L20` | Published per-account usage and quota readers and scheduler signals, on the production reservation wiring of L5a | `15/L5a`, `15/L18`, `17/F3`, `23/V5` |  |
-| 2 | `16/C9` | SDK crate and the template crate; `seam ext new \| build \| test \| load \| reload \| list`; `seam-ext::harness` for offline tests | `16/C8` |  |
+| 2 | `16/C9` | Create `seam-ext-sdk` and its README… | `16/C8` |  |
 | 2 | `29/MC8` | Client stdio, modern probe and legacy fallback | `29/MC8a`, `29/MC8c`, `14/A4`, `16/C4`, `17/F2`, `17/F3`, `17/F6`, `17/F7` |  |
 | 2 | `30/H2` | Scoped before-image refs, reservation and expiry | `30/H1`, `11/S2a`, `17/F3`, `17/F6`, `35/S4`, `35/S9` |  |
 | 3 | `15/L15b` | Runtime model discovery from compatible or gateway lists | `15/L15a`, `17/F3` |  |
 | 3 | `15/L17b` | Login commands for key entry, status and revoke | `15/L11`, `15/L17`, `15/L17a`, `17/F3` |  |
 | 3 | `15/L18b` | Cross-process coalescing and two-node custody | `15/L18a` |  |
 | 3 | `16/C10` | The one-turn experiment (04 spike): a model is asked for "block `rm -rf` and add a `greet` tool" with only `seam ext new` output and the skill text | `16/C9` |  |
-| 3 | `16/C13` | Budgets: settings load and reload time, SDK size, extension call latency | `16/C9` |  |
+| 3 | `16/C13` | Budgets: settings load and reload time, SDK size, extension call latency | `16/C9`, `12/M15` |  |
 | 3 | `29/MC8b` | Client legacy Streamable HTTP and old SSE fallback | `29/MC8`, `17/F3` |  |
-| 3 | `30/H3` | Before- and after-image hooks for normal file tools | `30/H2`, `14/A3`, `14/A4a`, `17/F3`, `17/F6` |  |
+| 3 | `30/H3` | Before- and after-image hooks for normal file tools | `30/H2`, `14/A3`, `14/A4a`, `17/F3`, `17/F6`, `14/A10` |  |
 | 3 | `30/H33` | Scoped history purge and recovery fences | `30/H2`, `17/F3`, `17/F6` |  |
 | 4 | `15/L15c` | Local Ollama and LM Studio discovery readers | `15/L15b` |  |
 | 4 | `15/L22` | Qualify OpenRouter's advertised PKCE key mint | `15/L15`, `15/L17b`, `17/F3` |  |
@@ -434,12 +435,12 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `18/T14a` | Profile and skill catalogue administration over 16’s config loader. | `18/T2`, `16/C4` |  |
 | 1 | `19/G3` | Legacy role manifests, seat fixtures and plugin operation mapping for 29. | `19/G1`, `16/C11`, `18/T1`, `18/T4`, `18/T6` |  |
 | 1 | `25/X1` | Freeze invocation, scope and response fixtures, roots and origin IDs. | `10/P6`, `03/X4` |  |
-| 1 | `28/R0` | Spike, toolkit on Android… | `22/D0` |  |
+| 1 | `28/R0` | Create `seam-mobile` and its README… | `22/D0` |  |
 | 1 | `29/MC2` | Legacy server stdio and lifecycle | `29/MC8a`, `17/F3`, `03/X4` |  |
 | 1 | `29/MC15` | Client App discovery and standard text fallback | `29/MC8e`, `13/T3` |  |
 | 1 | `31/B7` | `board/export` to Markdown on demand (N20) | `31/A1`, `31/A3` |  |
 | 1 | `31/S1a` | GitHub link facts: read-only, explicit links only, head SHA and time observed, the "on old head" staleness… | `31/A1`, `31/A5` |  |
-| 1 | `36/Q13` | Recover after interrupted state upgrade… | `35/S13`, `35/S22`, `11/S6`, `11/S21`, `34/C9` |  |
+| 1 | `36/Q13` | Recover after interrupted state upgrade… | `35/S13`, `35/S22`, `11/S6`, `11/S21`, `34/C9`, `11/S2e` |  |
 | 2 | `15/L23` | Public SIWC registration and custody behind N6 | `15/L17b`, `15/L18a`, `15/L19`, `17/F3` |  |
 | 2 | `18/T10` | Run durable steps, loops and outputs with bounded rework and a next action… | `18/T8`, `18/T9`, `33/M5` |  |
 | 2 | `18/W6` | Optional read-only provider evidence for externally performed squash merges and exact-head reconciliation, over the provider connection, which is the… | `18/W2a`, `18/W2c`, `17/F3`, `17/F5`, `31/S1a` |  |
@@ -458,7 +459,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `31/S1b` | Merge suggestions on `next`, accepted by the ordinary `accept` or dismissed (`task_update {dismiss}`, key `d` in the ticket pane) | `31/S1a`, `31/A7` |  |
 | 2 | `35/S24` | Serve a disposable test database through an isolated endpoint authenticated by the node for a protected operation | `17/F8`, `35/S13`, `14/A5`, `18/W3a`, `35/S16` |  |
 | 3 | `15/L24` | Public SIWC Responses route and eligibility checks | `15/L23`, `15/L7`, `17/F3` |  |
-| 3 | `18/T11` | Worktree use by workflow steps, review, resume and cancellation, qualified guests, and the brokered `worktree commit`, built over W1b, W2a and W2b… | `18/T3`, `18/T10`, `17/F3`, `17/F6`, `18/W1b`, `18/W2a`, `18/W2b`, `19/G3` |  |
+| 3 | `18/T11` | Worktree use by workflow steps, review, resume and cancellation, qualified guests, and the brokered `seam worktree commit`, built over W1b, W2a and… | `18/T3`, `18/T10`, `17/F3`, `17/F6`, `18/W1b`, `18/W2a`, `18/W2b`, `19/G3` |  |
 | 3 | `18/T18` | Durable runtime step choice and insertion under the frozen workflow bounds | `18/T10`, `11/S2`, `17/F3` |  |
 | 3 | `19/G5` | Claude stream-JSON probe and headless decoder. | `19/G1`, `19/G4` |  |
 | 3 | `19/G7` | Codex TUI and jobs. Use the M2 Codex interrupt and permission-ID evidence | `19/G2`, `19/G6`, `19/G22` |  |
@@ -502,7 +503,6 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 5 | `29/MC14c` | Serve Skills extension | `29/MC5`, `18/T14a`, `17/F3` |  |
 | 5 | `31/B6` | Expose `seam_task_*`, `seam_post` and `seam_ask` through the board role manifest with scoped work cards and overlap warnings… | `31/A2`, `31/A3`, `31/A4`, `29/MC3`, `19/G3`, `31/A6`, `27/K6` |  |
 | 5 | `35/S17` | Expose only separately granted broker operations to guests and inbound MCP seats… | `35/S16`, `19/G3`, `29/MC3`, `17/F8`, `35/S7`, `35/S8`, `35/S9a`, `35/S23`, `35/S25` |  |
-| 5 | `35/S18` | Phone private-use card, actor and target recheck after unlock, rotation or reconnect | `35/S12`, `28/R3` |  |
 | 6 | `18/T14b` | Settings editor compatibility, view actions and Markdown journal. | `18/T12`, `18/T14a` |  |
 | 6 | `19/G16b` | opencode reconnect and original TUI arbitration. | `19/G16a` |  |
 | 6 | `25/X7a` | Executable routing, seats and callbacks. | `25/X2`, `19/G3`, `19/G4`, `19/G4a` |  |
@@ -513,6 +513,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 6 | `31/S3` | Broker explicitly approved Git push and draft PR operations separately from the read-only GitHub link | `31/S1a`, `35/S17`, `17/F5`, `17/F8`, `18/W6` |  |
 | 6 | `33/M8` | Map one adopted scope onto one existing workflow run and verify coverage under the frozen bounds | `18/T10`, `18/T18`, `18/T20`, `33/M1`, `33/M5`, `31/A11`, `18/T23`, `18/T12`, `18/T19`, `17/F5`, `10/P6`, `03/X2`, `31/A1` |  |
 | 6 | `34/C13` | Enforce passage rights across guest, MCP and task-resource reads | `29/MC5`, `31/B6`, `34/C12`, `34/C10`, `10/P6`, `03/X2` |  |
+| 6 | `35/S18` | Phone private-use card, actor and target recheck after unlock, rotation or reconnect | `35/S12`, `28/R3`, `28/R6`, `35/S25` |  |
 | 7 | `16/C12` | Ship the granted first-party vault-journal, usage-report and cloud-jobs extensions with a shared view contract… | `16/C8`, `18/T14b`, `23/V5` |  |
 | 7 | `19/G24` | Advertise a proven guest tier from stamped versions and degrade on drift | `19/G20`, `19/G22`, `19/G23`, `19/G15`, `19/G16b`, `19/G9`, `19/G11`, `19/G4`, `19/G4a`, `19/G5`, `19/G7` |  |
 | 7 | `25/X7b` | Claude Code fixture and pinned live result. | `25/X7a`, `19/G4`, `19/G5` |  |
@@ -557,7 +558,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `36/Q15a` | Build `cargo xtask dist` for Linux… | `02/B5`, `36/Q4`, `36/Q14`, `03/X2` |  |
 | 3 | `20/N3` | Direct QUIC, hello, stable link IDs and duplicate-dial tie-break | `20/N2`, `10/P4`, `20/N0` |  |
 | 3 | `36/Q15` | Independently rebuild and verify the Linux packages, signed inventory and reproducibility claim | `36/Q13`, `36/Q14`, `36/Q15a` |  |
-| 4 | `10/P9` | Check compatibility in both directions from the first signed pair of client and node builds | `36/Q15` |  |
+| 4 | `10/P9` | Check compatibility in both directions from the first signed pair of client and node builds | `36/Q15`, `12/M14` |  |
 | 4 | `20/N4` | Cursor resubscription and in-flight reconciliation over M5a direct links | `20/N3` |  |
 | 4 | `36/Q27` | Update Linux and WSL without mesh from a verified local artifact, preserving live holders and compatible rollback | `36/Q13`, `36/Q15`, `11/S13` |  |
 | 5 | `10/P8a` | Direct binding of pane and agent subscriptions for static peers | `20/N4`, `10/P5a`, `11/S21`, `13/T17` |  |
@@ -569,7 +570,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `20/N5` | Extend N5a's pair/join code and three-word confirmation to mesh membership | `20/N2`, `20/N5a`, `22/D5` |  |
 | 1 | `20/N6` | Create `seam-coord` and its README… | `20/N2` |  |
 | 1 | `20/N10` | Journal-backed outbox/inbox, unsettled-key retention and receipts | `20/N4`, `18/T4` |  |
-| 1 | `20/N15` | Staged signed update and safe reconnect, after the signing-key decision in 05 O10 | `20/N4`, `11/S6`, `36/Q15`, `11/S13`, `36/Q27`, `10/P9` |  |
+| 1 | `20/N15` | Staged signed `seam node update` and safe reconnect, after the signing-key decision in 05 O10 | `20/N4`, `11/S6`, `36/Q15`, `11/S13`, `36/Q27`, `10/P9` |  |
 | 1 | `29/MC12c` | Opt-in HTTPS resource endpoint for unpaired hosts, conditional on 05 N11 | `29/MC12a`, `29/MC12b`, `17/F3` |  |
 | 2 | `20/N7` | Snapshot, revisioned deltas, bounded coordinator resume | `20/N6` |  |
 | 2 | `20/N8` | TCP/TLS relay identity, bounded routing and quotas | `20/N0`, `20/N2`, `20/N6` |  |
@@ -577,7 +578,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `29/MC16b` | Consume signed Events webhooks | `29/MC16`, `29/MC12c`, `17/F3` |  |
 | 3 | `20/N9` | Peer-secure relay adapter, stream fallback and path switch | `20/N4`, `20/N8` |  |
 | 4 | `10/P8` | Extend P8a’s direct QUIC stream binding with the relayed stream fallback from area 20 (`20/N9`) and request forwarding with signed delegations | `10/P4`, `10/P5a`, `20/N3`, `20/N9`, `10/P8a` |  |
-| 4 | `20/N11` | Named ports, policy and close semantics | `20/N9` |  |
+| 4 | `20/N11` | Named ports, `seam port expose`, `seam port connect`, policy and close semantics | `20/N9` |  |
 | 4 | `20/N14` | Network diagnostics and mixed-version suite | `20/N7`, `20/N9`, `22/D5` |  |
 | 4 | `20/N17` | The fifth pairing grant, artifacts, for a PC that can run the `seam` program but should only see and answer artifacts (32; M5b, 3 days) | `20/N5`, `20/N8`, `20/N9`, `32/A1b`, `32/A2a`, `32/A3a`, `32/A3b`, `32/A3c` |  |
 | 5 | `20/N18` | Route and recheck remote object addresses | `10/P8`, `20/N10`, `17/F8` |  |
@@ -601,7 +602,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `18/T15a` | Route remote-team and peer worker operations with deduplicated outbox | `18/T4`, `18/T13`, `20/N4`, `20/N10`, `20/N18`, `31/A1` |  |
 | 1 | `18/T17a` | Qualify Codex Cloud threads: CLI version, branch/base, recoverable artefact and unknown outcome. | `18/T8`, `18/T11`, `17/F3`, `17/F6`, `17/F7`, `17/F8` |  |
 | 1 | `18/T17b` | Qualify Claude cloud PTY launch, session URL and pushed result branch. | `18/T8`, `18/T11`, `17/F3`, `17/F6`, `17/F7`, `17/F8` |  |
-| 1 | `21/S1` | System `ssh` pipe adapter, framing and stderr handling | `10/P2`, `10/P5` |  |
+| 1 | `21/S1` | Create `seam-ssh` and its README… | `10/P2`, `10/P5` |  |
 | 1 | `23/V9` | Nodes and links view | `20/N14` |  |
 | 1 | `27/K10` | Attachments over the mesh: pull by hash, resume, git bundles (also for worktree hand-over with 18/T15c), per-link limits (M5) | `27/K1`, `20/N10` |  |
 | 1 | `28/R9` | Mesh membership on the phone (M5) | `28/R1`, `20/N9` |  |
@@ -620,8 +621,8 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 4 | `21/S5` | Verified transfer, staging, digest check and locked atomic publish | `21/S4`, `36/Q15`, `10/P9` |  |
 | 4 | `21/S9` | Define the SSH adapter interface and evaluate the maintained wire-layer library for the owner’s O6 decision while system SSH remains available | `21/S2`, `21/S3`, `02/B2` |  |
 | 4 | `31/B9a` | A home that sleeps | `31/B8b` |  |
-| 5 | `21/S6` | Start remote node and persist resumable bootstrap state | `21/S5`, `11/S1` |  |
-| 5 | `31/B9b` | `board move --to <node>`: fence, ship records and blobs, new incarnation, redirect | `31/B9a` |  |
+| 5 | `21/S6` | Start the remote `seam node` and persist resumable bootstrap state | `21/S5`, `11/S1` |  |
+| 5 | `31/B9b` | `seam board move --to <node>`: fence, ship records and blobs, new incarnation, redirect | `31/B9a` |  |
 | 6 | `18/T15b` | SSH-only host operations, install-version inventory and setup checks. | `18/T15a`, `21/S3`, `21/S6` |  |
 | 6 | `21/S7` | Pairing challenge and authenticated mesh handoff over direct or relayed paths | `21/S6`, `20/N2`, `20/N5`, `20/N3`, `20/N9` |  |
 | 6 | `31/B9c` | Promoting a replica with the home epoch fence | `31/B9b`, `20/N18` |  |
@@ -702,13 +703,13 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `33/M26` | Reduce a failed run to a reproducible offline regression proposal for a human reviewer | `33/M11`, `36/Q2`, `11/S8a` |  |
 | 2 | `21/S12` | Server session, scoped renderer child, PTY, exit and attach channels | `21/S11`, `12/M7`, `13/T13a`, `11/S13` |  |
 | 2 | `21/S13` | Local/remote TCP forwarding and policy | `21/S10`, `21/S11`, `20/N0` |  |
-| 2 | `21/S14` | SFTP v3 core parser and safe file operations | `21/S11` |  |
+| 2 | `21/S14` | SFTP v3 core parser and safe file operations | `21/S11`, `35/S4` |  |
 | 2 | `30/H11` | Git turn checkpoints and coarse reverse diff | `30/H5`, `30/H33`, `30/H34`, `18/T11`, `27/K6`, `17/F3`, `17/F6`, `17/F7` |  |
 | 2 | `30/H16a` | Bounded private copy of the verified Git manifest | `30/H34`, `17/F3`, `17/F6` |  |
 | 2 | `36/Q21` | Run a support drill using the original failed input… | `36/Q11`, `11/S8a`, `36/Q16`, `33/M26`, `36/Q18` |  |
 | 3 | `13/T13b` | Run the ordinary headless terminal client as the SSH session program… | `13/T12`, `13/T13a`, `21/S12`, `11/S13` |  |
-| 3 | `21/S15a` | SFTP extensions and `scp` | `21/S14` |  |
-| 3 | `21/S15b` | Git and rsync command policy and integration | `21/S12`, `21/S14` |  |
+| 3 | `21/S15a` | SFTP extensions and `scp` | `21/S14`, `35/S4` |  |
+| 3 | `21/S15b` | Git and rsync command policy and integration | `21/S12`, `21/S14`, `35/S4` |  |
 | 3 | `30/H13` | Fork a verified item or boundary into a new workspace | `30/H11`, `30/H16`, `30/H16a`, `14/A1`, `16/C2`, `18/T3`, `17/F3`, `17/F6` |  |
 | 4 | `13/T15a` | Extend the connect view with the stock-SSH instructions and key enrollment for Seam's built-in SSH server | `13/T15`, `13/T13b`, `21/S11` |  |
 | 4 | `21/S17` | SSH conformance, fuzz and security gates | `21/S10`, `21/S11`, `21/S12`, `21/S13`, `21/S14`, `21/S15a`, `21/S15b`, `21/S16`, `13/T13b`, `20/N18`, `35/S19` |  |
@@ -763,7 +764,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 6 | `24/W6` | Shell tool and command blocks on PowerShell… | `24/W2`, `24/W4`, `24/W14` |  |
 | 6 | `24/W8` | Guests with Windows builds, adapters checked | `24/W2`, `19/G4`, `19/G7`, `19/G9`, `19/G11`, `19/G12`, `19/G13`, `24/W14`, `19/G24` |  |
 | 7 | `24/W9` | Desktop app shows local panes of a Windows node… | `24/W5`, `24/W6`, `22/D10` |  |
-| 8 | `24/W10` | `seam doctor` for Windows; docs | `24/W0`, `24/W1`, `24/W2`, `24/W3`, `24/W4`, `24/W5`, `24/W6`, `24/W7`, `24/W8`, `24/W9` |  |
+| 8 | `24/W10` | `seam doctor` for Windows; docs | `24/W0`, `24/W1`, `24/W2`, `24/W3`, `24/W4`, `24/W5`, `24/W6`, `24/W7`, `24/W8`, `24/W9`, `11/S8` |  |
 | 9 | `24/W15` | Publish macOS feasibility, blockers and qualification boundary | `24/W10` |  |
-| 10 | `36/Q22` | Qualify the installed Windows node and each enabled post-v1 platform and depth option | `36/Q20`, `36/Q21`, `24/W15`, `18/T29`, `18/T16`, `13/T18`, `14/A20`, `20/N22`, `21/S18`, `30/H30a`, `30/H30b`, `28/R11a`, `30/H32`, `30/H12`, `24/W10`, `23/V11`, `34/C17`, `34/C18`, `33/M30`, `37/E3`, `15/L21`, `19/G17`, `27/K12` |  |
+| 10 | `36/Q22` | Qualify the installed Windows node and each enabled post-v1 platform and depth option with a scheduled package | `36/Q20`, `36/Q21`, `24/W15`, `18/T29`, `18/T16`, `13/T18`, `14/A20`, `20/N22`, `21/S18`, `30/H30a`, `30/H30b`, `28/R11a`, `30/H32`, `30/H12`, `24/W10`, `23/V11`, `34/C17`, `34/C18`, `33/M30`, `37/E3`, `15/L21`, `19/G17`, `27/K12` |  |
 

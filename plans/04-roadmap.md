@@ -57,7 +57,7 @@ Repository, toolchain and rules ([02](02-repo-and-toolchain.md)); the book skele
 
 **With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
 
-59 packages. A builder can replay the protocol and terminal traces, boot the node and exercise durable commits under faults. Close #35 for N24. G1 requires the four cross-object oracles, torn writes, idempotency and recovery across versions, comparison with the database journal, the store follow-ups and two independent reviews of the contract. Verify the book, package inventory, static build and failing controls. Begin G2 alongside.
+60 packages. A builder can replay the protocol and terminal traces, boot the node and exercise durable commits under faults. Close #35 for N24. G1 requires the four cross-object oracles, torn writes, idempotency and recovery across versions, comparison with the database journal, the store follow-ups and two independent reviews of the contract. Verify the book, package inventory, static build and failing controls. Begin G2 alongside.
 
 ### M1 · Multiplexer and terminal client
 

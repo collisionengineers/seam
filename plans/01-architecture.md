@@ -152,8 +152,8 @@ One Cargo workspace. This is the target; a crate is created when its track start
 | `seam-mobile` | Android app ([areas/28](areas/28-android-app.md)) | client, vt, net | M4 first version (the cutover's project) |
 | `seam-ssh` | the `ssh` program as a pipe (M5); ssh client and server (M7) | base, sys | M5 |
 | `xtask` | developer tasks | — | M0 |
-| `tests` | the root test package: end-to-end, corpus, interop and network suites. A test-only workspace member, never built into a binary | the crates under test | created by the first package row that lists it and says so |
-| `benches` | the root benchmark package. A test-only workspace member | the crates under test | created by the first package row that lists it and says so |
+| `tests` | the root test package: end-to-end, corpus, interop and network suites. A test-only workspace member, never built into a binary | the crates under test | M1 (`12/M14` creates it) |
+| `benches` | the root benchmark package. A test-only workspace member | the crates under test | M1 (`12/M15` creates it) |
 
 Rules: `seam-proto` does no I/O. Client crates never depend on node-side crates. `seam-agent` depends on traits for the journal and the broker, not on the store or the node, so `seam exec` and tests can host it. `seam-vt` and `seam-llm` are usable alone.
 

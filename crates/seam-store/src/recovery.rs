@@ -1183,26 +1183,28 @@ fn finish_repair(
     }
     files::sync_directory(directory)?;
 
-    // A repair is reported only if the segment it repaired shows no harm. A
-    // plan that was found and has been carried out, beside harm that came
-    // after it (a node's torn write, say), is a stale plan: it is removed, with
-    // a synced removal, and the harm found now is repaired afresh, by the path
-    // for a stale plan. Harm that is still there after a fresh repair is an
-    // error, and `repair.pending` stays.
-    if let Some(target) = &pending.damaged
-        && let Some(damage) = damage_now(directory)
-        && Some(damage.segment) == segment_number(&target.segment_path)
-    {
+    // The store is examined as it now stands before the plan is taken as the
+    // result. A plan that was found and has been carried out, beside harm in
+    // any segment that came after it (a node's torn write, a segment it rolled
+    // to), is a stale plan: it is removed, with a synced removal, and the harm
+    // found now is repaired afresh, by the path for a stale plan. Harm that is
+    // still there in the segment a fresh plan repaired is an error, and
+    // `repair.pending` stays.
+    if let Some(damage) = damage_now(directory) {
         if !afresh {
             files::remove(pending_path)?;
             files::sync_directory(directory)?;
             return repair(directory);
         }
-        return Err(Error::Io(io::Error::other(format!(
-            "segment {:08} still shows damage after the repair ({} at byte {}); \
-             repair.pending is kept",
-            damage.segment, damage.reason, damage.offset
-        ))));
+        if let Some(target) = &pending.damaged
+            && Some(damage.segment) == segment_number(&target.segment_path)
+        {
+            return Err(Error::Io(io::Error::other(format!(
+                "segment {:08} still shows damage after the repair ({} at byte {}); \
+                 repair.pending is kept",
+                damage.segment, damage.reason, damage.offset
+            ))));
+        }
     }
     files::remove(pending_path)?;
     files::sync_directory(directory)?;

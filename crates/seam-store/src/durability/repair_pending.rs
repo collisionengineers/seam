@@ -1648,7 +1648,14 @@ fn stale_node_run(harm: Harm, node_fault: (usize, Fault), cut: Cut) {
         if examine(&home.journal()).unwrap().is_none() && !pending_exists(&home) {
             break;
         }
-        apply(&home, &mut disk).unwrap_or_else(|error| panic!("{context}: apply {round}: {error}"));
+        let reported = apply(&home, &mut disk)
+            .unwrap_or_else(|error| panic!("{context}: apply {round}: {error}"));
+        if reported.is_some() {
+            assert!(
+                examine(&home.journal()).unwrap().is_none(),
+                "{context}: apply {round} reported a repair while the journal shows harm"
+            );
+        }
         disk.power_cut(false);
     }
     assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
@@ -1733,4 +1740,36 @@ fn the_segment_under_its_staging_name_with_bytes_that_do_not_verify_is_repaired(
         contents(&home).values().any(|bytes| *bytes == staged),
         "the staged bytes are gone"
     );
+}
+
+/// K11, G1 of the second final review: a stale plan, and a node that rolled to a
+/// new segment whose creation was torn (zeros from byte 0) by a crash and a
+/// reordered cut. The first `--apply` repairs the harm found now, reports it,
+/// and leaves a journal that shows no harm and a node that starts writable.
+#[test]
+fn a_stale_plan_beside_harm_in_another_segment_is_repaired_afresh_and_reported() {
+    for (harm, crash_at) in [(Harm::BadChecksum, 7), (Harm::MissingSegment, 6)] {
+        let context = format!("{harm:?}: node crashed at op {crash_at}");
+        let (home, mut disk, mut ledger, before, prefix) =
+            stale_pending_with_a_faulted_node(harm, (crash_at, Fault::Crash), Cut::Reordered);
+        assert!(pending_exists(&home), "{context}");
+        let report = examine(&home.journal()).unwrap().unwrap();
+        assert!(report.damage.segment >= 1, "{context}");
+        let repaired = apply(&home, &mut disk)
+            .unwrap_or_else(|error| panic!("{context}: {error}"))
+            .unwrap_or_else(|| panic!("{context}: nothing reported"));
+        assert!(
+            examine(&home.journal()).unwrap().is_none(),
+            "{context}: reported a repair while the journal shows harm: {repaired}"
+        );
+        disk.power_cut(false);
+        assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
+        disk.run(None, || {
+            assert!(life(&home, &mut ledger, &[(1, false)]), "{context}");
+        });
+        let records = home.records();
+        assert_eq!(records[..prefix.len()], *prefix, "{context}");
+        ledger.check(&home, &records);
+        assert_nothing_destroyed_after_commits(&home, &before, &context);
+    }
 }

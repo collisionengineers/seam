@@ -1,14 +1,18 @@
 # seam-proto
 
 What it is for: the Seam protocol ([10 · The protocol](../../plans/areas/10-protocol.md)). Today it
-holds the base types: the cursor, the protocol error, `hello` and the capability set
-(`capabilities`, the data of `seam-proto`'s `hello.granted` for agents; the cut of a child's set
-is `seam-safety`'s). Framing, codecs, dispatch and schema generation arrive with their own
-packages. IDs and addresses are in `seam-base`.
+holds the base types (the cursor, the protocol error, `hello` and `capabilities`, the data of
+`seam-proto`'s `hello.granted` for agents; the cut of a child's set is `seam-safety`'s) and the
+framing of a byte stream: `frame` is the frame format and its decoder, `mux` the streams of one
+connection and their flow control. Both take bytes and give bytes. Dispatch, with the write
+scheduler, and schema generation arrive with their own packages. IDs and addresses are in
+`seam-base`.
 
 Must never depend on: any crate of this workspace other than `seam-base`, and nothing that does I/O.
 
-Tests: `tests/`.
+Tests: `tests/`, and beside the code for what only the inside can reach. `tests/exchange.rs` moves
+1 GiB each way over 16 streams through a 64 KiB pipe; `tests/fuzz.rs` holds the fuzz targets, run
+for long by `cargo xtask fuzz`.
 
 Every public wire type derives the JSON Schema, and its doc comment is its reference documentation.
 Unknown fields are ignored, with one exception: the capability set, which is a ceiling, refuses

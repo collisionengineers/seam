@@ -4,6 +4,7 @@
 
 use schemars::{JsonSchema, schema_for};
 use seam_proto::capabilities::Capabilities;
+use seam_proto::frame::StreamId;
 use seam_proto::hello::{
     Capability, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits, NodeInfo,
     Permission, ProtocolVersion, Token,
@@ -121,6 +122,12 @@ fn structs() {
     all_required::<UnsupportedData>(&["requires"]);
     all_required::<VersionMismatchData>(&["protocol"]);
     all_required::<LimitData>(&["limit", "max"]);
+}
+
+/// A stream's number travels in control messages.
+#[test]
+fn a_stream_number_is_an_integer() {
+    assert_eq!(schema::<StreamId>()["type"], "integer");
 }
 
 #[test]

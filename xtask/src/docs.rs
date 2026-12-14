@@ -59,53 +59,60 @@ fn check_includes(root: &Path, path: &Path, stack: &mut Vec<PathBuf>) -> Result<
             path.display()
         ));
     }
-    if stack.contains(&file) {
-        return Err(format!("{}:1: cyclic include", path.display()));
+    if stack.contains(&file) || stack.len() > 10 {
+        return Err(format!(
+            "{}:1: cyclic or too deeply nested include",
+            path.display()
+        ));
     }
     let text =
         fs::read_to_string(&file).map_err(|error| format!("{}:1: {error}", file.display()))?;
     stack.push(file.clone());
-    for (index, line) in text.lines().enumerate() {
-        let mut rest = line;
-        while let Some(start) = rest.find("{{#") {
-            if start > 0 && rest.as_bytes()[start - 1] == b'\\' {
-                rest = &rest[start + 3..];
-                continue;
-            }
-            let directive = &rest[start + 3..];
-            let Some(end) = directive.find("}}") else {
-                break;
-            };
-            let mut words = directive[..end].split_whitespace();
-            if matches!(
-                words.next(),
-                Some("include" | "rustdoc_include" | "playground" | "playpen")
-            ) {
-                let argument = words
-                    .next()
-                    .unwrap_or_default()
-                    .split(':')
-                    .next()
-                    .unwrap_or_default();
-                let target = file.parent().unwrap_or(&root).join(argument);
-                let canonical = target.canonicalize();
-                if argument.is_empty()
-                    || !canonical
-                        .as_ref()
-                        .is_ok_and(|path| path.starts_with(&root) && path.is_file())
-                {
-                    return Err(format!(
-                        "{}:{}: include {argument:?} is not a file inside the book",
-                        file.display(),
-                        index + 1
-                    ));
-                }
-                if let Err(error) = check_includes(&root, &target, stack) {
-                    return Err(format!("{}:{}: {error}", file.display(), index + 1));
-                }
-            }
-            rest = &directive[end + 2..];
+    let mut offset = 0;
+    while let Some(start) = text[offset..].find("{{") {
+        let start = offset + start;
+        if start > 0 && text.as_bytes()[start - 1] == b'\\' && text[start..].starts_with("{{#") {
+            offset = start + 2;
+            continue;
         }
+        let directive = text[start + 2..].trim_start();
+        let Some(directive) = directive.strip_prefix('#') else {
+            offset = start + 2;
+            continue;
+        };
+        let Some(end) = directive.find("}}") else {
+            break;
+        };
+        let line = text[..start].bytes().filter(|byte| *byte == b'\n').count() + 1;
+        let mut words = directive[..end].split_whitespace();
+        if matches!(
+            words.next(),
+            Some("include" | "rustdoc_include" | "playground" | "playpen")
+        ) {
+            let argument = words
+                .next()
+                .unwrap_or_default()
+                .split(':')
+                .next()
+                .unwrap_or_default();
+            let target = file.parent().unwrap_or(&root).join(argument);
+            let canonical = target.canonicalize();
+            if argument.is_empty()
+                || !canonical
+                    .as_ref()
+                    .is_ok_and(|path| path.starts_with(&root) && path.is_file())
+            {
+                return Err(format!(
+                    "{}:{}: include {argument:?} is not a file inside the book",
+                    file.display(),
+                    line
+                ));
+            }
+            if let Err(error) = check_includes(&root, &target, stack) {
+                return Err(format!("{}:{line}: {error}", file.display()));
+            }
+        }
+        offset = text.len() - directive.len() + end + 2;
     }
     stack.pop();
     Ok(())
@@ -247,9 +254,10 @@ impl Page {
                 b"area" => page
                     .links
                     .extend(attribute(b"href").map(|link| (link, false, line))),
-                b"img" => page
-                    .links
-                    .extend(attribute(b"src").map(|link| (link, true, line))),
+                b"img" => {
+                    page.links
+                        .insert((attribute(b"src").unwrap_or_default(), true, line));
+                }
                 _ => {}
             }
         }
@@ -470,6 +478,25 @@ mod tests {
         .unwrap();
         let error = check(&root.path().join("docs"), &root.path().join("book")).unwrap_err();
         assert!(error.contains("index.md:2"), "{error}");
+    }
+
+    #[test]
+    fn rejects_multiline_and_spaced_includes() {
+        for directive in [
+            "{{ #include missing.txt}}",
+            "{{#rustdoc_include\nmissing.rs}}",
+            "{{#playground\nmissing.rs}}",
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            fixture(root.path(), "").unwrap();
+            fs::write(
+                root.path().join("docs/index.md"),
+                format!("# Start\n{directive}\n"),
+            )
+            .unwrap();
+            let error = check(&root.path().join("docs"), &root.path().join("book")).unwrap_err();
+            assert!(error.contains("index.md:2"), "{error}");
+        }
     }
 
     #[test]

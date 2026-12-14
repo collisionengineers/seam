@@ -16,7 +16,7 @@ use crate::RawJson;
 use crate::open_enum::open_enum;
 
 open_enum! {
-    /// The stable classification of an [`ApiError`].
+    /// The stable classification of a model API error.
     pub enum ApiErrorCode, unknown UnknownApiErrorCode {
         /// The provider rate-limited the account or request (for example HTTP 429).
         RateLimited = "rate_limited",
@@ -51,10 +51,11 @@ open_enum! {
 
 /// An error returned by a model provider, wire family, transport or scheduler.
 ///
-/// `details` is carried as [`RawJson`], keeping `null` and absence distinct and
+/// `details` is carried as raw JSON, keeping `null` and absence distinct and
 /// preserving the exact JSON bytes on round trips. Unknown fields sent by newer
 /// versions are ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, thiserror::Error)]
+#[schemars(transform = crate::schema::bound_unsigned_integers)]
 #[error("{code}: {message}")]
 pub struct ApiError {
     /// The stable error classification.

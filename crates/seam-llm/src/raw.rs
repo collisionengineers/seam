@@ -76,7 +76,7 @@ impl Eq for RawJson {}
 
 impl JsonSchema for RawJson {
     fn schema_name() -> Cow<'static, str> {
-        "RawJson".into()
+        "LlmRawJson".into()
     }
 
     fn schema_id() -> Cow<'static, str> {
@@ -131,6 +131,51 @@ pub(crate) fn extract_kind(json: &str) -> Result<String, serde_json::Error> {
     let kind = Deserializer::deserialize_map(&mut de, KindVisitor)?;
     de.end()?;
     Ok(kind)
+}
+
+/// Extracts the string `"kind"` field and, when present and valid, any
+/// `"provider_data"` object without converting numbers in other fields.
+///
+/// An absent, `null`, or unrecognized `"provider_data"` value yields `None`
+/// without failing the decode so unknown future block and event kinds still
+/// round-trip verbatim.
+pub(crate) fn extract_kind_and_provider_data(
+    json: &str,
+) -> Result<(String, Option<crate::ProviderData>), serde_json::Error> {
+    struct KindAndProviderDataVisitor;
+
+    impl<'de> Visitor<'de> for KindAndProviderDataVisitor {
+        type Value = (String, Option<crate::ProviderData>);
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("a JSON object with a string `kind` field")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut kind: Option<String> = None;
+            let mut provider_data: Option<crate::ProviderData> = None;
+            while let Some(key) = map.next_key::<Cow<'de, str>>()? {
+                if key == "kind" {
+                    if kind.is_some() {
+                        return Err(serde::de::Error::duplicate_field("kind"));
+                    }
+                    kind = Some(map.next_value::<String>()?);
+                } else if key == "provider_data" {
+                    let raw_pd = map.next_value::<&RawValue>()?;
+                    provider_data = serde_json::from_str::<crate::ProviderData>(raw_pd.get()).ok();
+                } else {
+                    let _ = map.next_value::<&RawValue>()?;
+                }
+            }
+            let kind = kind.ok_or_else(|| serde::de::Error::missing_field("kind"))?;
+            Ok((kind, provider_data))
+        }
+    }
+
+    let mut de = serde_json::Deserializer::from_str(json);
+    let result = Deserializer::deserialize_map(&mut de, KindAndProviderDataVisitor)?;
+    de.end()?;
+    Ok(result)
 }
 
 /// Serializes a finite `f64`, refusing `NaN` and infinities instead of turning

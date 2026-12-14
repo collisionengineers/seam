@@ -16,13 +16,36 @@
 //! let event = StreamEvent::Unknown(UnknownStreamEvent { kind: "text_start".to_owned(), raw });
 //! ```
 
-use schemars::JsonSchema;
+use schemars::{JsonSchema, Schema};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::open_enum::open_enum;
-use crate::raw::extract_kind;
-use crate::{ApiError, ModelRef, ProviderData, RawJson, Usage};
+use crate::raw::extract_kind_and_provider_data;
+use crate::schema::{append_open_kind_branch, bound_unsigned_integers};
+use crate::{ApiError, Lineage, ModelRef, ProviderData, RawJson, Usage};
+
+const KNOWN_STREAM_EVENT_KINDS: &[&str] = &[
+    "start",
+    "text_start",
+    "text_delta",
+    "text_end",
+    "thinking_start",
+    "thinking_delta",
+    "thinking_signature",
+    "thinking_end",
+    "tool_use_start",
+    "tool_input_delta",
+    "tool_use_end",
+    "usage",
+    "stop",
+    "error",
+];
+
+fn stream_event_schema_transform(schema: &mut Schema) {
+    append_open_kind_branch(schema, KNOWN_STREAM_EVENT_KINDS);
+    bound_unsigned_integers(schema);
+}
 
 open_enum! {
     /// Why a model stopped generating tokens.
@@ -45,7 +68,7 @@ open_enum! {
 }
 
 /// Raw terminal metadata returned by a wire family when a stream ends, kept for
-/// recordings and replay (`plans/areas/15-models.md`, "One streaming event").
+/// recordings and replay.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Done {
     /// The provider's raw usage JSON payload, kept byte-for-byte when present.
@@ -60,12 +83,13 @@ pub struct Done {
     pub stop_raw: Option<String>,
 }
 
-/// A [`StreamEvent`] whose `"kind"` this build does not know, kept verbatim as
+/// A streaming event whose `"kind"` this build does not know, kept verbatim as
 /// JSON so that newer versions' event kinds round-trip byte-for-byte.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnknownStreamEvent {
     kind: String,
     raw: RawJson,
+    provider_data: Option<ProviderData>,
 }
 
 impl UnknownStreamEvent {
@@ -80,18 +104,35 @@ impl UnknownStreamEvent {
     pub fn raw(&self) -> &RawJson {
         &self.raw
     }
+
+    /// Lineage-tagged provider data extracted from the wire object, if present
+    /// and valid.
+    #[must_use]
+    pub const fn provider_data(&self) -> Option<&ProviderData> {
+        self.provider_data.as_ref()
+    }
+
+    /// Provenance lineage extracted from `provider_data`, if present.
+    #[must_use]
+    pub const fn lineage(&self) -> Option<&Lineage> {
+        match &self.provider_data {
+            Some(pd) => Some(&pd.lineage),
+            None => None,
+        }
+    }
 }
 
 /// One normalized event emitted by a streaming model response. The wire tag is
 /// `"kind"`.
 ///
 /// Unknown fields on known event kinds are ignored. An event whose `"kind"`
-/// this build does not know is preserved verbatim in [`StreamEvent::Unknown`].
+/// this build does not know is kept verbatim as received.
 // `serde(..)` is read by the schema derive; serialization and deserialization
 // go through the manual implementations below so `RawJson` fields inside
 // `provider_data`, `ApiError::details` and unknown events survive byte-for-byte.
 #[derive(Debug, Clone, PartialEq, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[schemars(transform = stream_event_schema_transform)]
 pub enum StreamEvent {
     /// The stream started with the resolved model and optional provider request id.
     Start {
@@ -235,7 +276,7 @@ impl StreamEvent {
     /// Returns an error if `raw` is not a JSON object with a single string
     /// `"kind"` field, or if a known kind's payload is malformed.
     pub fn from_raw(raw: RawJson) -> Result<Self, serde_json::Error> {
-        let kind = extract_kind(raw.get())?;
+        let (kind, unknown_pd) = extract_kind_and_provider_data(raw.get())?;
         let json = raw.get();
         match kind.as_str() {
             "start" => {
@@ -316,7 +357,11 @@ impl StreamEvent {
                 Ok(Self::Stop { reason: w.reason })
             }
             "error" => serde_json::from_str(json).map(Self::Error),
-            _ => Ok(Self::Unknown(UnknownStreamEvent { kind, raw })),
+            _ => Ok(Self::Unknown(UnknownStreamEvent {
+                kind,
+                raw,
+                provider_data: unknown_pd,
+            })),
         }
     }
 }

@@ -17,8 +17,8 @@ mod usage;
 
 pub use error::{ApiError, ApiErrorCode, UnknownApiErrorCode};
 pub use message::{
-    Block, ImageBlock, ImageDetail, Lineage, Message, ProviderData, Role, TextBlock, ThinkingBlock,
-    ToolResultBlock, ToolUseBlock, UnknownBlock, UnknownImageDetail,
+    Block, ImageBlock, ImageDetail, Lineage, MAX_BLOCK_DEPTH, Message, ProviderData, Role,
+    TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock, UnknownBlock, UnknownImageDetail,
 };
 pub use model::{FamilyId, ModelRef, UnknownFamilyId};
 pub use raw::RawJson;

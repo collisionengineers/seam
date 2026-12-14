@@ -14,10 +14,10 @@ use std::fmt;
 
 use schemars::JsonSchema;
 use seam_base::ThreadId;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::open_enum::open_enum;
-use crate::raw::serialize_finite_opt_f64;
+use crate::raw::{extract_kind, serialize_finite_opt_f64};
 use crate::{Message, ModelRef, RawJson};
 
 /// One named section of a request's system prompt.
@@ -48,8 +48,11 @@ pub struct ToolSpec {
     pub strict: Option<bool>,
 }
 
-/// How the model may choose among the tools in [`Request::tools`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
+/// How the model may choose among the tools listed on a request.
+///
+/// Unknown fields on known variants are ignored without parsing their numbers;
+/// unknown `"kind"` values are refused.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolChoice {
     /// The model decides whether to call a tool or reply with text.
@@ -66,10 +69,33 @@ pub enum ToolChoice {
     },
 }
 
-/// Requested reasoning / thinking effort level, ordered from lowest to highest.
+#[derive(Deserialize)]
+struct ToolChoiceToolWire {
+    name: String,
+}
+
+impl<'de> Deserialize<'de> for ToolChoice {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = RawJson::deserialize(deserializer)?;
+        let kind = extract_kind(raw.get()).map_err(serde::de::Error::custom)?;
+        match kind.as_str() {
+            "auto" => Ok(Self::Auto),
+            "none" => Ok(Self::None),
+            "required" => Ok(Self::Required),
+            "tool" => serde_json::from_str::<ToolChoiceToolWire>(raw.get())
+                .map(|w| Self::Tool { name: w.name })
+                .map_err(serde::de::Error::custom),
+            other => Err(serde::de::Error::custom(format!(
+                "unknown tool_choice kind `{other}`"
+            ))),
+        }
+    }
+}
+
+/// Requested reasoning or thinking effort level, ordered from lowest to highest.
 ///
 /// The model registry maps these levels per model and clamps unsupported levels
-/// without guessing (`plans/areas/15-models.md`, "Thinking levels").
+/// without guessing.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
@@ -124,10 +150,14 @@ impl fmt::Display for Thinking {
     }
 }
 
-/// Where explicit prompt-cache breakpoints are placed on families that support
-/// them (`plans/areas/15-models.md`, "Prompt caching").
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, JsonSchema)]
+/// Where explicit prompt-cache breakpoints are placed on wire families that
+/// support them.
+///
+/// Unknown fields on known variants are ignored without parsing their numbers;
+/// unknown `"kind"` values are refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[schemars(transform = crate::schema::bound_unsigned_integers)]
 pub enum CacheBreakpoints {
     /// Place no explicit cache breakpoints.
     None,
@@ -144,6 +174,29 @@ pub enum CacheBreakpoints {
     },
 }
 
+#[derive(Deserialize)]
+struct LastTurnsWire {
+    turns: u32,
+}
+
+impl<'de> Deserialize<'de> for CacheBreakpoints {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = RawJson::deserialize(deserializer)?;
+        let kind = extract_kind(raw.get()).map_err(serde::de::Error::custom)?;
+        match kind.as_str() {
+            "none" => Ok(Self::None),
+            "system" => Ok(Self::System),
+            "system_and_tools" => Ok(Self::SystemAndTools),
+            "last_turns" => serde_json::from_str::<LastTurnsWire>(raw.get())
+                .map(|w| Self::LastTurns { turns: w.turns })
+                .map_err(serde::de::Error::custom),
+            other => Err(serde::de::Error::custom(format!(
+                "unknown cache breakpoints kind `{other}`"
+            ))),
+        }
+    }
+}
+
 open_enum! {
     /// Explicit cache time-to-live requested for prompt cache entries.
     pub enum CacheTtl, unknown UnknownCacheTtl {
@@ -158,7 +211,7 @@ pub struct CachePolicy {
     /// Where explicit cache breakpoints should be placed when supported.
     #[serde(default)]
     pub breakpoints: CacheBreakpoints,
-    /// Optional cache time-to-live; `None` uses the provider's default.
+    /// Optional cache time-to-live; omit to use the provider's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ttl: Option<CacheTtl>,
     /// True for one-off calls (such as compaction summaries) that should not
@@ -171,7 +224,7 @@ pub struct CachePolicy {
     pub key: Option<String>,
 }
 
-/// Correlation metadata attached to a [`Request`] for tracing, scheduling,
+/// Correlation metadata attached to a model request for tracing, scheduling,
 /// reservations and recordings.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Metadata {
@@ -186,16 +239,44 @@ pub struct Metadata {
     pub call: Option<String>,
 }
 
+/// Stable error message when `stream` is set to `false`.
+const STREAM_FALSE_ERROR: &str =
+    "invalid_request: stream must be true; model requests are streaming-only";
+
 const fn default_stream() -> bool {
     true
 }
 
-/// One provider-independent model request (`plans/areas/15-models.md`,
-/// "Request and messages").
+fn serialize_stream_true<S: Serializer>(value: &bool, serializer: S) -> Result<S::Ok, S::Error> {
+    if !*value {
+        return Err(serde::ser::Error::custom(STREAM_FALSE_ERROR));
+    }
+    serializer.serialize_bool(true)
+}
+
+fn deserialize_stream_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    let value = bool::deserialize(deserializer)?;
+    if !value {
+        return Err(serde::de::Error::custom(STREAM_FALSE_ERROR));
+    }
+    Ok(true)
+}
+
+fn stream_true_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "type": "boolean",
+        "const": true,
+        "default": true,
+    })
+}
+
+/// One provider-independent model request.
 ///
-/// Unknown fields sent by newer versions are ignored. `temperature`, when
-/// present, must be a finite floating-point number.
+/// Model requests are streaming-only: `stream` defaults to `true` when omitted
+/// and `false` is refused. Unknown fields sent by newer versions are ignored.
+/// `temperature`, when present, must be a finite floating-point number.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::schema::bound_unsigned_integers)]
 pub struct Request {
     /// The target model (pinned to a provider or named by registry alias).
     pub model: ModelRef,
@@ -210,7 +291,7 @@ pub struct Request {
     /// Optional constraint on how the model chooses tools.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_choice: Option<ToolChoice>,
-    /// Optional reasoning / thinking level requested for this call.
+    /// Optional reasoning or thinking level requested for this call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<Thinking>,
     /// Maximum output tokens to generate, if constrained.
@@ -232,8 +313,14 @@ pub struct Request {
     /// Correlation metadata for tracing, scheduling and recording.
     #[serde(default)]
     pub metadata: Metadata,
-    /// Whether the provider should stream incremental events (defaults to `true`).
-    #[serde(default = "default_stream")]
+    /// Always `true`: model requests are streaming-only. Defaults to `true`
+    /// when omitted; `false` is refused.
+    #[serde(
+        default = "default_stream",
+        serialize_with = "serialize_stream_true",
+        deserialize_with = "deserialize_stream_true"
+    )]
+    #[schemars(schema_with = "stream_true_schema")]
     pub stream: bool,
 }
 

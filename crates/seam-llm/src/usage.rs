@@ -8,10 +8,11 @@ use crate::raw::serialize_finite_f64;
 
 /// Token counts and optional estimated cost for one model response or turn.
 ///
-/// The token fields align with `seam-proto`'s thread usage item. When a model
-/// has no prices in the registry, `cost` is `None` (shown as unknown, never as
-/// zero). When a stream ends without a usage trailer, `known` is `false`.
+/// The token fields align with thread usage counts. When a model has no prices
+/// in the registry, `cost` is omitted (shown as unknown, never as zero). When a
+/// stream ends without a usage trailer, `known` is `false`.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "LlmUsage", transform = crate::schema::bound_unsigned_integers)]
 pub struct Usage {
     /// Tokens read that were not served from a prompt cache.
     pub input: u64,
@@ -23,7 +24,7 @@ pub struct Usage {
     pub cache_write: u64,
     /// Reasoning tokens reported by the provider.
     pub reasoning: u64,
-    /// Estimated cost in US dollars, or `None` when prices are unknown.
+    /// Estimated cost in US dollars, omitted when prices are unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<Cost>,
     /// Whether the provider reported these counts; `false` for estimates.

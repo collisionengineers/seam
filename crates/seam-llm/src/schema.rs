@@ -3,7 +3,9 @@
 //! `10/P6` (`xtask schema`, issue #14) picks up this list when generating
 //! `docs/reference/` files.
 
+use schemars::transform::transform_subschemas;
 use schemars::{JsonSchema, Schema, schema_for};
+use serde_json::Value;
 
 use crate::{
     ApiError, ApiErrorCode, Block, CacheBreakpoints, CachePolicy, CacheTtl, Cost, Done, FamilyId,
@@ -11,6 +13,45 @@ use crate::{
     Role, StopReason, StreamEvent, SystemSection, TextBlock, Thinking, ThinkingBlock, ToolChoice,
     ToolResultBlock, ToolSpec, ToolUseBlock, Usage,
 };
+
+/// Adds explicit `maximum` bounds matching Rust's unsigned integer types
+/// (`uint32` -> `u32::MAX`, `uint64` -> `u64::MAX`) to a schema and all of its
+/// subschemas so JSON Schema validators match the serde decoder's exact bounds.
+pub(crate) fn bound_unsigned_integers(schema: &mut Schema) {
+    if let Some(format) = schema.get("format").and_then(Value::as_str) {
+        match format {
+            "uint32" => {
+                schema.insert("minimum".to_owned(), Value::from(0u32));
+                schema.insert("maximum".to_owned(), Value::from(u32::MAX));
+            }
+            "uint64" => {
+                schema.insert("minimum".to_owned(), Value::from(0u64));
+                schema.insert("maximum".to_owned(), Value::from(u64::MAX));
+            }
+            _ => {}
+        }
+    }
+    transform_subschemas(&mut bound_unsigned_integers, schema);
+}
+
+/// Appends the open catch-all branch to a `"kind"`-tagged `oneOf` schema so any
+/// object whose `"kind"` is a string outside `known` validates, while malformed
+/// objects with a known `"kind"` remain subject to their known variant.
+pub(crate) fn append_open_kind_branch(schema: &mut Schema, known: &[&str]) {
+    if let Some(branches) = schema.get_mut("oneOf").and_then(Value::as_array_mut) {
+        branches.push(serde_json::json!({
+            "type": "object",
+            "description": "A kind this build does not know, kept verbatim as received.",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "not": { "enum": known }
+                }
+            },
+            "required": ["kind"]
+        }));
+    }
+}
 
 /// One named JSON Schema exported by `seam-llm`.
 #[derive(Debug, Clone)]
@@ -29,6 +70,10 @@ fn entry<T: JsonSchema>(name: &'static str) -> ExportedSchema {
 }
 
 /// Returns the JSON Schema for every public wire type in `seam-llm`.
+///
+/// `Usage` and `RawJson` are exported as `llm_usage` (`LlmUsage`) and
+/// `llm_raw_json` (`LlmRawJson`) so their schema names cannot collide with
+/// `seam-proto` when `10/P6` merges crate schemas.
 #[must_use]
 pub fn schemas() -> Vec<ExportedSchema> {
     vec![
@@ -57,10 +102,10 @@ pub fn schemas() -> Vec<ExportedSchema> {
         entry::<StreamEvent>("stream_event"),
         entry::<StopReason>("stop_reason"),
         entry::<Done>("done"),
-        entry::<Usage>("usage"),
+        entry::<Usage>("llm_usage"),
         entry::<Cost>("cost"),
         entry::<ApiError>("api_error"),
         entry::<ApiErrorCode>("api_error_code"),
-        entry::<RawJson>("raw_json"),
+        entry::<RawJson>("llm_raw_json"),
     ]
 }

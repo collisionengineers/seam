@@ -15,15 +15,26 @@ exported JSON Schemas, `round_trip.rs` for property tests).
 ## Wire rules
 
 Every public type derives or implements `schemars::JsonSchema`, and its doc comment is its
-reference documentation. `seam_llm::schemas()` lists every exported schema for `10/P6` (`xtask
-schema`) to pick up.
+reference documentation (written as wire-format reference text with no Rust API names or rustdoc
+link syntax). `seam_llm::schemas()` lists every exported schema for `10/P6` (`xtask schema`) to
+pick up, exporting `Usage` as `llm_usage` (`LlmUsage`) and `RawJson` as `llm_raw_json`
+(`LlmRawJson`) so schema names cannot collide with `seam-proto`.
 
-- Unknown fields on structs and known tagged variants are ignored (`plans/areas/10-protocol.md`,
+- Unknown fields on structs and known tagged variants (including `ToolChoice` and
+  `CacheBreakpoints`) are ignored without parsing their numbers (`plans/areas/10-protocol.md`,
   "Messages", rule 2).
 - Open string enums (`FamilyId`, `ImageDetail`, `CacheTtl`, `StopReason`, `ApiErrorCode`) keep
-  values this build does not know in an `Unknown` variant made only through `from_wire`.
+  values this build does not know in an `Unknown` variant. `Role` is closed (`user` and `assistant`
+  only, per `plans/areas/15-models.md`).
 - Tagged enums (`Block` and `StreamEvent`) keep unknown `"kind"` objects verbatim as `RawJson` in
-  their `Unknown` variant, so a newer build's block or event kind round-trips byte-for-byte.
+  their `Unknown` variant, expose any valid `provider_data` lineage carried on the wire for
+  adapt-or-drop checks, and include an open catch-all branch in their exported JSON Schemas.
+- `ThinkingBlock` requires full `Lineage` (`family`, `provider`, `model`, `account`, `prefix`) on
+  `provider_data` whenever `signature` is present, enforced in Rust types, serde and JSON Schema.
+- `Block` and `ToolResultBlock` enforce the same `MAX_BLOCK_DEPTH` nesting limit (32 levels) on
+  both encoding and decoding.
+- `Request` is streaming-only (`stream` defaults to `true` when omitted; `false` is refused by the
+  encoder, decoder and schema).
 - `RawJson` fields (`ToolSpec.parameters`, `ToolUseBlock.input`, `ProviderData.opaque`,
   `ApiError.details`, `Done.raw_usage`, and the raw payload of `UnknownBlock` /
   `UnknownStreamEvent`) keep the exact JSON text they arrived as. Decode types that contain them

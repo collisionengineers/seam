@@ -14,7 +14,7 @@ macro_rules! open_enum {
     ) => {
         $(#[$meta])*
         ///
-        /// A value this build does not know is made with `from_wire` only.
+        /// Any other string value is accepted and kept as received.
         // `serde(..)` is read by the schema derive; serde itself goes through
         // `as_str` and `from_wire` below.
         #[derive(Debug, Clone, PartialEq, Eq, Hash, schemars::JsonSchema)]
@@ -25,7 +25,7 @@ macro_rules! open_enum {
             Unknown($unknown),
         }
 
-        /// A value this build does not know. Read it with the enum's `as_str`.
+        /// Any string value this build does not know, kept as received.
         #[derive(Debug, Clone, PartialEq, Eq, Hash, schemars::JsonSchema)]
         pub struct $unknown(String);
 

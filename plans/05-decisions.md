@@ -1,6 +1,6 @@
 # 05 · Decisions
 
-Three lists: what only the owner can decide, what the plan has decided (with the reason and who argued what), and what a spike will decide. When the build starts each entry becomes a short record in `docs/decisions/`.
+Three lists: what only the owner can decide, what the plan has decided (with the reason and who argued what), and what a spike will decide. When the build starts each entry becomes a short record in `docs/src/decisions/`.
 
 ## For the owner
 

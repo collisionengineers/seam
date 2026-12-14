@@ -6,7 +6,7 @@ Scafforge is the owner's system for generating a repository together with the ag
 
 ## Where it is
 
-Seven repositories, read only, under `references/scafforge/` in this worktree (ignored by git; the same trees as `~/scafforge/`):
+Seven repositories, read only, under `references/scafforge/` in this worktree (ignored by git; the same trees as the scafforge checkout):
 
 | Repository | What | Slice of |
 |---|---|---|

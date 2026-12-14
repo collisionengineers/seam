@@ -258,7 +258,7 @@ Rules that keep it simple:
 - The hints line; the menu; `/help` (what can be typed here, and the ten things worth knowing).
 - `/help how do I…` hands the question to the agent, which has the built-in documentation as skills ([03](../03-documentation.md)).
 - A first-run welcome of five lines, never shown again.
-- For tmux users: `docs/reference/from-tmux.md` and the `tmux` preset; `seam` accepts the common tmux command names as aliases (`seam attach`, `seam new`, `seam ls`, `seam kill-session`).
+- For tmux users: `docs/src/reference/from-tmux.md` and the `tmux` preset; `seam` accepts the common tmux command names as aliases (`seam attach`, `seam new`, `seam ls`, `seam kill-session`).
 
 ### One registry behind all of it
 
@@ -315,7 +315,7 @@ Every table in this file is a scripted test: the terminal client is driven throu
 
 ## Documentation
 
-`docs/start/first-session.md` and `first-agent.md` are this file's flows as a walk-through; `docs/reference/commands.md`, `actions.md` and `keys/` are generated from the registry; `docs/guides/mouse.md`, `connect.md`, `from-tmux.md`. The hints line and the menu are documentation too and are reviewed as such.
+`docs/start/first-session.md` and `first-agent.md` are this file's flows as a walk-through; `docs/src/reference/commands.md`, `actions.md` and `keys/` are generated from the registry; `docs/src/guides/mouse.md`, `connect.md`, `from-tmux.md`. The hints line and the menu are documentation too and are reviewed as such.
 
 ## Risks and open questions
 

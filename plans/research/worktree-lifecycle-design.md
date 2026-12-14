@@ -14,7 +14,7 @@ The names above are proposed product interfaces, not claims of implementation. T
 
 ## Facts
 
-Evidence snapshot: repository `~/projects/seam` at `889a45353f7bd6d3e860e6e86fab24b7ed84a24f`. “Planned” below is not “implemented.”
+Evidence snapshot: the Seam repository checkout at `889a45353f7bd6d3e860e6e86fab24b7ed84a24f`. “Planned” below is not “implemented.”
 
 | Subject | Evidence |
 |---|---|

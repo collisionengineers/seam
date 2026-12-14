@@ -7,10 +7,10 @@ Read `plans/tasks/completion-common.md` first, then `plans/README.md`, `plans/00
 | | |
 |---|---|
 | Crates | `mcode-harness`, `mcode-agents`, `mcode-context`, `mcode-state`, `mcode-protocol`, `mcode-core` |
-| Specs (`~/mcode/specs/`) | 00, 01, 04, 07, 08, 09, 15, 19, 21 |
+| Specs (`references/mcode/specs/`) | 00, 01, 04, 07, 08, 09, 15, 19, 21 |
 | Also | `crates/mcode-harness/.mcode/` (what a run leaves behind), `benches/` where they measure your crates |
 
-Everyone may skim `~/mcode/README.md`, `AGENTS.md`, `docs/spec/CANONICAL-BRIEF.md`, `docs/architecture/` and `specs/01-architecture-overview.md` for the whole picture. The other two slices belong to the other planners; you need not map them.
+Everyone may skim `references/mcode/README.md`, `AGENTS.md`, `docs/spec/CANONICAL-BRIEF.md`, `docs/architecture/` and `specs/01-architecture-overview.md` for the whole picture. The other two slices belong to the other planners; you need not map them.
 
 ## Seam's side
 

@@ -62,7 +62,7 @@ The completion plan added one package, at M4.
 | R8a (M6) | Phone and desktop together: repeat the cross-device day on the released desktop surface | mobile, desktop | `R8`, `22/D12`, `22/D-b2` | The owner runs a team for a day using only the phone and desktop, switches between them, and checks that approvals and board state agree. |
 | R9 (M5) | Mesh membership on the phone (M5) | mobile, net | R1, 20/N9 | reaches a node on another network through our relay with no other VPN app |
 | R10 (M6) | Terminal panes with a key bar; the pane wall (M6, shared with the desktop) | mobile, client | R4, 22/D2a | a full-screen program is usable with the key bar |
-| R11 (M5) | Push when the app is closed (moved from M8): decide the route (a server of ours to Google's, or an open alternative) and build the coordinator's side | mobile, coord | R6, R9, `20/N6`, `20/N7` | the route is decided and written in `docs/decisions/`; an emulator with the push route faked in CI receives a push from the coordinator for a new approval and for a new board question; a revoked phone gets none; the payload carries no command, diff or question text |
+| R11 (M5) | Push when the app is closed (moved from M8): decide the route (a server of ours to Google's, or an open alternative) and build the coordinator's side | mobile, coord | R6, R9, `20/N6`, `20/N7` | the route is decided and written in `docs/src/decisions/`; an emulator with the push route faked in CI receives a push from the coordinator for a new approval and for a new board question; a revoked phone gets none; the payload carries no command, diff or question text |
 | 28/R11b (M5) | The app's side of push, register, show a notification with the app closed, open the question sheet at that question · 2 days | mobile, client | 28/R11, 28/R5b, 23/V12 | With the app closed, a new approval and a new board question each raise a notification on the paired phone. Tapping the second opens `R5b` on it. The text carries no command, diff or question text. Close the app, send a remote question, then revoke the device. Push contains an opaque hint. Reconnect cannot disclose a stale question or answer twice. |
 | R11a (M8) | Attachments from the phone: a photo, a file, a share from another app | mobile, client | R4, 27/K8 | a photo shared from another app arrives as an attachment on the agent's next message |
 | R12 (M4) | The artifact card on the phone: title, maker, version, summary, the text fallback and `sent/m`, and opening its questions in the one question sheet (`R5b`, from [31](31-work-and-context.md); [32](32-artifacts.md); M4, 1 day) | mobile, client | `R5b`, `32/A1b`, `32/A2a` | on the touch front-end under the scripted driver: the card shows those fields and the text scrolls; the questions open in the `R5b` sheet bound to the version; a version published after the sheet opened makes the save `stale` and the sheet reloads on the new `ask`; 30 taps save 30 answers, counted on a second client at once; one Send delivers one item; the app killed with the link down loses the typed answers and says so on return; there is no page and no *Paste answers*, and no push with the app closed before `R11` and `R11b` (M5) |
@@ -74,7 +74,7 @@ View models are tested without a phone, as for the desktop. The touch front-end 
 
 ## Documentation
 
-`docs/guides/phone.md`: install, pair, what each permission is for, what the phone may do and how to revoke it.
+`docs/src/guides/phone.md`: install, pair, what each permission is for, what the phone may do and how to revoke it.
 
 ## Risks and open questions
 

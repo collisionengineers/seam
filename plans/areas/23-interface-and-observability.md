@@ -114,7 +114,7 @@ View models are pure functions of event streams, so they are snapshot-tested wit
 
 ## Documentation
 
-`docs/guides/watching-a-team.md`, `docs/reference/views.md`, `docs/reference/status-line.md`, `docs/guides/recording-and-replay.md`. Built-in skill for leads: how to read the team's state through tools instead of screens.
+`docs/src/guides/watching-a-team.md`, `docs/src/reference/views.md`, `docs/src/reference/status-line.md`, `docs/src/guides/recording-and-replay.md`. Built-in skill for leads: how to read the team's state through tools instead of screens.
 
 ## Risks and open questions
 

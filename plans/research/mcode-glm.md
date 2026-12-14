@@ -1,6 +1,6 @@
 # mcode Research Note: Surfaces and Process (`glm`, Phase 1)
 
-Examined `~/mcode` (mirrored at `references/mcode`, commit `3d237e5`) against Seam's plans (`plans/00`–`06`, `areas/12`, `13`, `22`, `23`, `26`, `28`, `31`, `32`). Paths below are mcode-relative (`crates/...:line`).
+Examined the `mcode` checkout (mirrored at `references/mcode`, commit `3d237e5`) against Seam's plans (`plans/00`–`06`, `areas/12`, `13`, `22`, `23`, `26`, `28`, `31`, `32`). Paths below are mcode-relative (`crates/...:line`).
 
 ## 1. What is there
 

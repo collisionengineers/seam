@@ -136,7 +136,7 @@ These rows are ordered by milestone and prerequisites. Each later capability reu
 
 ## Documentation
 
-Write `docs/concepts/missions.md` for adoption, evidence and stale results, `docs/guides/resume-a-run.md` for interrupted and partially delivered work and `docs/internals/verification.md` for the observer and invalidation tests. Update the built-in `lead-a-team`, `workflows` and `other-machines` skills. Include a runnable clean case and a blocked case. Generate the command, method, capability, event and error references from the registered Rust types with [03](../03-documentation.md).
+Write `docs/concepts/missions.md` for adoption, evidence and stale results, `docs/src/guides/resume-a-run.md` for interrupted and partially delivered work and `docs/internals/verification.md` for the observer and invalidation tests. Update the built-in `lead-a-team`, `workflows` and `other-machines` skills. Include a runnable clean case and a blocked case. Generate the command, method, capability, event and error references from the registered Rust types with [03](../03-documentation.md).
 
 ## Risks and open questions
 

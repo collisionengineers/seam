@@ -8,7 +8,7 @@
 | O | `references/opencode/packages/core/src`. OA is `references/opencode/packages/ai/src`. OS is `O/models-dev/snapshot.txt`, the bundled catalogue read as JSON. OP is `O/plugin/provider`. |
 | C | `references/codex/codex-rs`. |
 | M | [oh-my-pi source study](omp-providers-and-logins.md), sections A1–A6 for breadth and B8/C13–C14 for login and storage. The pi comparisons marked as recollections in M A1 were checked against this pi tree where used below. |
-| T | `~/projects/tmux-controller`. |
+| T | the tmux-controller checkout. |
 | Baseline | [15 Models](../areas/15-models.md) L6–L13, [05 Decisions](../05-decisions.md#answered-on-2026-12-05) O7, and [Brief](../BRIEF.md) 25–29. O7 gives native agents API keys and places subscriptions with guests pending provider-by-provider review. |
 
 | Provider or provider group | pi | oh-my-pi | opencode | Codex |

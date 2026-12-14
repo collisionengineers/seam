@@ -61,7 +61,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `02/B6` | Assign every pinned cargo tool in 02 its owner issue and installation check (#45) | — | issue #45 |
 | 1 | `03/X1` | Build the book skeleton, `cargo xtask docs` and CI as specified in 03 | — | **merged** #76 |
 | 1 | `03/X3` | Run documentation examples in an isolated temporary home and parse illustration blocks | — | issue #4 |
-| 1 | `03/X5` | Create the decision record template under `docs/decisions/` and record settled choices from 05 | — | issue #6 |
+| 1 | `03/X5` | Create the decision record template under `docs/src/decisions/` and record settled choices from 05 | — | issue #6 |
 | 1 | `03/X6` | Provide repository instructions in `AGENTS.md` and the crate README template | — | issue #7 |
 | 1 | `03/X7` | Seed `docs/parity.md` from section 3 of the tmc study with owner area, milestone and deterministic test per row | — | issue #8 |
 | 1 | `10/P1` | Base types: IDs, addresses, cursors, error enum, `hello` | — | **merged** #46 |

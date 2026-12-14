@@ -198,7 +198,7 @@ Measure only node overhead separately from vendor process, provider time and mod
 
 ## Documentation
 
-Write `docs/guides/guest-agents.md`, `docs/guides/claude-as-lead.md` and the generated `docs/reference/guest-capabilities.md`. Cover guest capability tiers, vendor-specific configuration/trust, running the original TUI, installing the scoped MCP launcher for Claude Code/Desktop, guest-as-lead, and troubleshooting an unconfirmed turn or approval. Generate installed-version capability output and MCP reference. Built-in lead skill explains when to use `agent_wait`, when wake is automatic and how to hand the actual terminal to a person.
+Write `docs/src/guides/guest-agents.md`, `docs/src/guides/claude-as-lead.md` and the generated `docs/src/reference/guest-capabilities.md`. Cover guest capability tiers, vendor-specific configuration/trust, running the original TUI, installing the scoped MCP launcher for Claude Code/Desktop, guest-as-lead, and troubleshooting an unconfirmed turn or approval. Generate installed-version capability output and MCP reference. Built-in lead skill explains when to use `agent_wait`, when wake is automatic and how to hand the actual terminal to a person.
 
 ## Risks and open questions
 

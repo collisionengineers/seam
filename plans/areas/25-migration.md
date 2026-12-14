@@ -114,7 +114,7 @@ Release rehearsal uses 0.2.0 and the candidate in isolated directories on Linux,
 
 ## Documentation
 
-Write `docs/guides/migrate-from-0.2.md` and `docs/reference/legacy-compatibility.md`. Include the book’s “From tmux-controller 0.2.0” guide, workload compatibility matrix, “Which tmc am I running?”, import field mapping, Claude MCP setup, archive lookup, canary/rollback and retirement runbooks. Generate `migrate` CLI/protocol help and machine-readable receipts. In the built-in setup skill, show the actual engine, absolute binary, node, seat and import omissions before changing the next team’s launcher.
+Write `docs/src/guides/migrate-from-0.2.md` and `docs/src/reference/legacy-compatibility.md`. Include the book’s “From tmux-controller 0.2.0” guide, workload compatibility matrix, “Which tmc am I running?”, import field mapping, Claude MCP setup, archive lookup, canary/rollback and retirement runbooks. Generate `migrate` CLI/protocol help and machine-readable receipts. In the built-in setup skill, show the actual engine, absolute binary, node, seat and import omissions before changing the next team’s launcher.
 
 ## Risks and open questions
 

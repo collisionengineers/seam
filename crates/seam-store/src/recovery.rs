@@ -406,7 +406,8 @@ pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
         let mut reader = files::open_reader(&path)?;
         let mut data = Vec::new();
         (&mut reader).take(cap).read_to_end(&mut data)?;
-        let beyond = io::copy(&mut reader, &mut io::sink())?;
+        // What was not read is counted from the file's length, not copied away.
+        let beyond = files::len(&path)?.saturating_sub(data.len() as u64);
         let mut offset = 0usize;
         while offset < data.len() {
             let rest = &data[offset..];
@@ -852,22 +853,35 @@ fn still_damaged(directory: &Path, target: &DamagedTarget) -> Result<bool, Error
 }
 
 /// Makes `staging` hold exactly `prefix`, synced: built anew if it is missing
-/// or differs, and written again if it is the same, since an earlier sync of
-/// it may have failed and dropped its waiting bytes.
-fn ensure_staging(staging: &Path, prefix: &[u8]) -> Result<(), Error> {
+/// or is a shorter beginning of it (an earlier attempt's torn write), and
+/// written again if it is the same, since an earlier sync of it may have
+/// failed and dropped its waiting bytes. A file under the staging name that is
+/// not shown to be an earlier copy of the prefix is never removed: it is
+/// renamed to a free `*.damaged` name and returned, so that it is reported as
+/// set aside and the repair goes on.
+fn ensure_staging(staging: &Path, segment: &Path, prefix: &[u8]) -> Result<Option<PathBuf>, Error> {
+    let mut set_aside = None;
     if files::exists(staging)? {
-        if files::read(staging)? == prefix {
+        let found = files::read(staging)?;
+        if found == prefix {
             let mut file = AppendFile::open(staging)?;
             file.rewrite()?;
             file.sync()?;
-            return Ok(());
+            return Ok(None);
         }
-        files::remove(staging)?;
+        if prefix.starts_with(&found) {
+            files::remove(staging)?;
+        } else {
+            let (_, name) = free_pair(segment)?;
+            files::rename(staging, &name)?;
+            files::sync_directory(staging.parent().unwrap_or(Path::new(".")))?;
+            set_aside = Some(name);
+        }
     }
     let mut file = AppendFile::create(staging)?;
     file.append(prefix)?;
     file.sync()?;
-    Ok(())
+    Ok(set_aside)
 }
 
 /// The name a copy has while it is renamed away and back.
@@ -951,7 +965,12 @@ fn finish_repair(
                 // missing or differs.
                 let bytes = files::read(original)?;
                 let cut = usize::try_from(target.offset).unwrap_or(usize::MAX);
-                ensure_staging(&target.staging_path, &bytes[..cut.min(bytes.len())])?;
+                let prefix = &bytes[..cut.min(bytes.len())];
+                set_aside.extend(ensure_staging(
+                    &target.staging_path,
+                    &target.segment_path,
+                    prefix,
+                )?);
                 renew_name(&target.staging_path, &moving_name(&target.staging_path))?;
                 files::sync_directory(directory)?;
             }
@@ -968,7 +987,7 @@ fn finish_repair(
             placed_now = true;
         }
         if !placed_now && files::exists(&target.segment_path)? && original.is_some() {
-            renew_name(&target.segment_path, &target.staging_path)?;
+            renew_name(&target.segment_path, &moving_name(&target.segment_path))?;
             files::sync_directory(directory)?;
         }
         set_aside.push(target.final_path.clone());

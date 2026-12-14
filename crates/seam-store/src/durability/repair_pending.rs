@@ -704,3 +704,136 @@ fn a_finished_pending_repair_reports_the_last_sequence_the_journal_holds() {
         "{out}"
     );
 }
+
+/// A repair whose last folder sync failed, a node that acknowledged commits
+/// while no `repair.pending` was visible, and a power cut that brought
+/// `repair.pending` back: the state a stale `repair.pending` is found in.
+fn stale_pending(harm: Harm) -> (Home, Disk, Ledger, BTreeMap<String, Vec<u8>>, Vec<Record>) {
+    let (home, prefix) = harmed(harm);
+    let before = contents(&home);
+    let (last, _) = last_sync(harm);
+    let mut disk = home.disk();
+    disk.run_faults(&[(last, Fault::Fail)], || {
+        let _ = repair(&home.journal());
+    });
+    let mut ledger = Ledger::default();
+    node(&home, &mut disk, &mut ledger);
+    disk.power_cut(false);
+    assert!(pending_exists(&home));
+    (home, disk, ledger, before, prefix)
+}
+
+/// Issue #95: an `--apply` that finishes a stale `repair.pending` is faulted
+/// at every step, with each kind of fault and each ending, then run again.
+/// Nothing acknowledged is lost, no copy set aside is lost, the store opens
+/// writable.
+#[test]
+fn an_apply_that_finishes_a_stale_repair_pending_loses_nothing_at_any_step() {
+    let mut runs = 0;
+    for harm in [Harm::BadChecksum, Harm::MissingSegment] {
+        let steps = {
+            let (home, mut disk, ..) = stale_pending(harm);
+            disk.run(None, || {
+                run_repair(&home.journal(), true, &mut String::new()).unwrap();
+            })
+            .len()
+        };
+        for at in 0..steps {
+            for fault in FAULTS {
+                for ending in ENDINGS {
+                    runs += 1;
+                    let context = format!("{harm:?}: apply step {at} {fault:?} {ending:?}");
+                    let (home, mut disk, mut ledger, before, prefix) = stale_pending(harm);
+                    let held = home.records();
+                    disk.run(Some((at, fault)), || {
+                        let _ = run_repair(&home.journal(), true, &mut String::new());
+                    });
+                    end(&mut disk, ending);
+                    // Again, and again after the power cut that may bring a
+                    // removal that was not durable back.
+                    for _ in 0..2 {
+                        disk.run(None, || {
+                            run_repair(&home.journal(), true, &mut String::new())
+                                .unwrap_or_else(|error| panic!("{context}: again: {error}"));
+                        });
+                        disk.power_cut(false);
+                    }
+                    assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
+                    let records = home.records();
+                    assert!(records.len() >= held.len(), "{context}: commits lost");
+                    assert_eq!(records[..prefix.len()], *prefix, "{context}");
+                    ledger.check(&home, &records);
+                    assert_nothing_destroyed_after_commits(&home, &before, &context);
+                    disk.run(None, || {
+                        assert!(life(&home, &mut ledger, &[(1, false)]), "{context}");
+                    });
+                }
+            }
+        }
+    }
+    eprintln!("stale apply matrix: {runs} runs");
+}
+
+/// Issue #95: a file under the staging name that is not an earlier copy of the
+/// verified prefix is not removed: it is set aside under a free name, and the
+/// repair goes on.
+#[test]
+fn an_unknown_file_under_the_staging_name_is_set_aside_and_the_repair_finishes() {
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    let before = contents(&home);
+    let mut disk = home.disk();
+    // Killed after repair.pending is stored, before the staging copy exists.
+    disk.run_faults(&[(5, Fault::Kill)], || {
+        let _ = repair(&home.journal());
+    });
+    assert!(pending_exists(&home));
+    let foreign = b"not a copy of anything the store wrote\n".to_vec();
+    disk.run(None, || {
+        let mut file =
+            files::AppendFile::create(&home.journal().join("00000001.tmcj.1.repair")).unwrap();
+        file.append(&foreign).unwrap();
+        file.sync().unwrap();
+        files::sync_directory(&home.journal()).unwrap();
+    });
+    let mut repaired = None;
+    disk.run(None, || {
+        repaired = Some(repair(&home.journal()).unwrap().unwrap());
+    });
+    disk.power_cut(false);
+    let repaired = repaired.unwrap();
+    assert!(
+        repaired
+            .set_aside
+            .iter()
+            .any(|path| fs::read(path).is_ok_and(|bytes| bytes == foreign)),
+        "{:?}",
+        repaired.set_aside
+    );
+    assert_eq!(home.records(), prefix);
+    assert!(examine(&home.journal()).unwrap().is_none());
+    assert_nothing_destroyed(&home, &before, "foreign staging file");
+    assert!(
+        contents(&home).values().any(|bytes| *bytes == foreign),
+        "the foreign file is gone"
+    );
+}
+
+/// Issue #95, second item: what `examine` does not read is counted from the
+/// file's length.
+#[test]
+fn examine_counts_the_unread_rest_of_an_oversized_segment_from_its_length() {
+    let home = Home::new();
+    let lines = journal_of(&home, 1);
+    let cap = journal::SEGMENT_BYTES + journal::MAX_LINE_BYTES as u64;
+    let mut bytes = lines[0].clone();
+    bytes.resize(usize::try_from(cap).unwrap() + 1000, b'x');
+    fs::write(home.segment(1), &bytes).unwrap();
+    let report = examine(&home.journal()).unwrap().unwrap();
+    assert!(
+        report.unreadable.iter().any(|item| matches!(
+            item,
+            Unreadable::Record { length, .. } if *length == 1000
+        )),
+        "{report}"
+    );
+}

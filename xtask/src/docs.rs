@@ -69,6 +69,17 @@ pub fn run() -> Result<(), String> {
 }
 
 fn check_provenance(root: &Path, output: &Path, chapters: &[PathBuf]) -> Result<(), String> {
+    for entry in fs::read_dir(output).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if !entry.file_type().map_err(|e| e.to_string())?.is_dir()
+            || !matches!(entry.file_name().to_str(), Some("html" | "markdown"))
+        {
+            return Err(format!(
+                "{}: unexpected book output",
+                entry.path().display()
+            ));
+        }
+    }
     let empty = tempfile::tempdir().map_err(|e| e.to_string())?;
     fs::create_dir_all(empty.path().join("docs/src")).map_err(|e| e.to_string())?;
     fs::copy(root.join("book.toml"), empty.path().join("book.toml")).map_err(|e| e.to_string())?;
@@ -102,16 +113,28 @@ fn check_provenance(root: &Path, output: &Path, chapters: &[PathBuf]) -> Result<
     }
     let html = output.join("html");
     let baseline = empty.path().join("out/html");
-    fn markdown_pages(root: &Path, dir: &Path, chapters: &[PathBuf]) -> Result<(), String> {
+    fn markdown_pages(
+        root: &Path,
+        dir: &Path,
+        source: &Path,
+        chapters: &[PathBuf],
+    ) -> Result<(), String> {
         for entry in fs::read_dir(root.join(dir)).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
             let path = dir.join(entry.file_name());
             let kind = entry.file_type().map_err(|e| e.to_string())?;
             if kind.is_dir() {
-                markdown_pages(root, &path, chapters)?;
-            } else if !kind.is_file()
-                || (path.extension().is_some_and(|ext| ext == "md") && !chapters.contains(&path))
-            {
+                markdown_pages(root, &path, source, chapters)?;
+                continue;
+            }
+            let image = path.extension().is_some_and(|ext| {
+                matches!(ext.to_str(), Some("png" | "jpg" | "jpeg" | "gif" | "webp"))
+            }) && source.join(&path).is_file()
+                && fs::read(source.join(&path))
+                    .ok()
+                    .zip(fs::read(root.join(&path)).ok())
+                    .is_some_and(|(a, b)| a == b);
+            if !kind.is_file() || !(chapters.contains(&path) || image) {
                 return Err(format!(
                     "{}: unchecked emitted chapter",
                     root.join(path).display()
@@ -120,7 +143,12 @@ fn check_provenance(root: &Path, output: &Path, chapters: &[PathBuf]) -> Result<
         }
         Ok(())
     }
-    markdown_pages(&output.join("markdown"), Path::new(""), chapters)?;
+    markdown_pages(
+        &output.join("markdown"),
+        Path::new(""),
+        &root.join("docs/src"),
+        chapters,
+    )?;
     fn walk(
         dir: &Path,
         rel: &Path,
@@ -1341,8 +1369,16 @@ mod tests {
         assert!(command.output().unwrap().status.success());
         let chapters = [PathBuf::from("index.md")];
         check_provenance(root.path(), &output, &chapters).unwrap();
+        let rogue = output.join("rogue.html");
+        fs::write(&rogue, "<script>alert(1)</script>").unwrap();
+        assert!(check_provenance(root.path(), &output, &chapters).is_err());
+        fs::remove_file(rogue).unwrap();
         let rogue = output.join("html/rogue.html");
         fs::write(&rogue, "<script>alert(1)</script>").unwrap();
+        assert!(check_provenance(root.path(), &output, &chapters).is_err());
+        fs::remove_file(rogue).unwrap();
+        let rogue = output.join("markdown/rogue.js");
+        fs::write(&rogue, "alert(1)").unwrap();
         assert!(check_provenance(root.path(), &output, &chapters).is_err());
         fs::remove_file(rogue).unwrap();
         let static_file = output.join("html/book-609e4cb8.js");

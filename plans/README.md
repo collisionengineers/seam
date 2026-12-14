@@ -27,7 +27,7 @@ Plans for one Rust system that is an agent harness, a terminal multiplexer, a pr
 
 `cargo xtask check` reads the five-column tables under `## Work packages` in
 `plans/areas/*.md`. Keep each row on one line, with opening and closing pipes.
-Head the first column `ID`, the third `Crates` and the fourth `Needs`. The first
+Use the exact header `| ID | Package | Crates | Needs | Done when |`. The first
 data cell is `ID (M2)` or `ID1, ID2 (M2)` for packages sharing a row and milestone.
 Use a Markdown separator row, fill all five cells and escape literal pipes as `\|`.
 A blank line or heading ends the table.

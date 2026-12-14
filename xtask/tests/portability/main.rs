@@ -257,7 +257,7 @@ fn dependency_aliases(package: &Package, members: &Members) -> (Dependencies, BT
     (aliases, workspace_crates)
 }
 
-fn reviewed_dependency(dependency: &Dependency, members: &Members) -> bool {
+fn reviewed_dependency(dependency: &Dependency, members: &Members, package: &str) -> bool {
     if let Some(path) = &dependency.path {
         return canonical(&path.join("Cargo.toml"))
             .is_ok_and(|manifest| members.contains_key(&manifest));
@@ -270,24 +270,25 @@ fn reviewed_dependency(dependency: &Dependency, members: &Members) -> bool {
         dependency.name.as_str(),
         "crc"
             | "futures-channel"
-            | "html5gum"
             | "lz4_flex"
-            | "percent-encoding"
-            | "pulldown-cmark"
             | "schemars"
             | "serde"
             | "serde_json"
             | "sha2"
             | "thiserror"
-            | "tempfile"
             | "tokio"
             | "unicode-segmentation"
             | "unicode-width"
-    ) || (dependency.kind.as_deref() == Some("dev")
+    ) || (package == "xtask"
         && matches!(
             dependency.name.as_str(),
-            "proc-macro2" | "proptest" | "regex" | "syn" | "tempfile"
+            "html5gum" | "percent-encoding" | "pulldown-cmark" | "tempfile"
         ))
+        || (dependency.kind.as_deref() == Some("dev")
+            && matches!(
+                dependency.name.as_str(),
+                "proc-macro2" | "proptest" | "regex" | "syn" | "tempfile"
+            ))
 }
 
 fn scan_dependencies(
@@ -298,7 +299,7 @@ fn scan_dependencies(
     let mut violations = BTreeSet::new();
     let manifest = relative(root, &canonical(&package.manifest_path)?)?;
     for dependency in &package.dependencies {
-        if package.name != "seam-sys" && !reviewed_dependency(dependency, members) {
+        if package.name != "seam-sys" && !reviewed_dependency(dependency, members, &package.name) {
             violations.insert(Violation {
                 file: manifest.clone(),
                 line: 1,
@@ -691,6 +692,15 @@ mod regression {
                     .is_empty(),
                 "{name} path"
             );
+            package.name = "other-package".into();
+            package.dependencies = serde_json::from_str(&format!(r#"[{{"name":"{name}","source":"registry+https://github.com/rust-lang/crates.io-index"}}]"#)).unwrap();
+            assert!(
+                !scan_dependencies(&root.0, &package, &Members::new())
+                    .unwrap()
+                    .is_empty(),
+                "{name} normal dependency of another package"
+            );
+            package.name = "xtask".into();
         }
     }
 

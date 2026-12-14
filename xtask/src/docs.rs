@@ -243,6 +243,39 @@ const CONTENT_ATTRIBUTES: &[&[u8]] = &[
 ];
 const PRINT_DIVIDER: &str = "<div style=\"break-before: page; page-break-before: always;\"></div>";
 
+// Raw HTML authors may write, and additional markup emitted by mdBook for the
+// permitted Markdown dialect. The special image and hidden-line wrappers have
+// exact attributes checked below.
+const AUTHOR_HTML_ELEMENTS: &[&[u8]] = &[
+    b"a", b"img", b"br", b"em", b"strong", b"code", b"kbd", b"sub", b"sup",
+];
+const MDBOOK_MARKDOWN_ELEMENTS: &[&[u8]] = &[
+    b"hr",
+    b"p",
+    b"h1",
+    b"h2",
+    b"h3",
+    b"h4",
+    b"h5",
+    b"h6",
+    b"pre",
+    b"blockquote",
+    b"ul",
+    b"ol",
+    b"li",
+    b"table",
+    b"thead",
+    b"tbody",
+    b"tr",
+    b"th",
+    b"td",
+    b"div",
+    b"del",
+    b"input",
+    b"label",
+    b"span",
+];
+
 fn check_rendered_content(page: &str, template: &str) -> Result<(), String> {
     const OPEN: &str = "<div id=\"mdbook-content\" class=\"content\">\n                    <main>";
     const CLOSE: &str = "</main>\n\n                    <nav class=\"nav-wrapper\"";
@@ -266,45 +299,45 @@ fn check_rendered_content(page: &str, template: &str) -> Result<(), String> {
                     .is_some_and(|text| text.starts_with("<!--") && text.ends_with("-->")) => {}
             Token::StartTag(tag) => {
                 let name = tag.name.as_slice();
-                if ![
-                    b"a".as_slice(),
-                    b"img",
-                    b"br",
-                    b"hr",
-                    b"em",
-                    b"strong",
-                    b"code",
-                    b"kbd",
-                    b"sub",
-                    b"sup",
-                    b"p",
-                    b"h1",
-                    b"h2",
-                    b"h3",
-                    b"h4",
-                    b"h5",
-                    b"h6",
-                    b"pre",
-                    b"blockquote",
-                    b"ul",
-                    b"ol",
-                    b"li",
-                    b"table",
-                    b"thead",
-                    b"tbody",
-                    b"tr",
-                    b"th",
-                    b"td",
-                    b"div",
-                    b"del",
-                    b"input",
-                ]
-                .contains(&name)
+                if matches!(name, b"dl" | b"dt" | b"dd") {
+                    return Err("definition lists are not allowed".into());
+                }
+                if name == b"blockquote"
+                    && tag.attributes.get(b"class".as_slice()).is_some_and(|v| {
+                        v.value
+                            .split(|b| *b == b' ')
+                            .any(|class| class == b"blockquote-tag")
+                    })
+                {
+                    return Err("admonitions are not allowed".into());
+                }
+                if !AUTHOR_HTML_ELEMENTS.contains(&name)
+                    && !MDBOOK_MARKDOWN_ELEMENTS.contains(&name)
                 {
                     return Err(format!(
                         "content element {:?} is not allowed",
                         String::from_utf8_lossy(name)
                     ));
+                }
+                if name == b"li"
+                    && !stack
+                        .last()
+                        .is_some_and(|parent| matches!(parent.as_slice(), b"ul" | b"ol"))
+                {
+                    return Err("list item must be directly inside a list".into());
+                }
+                let raw_tag = content.get(tag.span.start..tag.span.end).unwrap_or("");
+                if name == b"label" && raw_tag != "<label class=\"checkbox-label\">" {
+                    return Err("invalid image label".into());
+                }
+                if name == b"span" {
+                    let image = raw_tag == "<span class=\"img-wrapper\">"
+                        && stack.last().is_some_and(|parent| parent == b"label");
+                    let hidden = raw_tag == "<span class=\"boring\">"
+                        && stack.last().is_some_and(|parent| parent == b"code");
+                    if !image && !hidden {
+                        return Err("invalid mdBook span".into());
+                    }
                 }
                 for (key, value) in &tag.attributes {
                     let attr = key.as_slice();
@@ -334,7 +367,10 @@ fn check_rendered_content(page: &str, template: &str) -> Result<(), String> {
                         ));
                     }
                 }
+                let image_checkbox = raw_tag == "<input class=\"checkbox-img\" type=\"checkbox\">"
+                    && stack.last().is_some_and(|parent| parent == b"label");
                 if name == b"input"
+                    && !image_checkbox
                     && !(tag
                         .attributes
                         .get(b"type".as_slice())
@@ -793,19 +829,7 @@ fn check_raw_html(path: &Path) -> Result<(), String> {
             _ => return Err(format!("{}: raw HTML token is not allowed", path.display())),
         };
         let element = name.as_slice();
-        if ![
-            b"a".as_slice(),
-            b"img",
-            b"br",
-            b"em",
-            b"strong",
-            b"code",
-            b"kbd",
-            b"sub",
-            b"sup",
-        ]
-        .contains(&element)
-        {
+        if !AUTHOR_HTML_ELEMENTS.contains(&element) {
             return Err(format!(
                 "{}: raw HTML element {:?} is not allowed",
                 path.display(),
@@ -1531,12 +1555,116 @@ mod tests {
     }
 
     #[test]
+    fn v16_checks_print_content_independently() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("docs/src");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(
+            root.path().join("book.toml"),
+            include_str!("../../book.toml"),
+        )
+        .unwrap();
+        fs::write(
+            source.join("SUMMARY.md"),
+            "# Summary\n- [Start](index.md)\n",
+        )
+        .unwrap();
+        fs::write(source.join("index.md"), "# Start\n").unwrap();
+        let output = root.path().join("target/book");
+        let mut command = system::command(MDBOOK.name);
+        command
+            .current_dir(root.path())
+            .args(["build", "--dest-dir"])
+            .arg(&output);
+        for (name, _) in std::env::vars_os() {
+            if name
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("MDBOOK_")
+            {
+                command.env_remove(name);
+            }
+        }
+        assert!(command.output().unwrap().status.success());
+        let chapters = [PathBuf::from("index.md")];
+        check_provenance(root.path(), &output, &chapters).unwrap();
+        let print = output.join("html/print.html");
+        let html = fs::read_to_string(&print).unwrap();
+        fs::write(
+            &print,
+            html.replace("</main>", "<p onload=\"fetch(1)\">x</p></main>"),
+        )
+        .unwrap();
+        let error = check_provenance(root.path(), &output, &chapters).unwrap_err();
+        assert!(
+            error.contains("print.html") && error.contains("onload"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn rendered_content_attribute_allowlist_has_no_event_handlers() {
         assert!(
             CONTENT_ATTRIBUTES
                 .iter()
                 .all(|attr| !attr.starts_with(b"on"))
         );
+    }
+
+    #[test]
+    fn v14_requires_exact_mdbook_image_and_hidden_line_wrappers() {
+        let wrap = |content: &str| {
+            format!(
+                "<div id=\"mdbook-content\" class=\"content\">\n                    <main>{content}</main>\n\n                    <nav class=\"nav-wrapper\""
+            )
+        };
+        let template = wrap("");
+        let valid = "<label class=\"checkbox-label\"><input class=\"checkbox-img\" type=\"checkbox\"><img src=\"ok.png\"><span class=\"img-wrapper\"><img src=\"ok.png\"></span></label>";
+        assert!(check_rendered_content(&wrap(valid), &template).is_ok());
+        for changed in [
+            valid.replace("checkbox-label", "checkbox-label-changed"),
+            valid.replace("checkbox-img", "checkbox-img-changed"),
+            valid.replace("img-wrapper", "img-wrapper-changed"),
+            valid.replace("type=\"checkbox\"", "type=\"image\""),
+        ] {
+            assert!(
+                check_rendered_content(&wrap(&changed), &template).is_err(),
+                "accepted {changed}"
+            );
+        }
+        let hidden =
+            "<pre><code class=\"language-rust\"><span class=\"boring\">hidden</span></code></pre>";
+        assert!(check_rendered_content(&wrap(hidden), &template).is_ok());
+        assert!(
+            check_rendered_content(&wrap(&hidden.replace("boring", "other")), &template).is_err()
+        );
+    }
+
+    #[test]
+    fn v16_requires_matching_end_tags() {
+        let wrap = |body: &str| {
+            format!(
+                "<div id=\"mdbook-content\" class=\"content\">\n                    <main>{body}</main>\n\n                    <nav class=\"nav-wrapper\""
+            )
+        };
+        assert!(check_rendered_content(&wrap("<p><em>x</p></em>"), &wrap("")).is_err());
+    }
+
+    #[test]
+    fn v16_requires_unique_opening_marker() {
+        let open = "<div id=\"mdbook-content\" class=\"content\">\n                    <main>";
+        let template = format!("{open}</main>\n\n                    <nav class=\"nav-wrapper\"");
+        assert!(check_rendered_content(&format!("{template}{open}"), &template).is_err());
+    }
+
+    #[test]
+    fn v16_requires_disabled_task_checkbox() {
+        let wrap = |body: &str| {
+            format!(
+                "<div id=\"mdbook-content\" class=\"content\">\n                    <main>{body}</main>\n\n                    <nav class=\"nav-wrapper\""
+            )
+        };
+        assert!(check_rendered_content(&wrap("<input type=\"checkbox\">"), &wrap("")).is_err());
     }
 
     #[test]

@@ -278,6 +278,64 @@ fn v12_accepts_markdown_features() {
 }
 
 #[test]
+fn v14_accepts_images_hidden_lines_and_other_markdown_features() {
+    let book = Book::new();
+    book.put("docs/src/ok.png", "image");
+    book.put("docs/src/index.md", "# Start\n\n![alt](ok.png)\n\n```rust\n# fn hidden() {\nlet visible = 1;\n# }\n```\n\nText[^a].\n\n[^a]: footnote\n\n| A | B |\n|:--|--:|\n| x | y |\n\n- [ ] task\n");
+    let result = book.run();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+#[test]
+fn v14_rejects_unsupported_markdown_features_by_name() {
+    for (source, feature) in [
+        ("Term\n: definition\n", "definition list"),
+        ("> [!NOTE]\n> note\n", "admonition"),
+    ] {
+        let book = Book::new();
+        book.put("docs/src/index.md", source);
+        let result = book.run();
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(feature),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}
+
+#[test]
+fn v14_rejects_handwritten_wrappers_with_changed_attributes() {
+    for markup in [
+        "<label class=\"checkbox-label-changed\"><input class=\"checkbox-img\" type=\"checkbox\"></label>",
+        "<label class=\"checkbox-label\"><input class=\"checkbox-img-changed\" type=\"checkbox\"></label>",
+        "<label class=\"checkbox-label\"><span class=\"img-wrapper-changed\">x</span></label>",
+        "<pre><code><span class=\"boring-changed\">x</span></code></pre>",
+    ] {
+        let book = Book::new();
+        book.put(
+            "docs/src/index.md",
+            &format!("Text[^a]\n\n[^a]: ok ({markup})\n"),
+        );
+        book.rejects();
+    }
+}
+
+#[test]
+fn v15_rejects_browser_implicit_list_closing() {
+    let book = Book::new();
+    book.put(
+        "docs/src/index.md",
+        "Text[^a]\n\n[^a]: ok (<ul><li><div><li>x</li></div></li></ul>)\n\nAfter.\n",
+    );
+    book.rejects();
+}
+
+#[test]
 fn v8_rejects_source_documents_and_scripts() {
     for name in ["x.js", "page.xhtml", "data.xml", "extra.css"] {
         let book = Book::new();

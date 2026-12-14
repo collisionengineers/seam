@@ -73,6 +73,9 @@ Ordered. Each package is sized for one agent in one worktree for one to three da
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
+| 37/E1 (M6) | Expose board context, overlap, range mentions, diff decisions and undo over the Rust `seam ide` stdio JSON-RPC bridge with generated schemas · 2.5 days | client, proto, seam, xtask | 13/T1, 23/V1, 23/V3, 27/K6, 30/H6, 31/A6, 17/F5 | Attach to a running node from a scripted client. Observe a ticket and an overlapping edit within one delivered frame. Send the selected revision to a draft, reject a moved or unsaved range, approve a diff under the actual principal, undo the turn and confirm disk state. Reject a forged principal. |
+| 37/E2 (M6) | Offer Seam diagnostics, CodeLens and commands through `seam ide --lsp` alongside the user’s language server · 2 days | client, seam | 37/E1, 31/A11 | Run both servers under a headless multi-server client. Show an overlap at the right range and a stale proof. Claim a ticket and open the diff through CodeLens. Revocation removes private results. No parsing service or periodic wake is added. |
+| 37/E3 (M8) | Gate the VS Code and VSCodium launcher on the owner’s language decision. On approval build the command palette and status integration with `cargo xtask dist-ide` · 2 days | xtask, seam | 37/E2 | A recorded refusal leaves no shipped extension or support claim. On approval compare two independently produced VSIX payloads, validate the manifest, launch the installed extension in a real host and exercise an E2 command. Default checks need no Node or npm. No publication. |
 
 ## Tests
 

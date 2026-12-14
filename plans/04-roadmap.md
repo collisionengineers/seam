@@ -8,6 +8,8 @@ No dates. The unit is the work package (one agent, one worktree, one to three da
 
 **Version 1 is milestones M0 to M7**: a Linux node with multiplexer, native agent, teams, guests, mesh and ssh, a terminal client, and the desktop app on Windows. M8 and the Windows node come after.
 
+**Complete means one decision.** Version 1 is complete when `36/Q20` says so at the end of M7: a person on clean machines installs it, does the journeys of every milestone and finds the release what the plans say ([areas/36](areas/36-qualification-release-support.md)). M8 is depth after version 1, and `36/Q22` qualifies what M8 turns on. Every package of both, in order and with what is already built marked, is in [07 · Completion](07-completion.md). Publishing is the owner's.
+
 **M3 is two milestones, M3a and M3b** (owner, 2026-12-07, [05](05-decisions.md#answered-on-2026-12-07) N23 and N24): M3a is boards, artifacts, local worktrees and core teams, so that what the owner asked for comes first; M3b is the MCP client, provider logins, extensions and undo. Build capacity (`02/B1`, issue #35, and `18/W3a`) is a gate on the new scope, stated once in N24: the delivery milestones do not move (`02/B1` is M0, `18/W3a` is M2), no package of the scope added on 2026-12-07 is assigned before #35 is closed, no M3a package of that scope before `18/W3a` is done, and `14/A12` (M2) may run beside `18/W3a`. Where another plan file says M3 for a team, board, worktree or artifact package it means M3a; where it says M3 for extensions, the MCP client, provider logins or undo it means M3b. The lists below say which is which.
 
 ## Gates: prove these before building on them
@@ -53,6 +55,10 @@ Repository, toolchain and rules ([02](02-repo-and-toolchain.md)); the book skele
 
 **Exit check:** gate G1 passed; both reviewers sign off the protocol core and the journal contract. From here the tracks share one vocabulary.
 
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+59 packages. A builder can replay the protocol and terminal traces, boot the node and exercise durable commits under faults. Close #35 for N24. G1 requires the four cross-object oracles, torn writes, idempotency and recovery across versions, comparison with the database journal, the store follow-ups and two independent reviews of the contract. Verify the book, package inventory, static build and failing controls. Begin G2 alongside.
+
 ### M1 · Multiplexer and terminal client
 
 `seam-vt` complete for the first tier of programs; panes, sessions, windows, layouts, size policy, grid sync, recording, command blocks (`12`); the terminal client's compositor, input, copy mode, prompt (`13`, without agent panes) and the view-model substrate and presence its chrome needs (`23/V1`, `23/V2`; `23/V3` follows in M2 and the team views in M3a and the nodes view in M5); the easy-multiplexer parts of [areas/26](areas/26-interaction-design.md) (`26/U1` to `U5`: menu, mouse, tab bar, presets); holder spike, planned handoff and planned restart (`11/S11`, `S12a`, `S13`); desktop toolkit spike (`22/D0`); gate G2 decided; the two-clients prototype; the early guest probes.
@@ -60,6 +66,10 @@ Repository, toolchain and rules ([02](02-repo-and-toolchain.md)); the book skele
 **Usable as:** a small, fast multiplexer that needs no manual: mouse, tabs, a menu, an overview. Detach, attach from two terminals, splits and floats, scrollback and search. Panes survive a planned restart if the holder spike passed; a crash still ends them until M2.
 
 **Exit check:** differential tests against tmux pass on the corpus or every difference is listed with its reason; the installed version of each of Claude Code, Codex, pi, opencode and agy completes a scripted session in a pane (this proves those versions and those sessions; the nightly adapter tests in M4 are what keeps proving it); targets for memory, attach and echo are measured and written into [02](02-repo-and-toolchain.md).
+
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+46 packages. Use the multiplexer with two clients, split, detach, reattach and preserve panes across a planned restart on a qualified holder. Close G2 with the recorded network decision. Require clean-home installation, the two-client prototype, explained differential results, the O4 decision, five installed CLI smoke runs, U16 and Q25 against the 02 budgets. Crash take-back is M2.
 
 ### M2 · The native agent  (parallel track from M0)
 
@@ -76,6 +86,14 @@ In this order inside the milestone, because nothing that acts for a model may co
 
 **Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16a`; the fault suite covers every commit point of a turn; a worker's `ask` answered from a second client arrives once, also after a node restart (`14/A12`); the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed.
 
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+98 packages.
+
+**First local agent.** Use the prerequisites of `13/T17` as the first cut within M2. Start a protected local project, edit a file, run an admitted test, answer from another terminal and continue after a restart. G3 and the unmanaged-secret check precede the first real tool. Require a successful supported profile and explicit refusal on inadequate hosts. Verify one real route and deterministic replay, including the same normalized request through standalone exec. No access to private operations is needed for this exit.
+
+**Full M2.** Now a user can import or exclude project secrets, request a named operation, deliberately use a disposable test fixture, pair the Windows preview and sustain a week of work. Pass production two-client races, every turn recovery boundary, secret rotation and loss, the first live two-family task suite, guest probes, W3a and W3c, the escape suite and U16a. Resolve the week’s findings. Require S25 before A11. No additional milestone label.
+
 ### M3a · Native teams, boards, artifacts and worktrees
 
 The first half of the former M3 (N23). In this order, because the owner decided that build capacity comes before the rest of the new scope (N24) and that what they asked for comes first:
@@ -91,6 +109,10 @@ The worktree lifecycle of [18](areas/18-orchestration.md#worktrees-review-checko
 
 **Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. One worktree scenario on the fake provider with temporary Git repositories: `spawn --worktree auto` starts an agent in a leased checkout in one step and reports its path; two reviewers of the same exact SHA submit blind, with the other reviewer and the requester holding ordinarily valid read grants, and the verdicts are released together; each review checkout is then reaped with its reviewed commit still retrievable and its history readable; a restart between any two steps leaves one verified lease or a visible unknown; an author tree whose work is not preserved stays with its blocker, and a squash merge outside Seam does not resolve it; `seam host capacity` shows `unbounded / admission-only` where no quota is proven. Not claimed at M3a: other nodes (M5), provider evidence (M4), and protection from a process Seam did not start. **A day of real work on one board, and `31/A10` passes** (the sentences of "what the operator gets" end to end, with the board read in under a second). **Runs as:** the team shapes and the seven roles are the done tests of `18/T1` to `T8` and the roles table of area 18; the seven collaboration scenarios are `27/K11`; the soak test is `11`'s, run with a scripted native team under client disconnects and node kills; the board script is `31/A10`; `26/U16b` is the usability check. The exit checks of the artifacts and worktree packages are in areas 32 and 18.
 
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+92 packages. After N24, run a native team on boards and leased worktrees, share an artifact, prepare an optional checked outcome and retrieve scoped decisions. Verify the three team shapes, seven roles, independent blind verdicts, review cleanup with preserved commits, real-board day, restart and artifact scenario. Check revocation on the next prompt, the 50-agent soak against an independent reconstruction and the hosting comparison. A missing quota is shown honestly. Workflow files follow in M4.
+
 ### M3b · The agent's reach: MCP, logins, extensions, undo
 
 The second half of the former M3 (N23), on the agent track. It follows M3a: `15/L20` needs the budget gate and the usage view (`17/F9`, `23/V5`) and Events delivery needs the durable team wake receipts, all M3a. Packages that need nothing M3a has not yet built can start while M3a's team packages finish.
@@ -105,6 +127,10 @@ On the agent track: the extension host and SDK, extensions as sandboxed processe
 **Usable as:** native agents that use MCP servers, sign in to providers with OAuth where the owner has allowed it, can be extended by a model-written extension, and can undo their own file edits.
 
 **Exit check,** each with the package whose done test is the entry: a catalogue that boots offline and rejects a bad update (`15/L15`), and a refresh intent that recovers without spending a stale token (`15/L18a`). The live OpenRouter sign-in and stream (`15/L22`; it needs the owner's OpenRouter test account, which the owner provides through an `owner` issue before the run, and a skipped live run does not close the exit), shared account quota (`15/L20`), five-revision client conformance (`29/MC8` to `MC8h`), task restart (`29/MC10`) and event cursor recovery (`29/MC16`) pass. The extension scenario is `16/C10`: a model is asked for a gate and a tool with only `seam ext new` output. Undo captured file-tool edits after a crash and refuse an outside edit (`30/H3` to `H5`). Read a retained native thread page with current redactions and no live effects (`30/H8`). `26/U16c` runs its short pass on the pickers and the history view.
+
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+51 packages. Use provider login, offline catalogue, skills, extensions, undo and a native MCP client. Check token refresh across restart, failed catalogue updates, rejected hooks, both client eras and grants, task wakeup on replay, a conflicting undo, purge through a summary and read-only archive transfer. Pass the named provider and extension scenarios, U16c and Q10 with separate replay and live evidence.
 
 ### M4 · Guests and cutover
 
@@ -127,6 +153,10 @@ Guest bridges, screen and structured, in the order set in `19`; the two-era MCP 
 
 **Exit check:** the parity list (`docs/parity.md`) has no open row for local work, each closed by a deterministic test and, where it claims something about a vendor's CLI, a dated live result with the version it was run against (a skipped live test does not close a row); the plugin rows of [areas/19](areas/19-guest-agents.md), "The plugin and MCP, both ways" (Claude Code and agy leading with the plugin as installed today; guests as teammates; a mixed team); evidence for the five vendor paths, the old MCP tool schemas, a nested team, approvals, wake, a durable workflow and a worktree; the rehearsal in `25` (move, work, roll back, move again) passes; the escape suite passes with guests inside the sandbox. Add mixed-era server conformance on loopback, a dynamic run that pauses and restarts with inbox input, the same run through standard tasks and the Seam extension, and standard text with App availability on the Seam client, alongside an authorised `ui://` read by a capable host. Record Codex and opencode results in the migration rehearsal. Verify unapproved subscription switches stay off. A guest lists the board tools (`31/B6`) while the 36 legacy schemas stay byte-identical, and importing the plans' packages into a board twice changes nothing (`02/S2`). The review procedure of 06 runs on a board end to end (`31/S2`'s test: an imported ticket, one verdict, a restart, the second verdict, one publication, a plan-changing owner answer followed through its pull request).
 
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+119 packages. Run mixed teams, guarded workflows, MCP in both directions and the local cutover trial. Start Android R0 at entry. Keep 0.2.0 available for two weeks under O13, using disjoint clones and one allocator per project. Require the Android day and recovery, the real guest matrix, G3's follow-up, negotiated MCP and legacy parity, protected database diagnostics, migration and rollback, interrupted mission recovery, neutral reviews and a current-head publication under 06. Close only with the owner’s witnessed local move, reversal and second move at 25/X7. Switch work tracking under N15–N17 only there.
+
 ### M5 · Mesh
 
 M5a static peers and direct links, remote panes and agents, reattach; M5b coordinator, relay, pairing, mail outbox, named ports, node update; M5c hole punching (`20`); `seam node add` through the `ssh` program and plain-sshd panes through it (`21/S1` to `S8`); remote teams (`18/T15a` to `T15c`); cross-node worktree inventory with cleanup rechecked at each node (`18/W4`); cloud jobs at both providers (`18/T17a`, `T17b`); the connect view and its commands (`26/U12`); the nodes view (`23/V9`). `seam-ssh` is created here as the narrow adapter around the `ssh` program; its own wire layer is M7. M5a (static peers, direct authenticated links on addresses that already work) does not wait for gate G2; M5b and M5c do.
@@ -141,6 +171,16 @@ M5a static peers and direct links, remote panes and agents, reattach; M5b coordi
 
 **Exit check:** the NAT lab matrix passes; real Linux ↔ Linux and Windows ↔ Linux tests pass, including with UDP blocked; mail survives kills on both sides; the parity rows for machines that run a node close. Rows for machines reached only by ssh, and for guests on them, close at M7. The cloud exit needs dated live proof of the requested branch/base and recoverable result for both CLIs. Codex records cloud thread/message IDs, and Claude records the session URL and verified result SHA. A restart must reconcile a known handle without submitting again. The MCP exit check exercises the paired forward, named-port grants and, when the owner enables external HTTPS, host-trusted issuer discovery and signed webhook replay. A board shared by two nodes survives a partition with a visible conflict and no lost write, a sleeping home delays only new claims, assignments and answers (`31/B9a`), a replica promoted while the old home was partitioned leaves a visible conflict and one writable home after reconnect (`31/B9c`), and a push for an approval and for a board question reaches a phone whose app is closed (`28/R11b`).
 
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+*M5a, 10 packages.* Connect known peers directly over reachable addresses. Reattach after loss without duplicate changes or lost committed events, reject an expired stream and exercise the paired MCP forward. Stage two signed Linux builds under O10, check both directions of version compatibility and interrupt a local update through rollback. Keep unsigned builds outside remote update.
+
+*M5b, 20 packages.* Pair mesh members, reach a named service through a relay and mix panes on different machines. Exercise the M2 identity upgrade, blocked UDP, coordinator loss, receipt recovery, expiry during path change, named-port and share revocation, a signed remote update and the enabled external MCP paths. No stale answer crosses hosts. G2 must have passed.
+
+*M5c, 2 packages.* Try direct paths across translated networks. Run the G2 address and NAT matrix, including failed probing and blocked UDP. Measure path selection and recovery, preserving the secure fallback and a live subscription across changes.
+
+*M5, 39 packages.* Work across nodes with system SSH bootstrap, phone notifications, remote worktrees, cloud jobs and authorized checks. Require the real Linux and Windows links, a three-host partition and promotion drill, preserved conflicts, one accepted reply, custodian-only secret use, tested remote review cleanup and pinned live handles from both cloud vendors. Verify U16d and Q16. Keep SSH-only parity open until M7.
+
 ### M6 · Desktop app (Windows)
 
 The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, the inbox and other views, the pane wall, notifications, mesh connection, installer and update.
@@ -154,6 +194,10 @@ The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, 
 
 **Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone, boards included. The phone and desktop also pass the shared day in `28/R8a`. Verify the desktop lists Apps, shows their text and answers the same elicitation in its inbox. Report the measured omissions to the owner. A browser qualification applies only if N13 enables that path. The rule core refuses untrusted effects without a user-level exception, stops a loop through a spawned agent, and shows scope and budget receipts in both overviews.
 
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+47 packages. Work from the signed Windows desktop and an editor, hand off to a phone and use scoped reactive rules. Require the owner’s desktop day, a newcomer, the two-device day, keyboard and input-method coverage, stale approvals, one failed rule and a blocked trigger loop. Exercise the editor alongside a stock server, the installed clients, support drill and U16e. Qualify a browser host only on the N13 decision.
+
 ### M7 · ssh, ours
 
 `seam-ssh` with the wire layer the owner chose: server in the node (plain ssh attach, sftp, git, rsync, forwards), client for plain sshd without the `ssh` program, recording, the interoperation and fuzz gates (`21/S9` to `S17`).
@@ -164,6 +208,10 @@ The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, 
 
 **Exit check:** interoperation with OpenSSH 8.x to 10.x both ways; the fuzz and hostile-peer gates pass; the remaining remote parity rows (ssh-only machines, guests on them) close. Exercise a coarse restore conflict, a verified fork with files and a best-of-N hand-over under one budget with changed judge inputs flagged.
 
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+30 packages. Install version 1 from shipped instructions, use built-in SSH, recover an interrupted remote project and compare alternatives from an earlier turn. Verify OpenSSH interop, SSH-only guests, history rights and counterexample replay, unresolved-host reporting, credential containment, security review, restore and patch rollback. **36/Q20 decides version 1 once** against the actual signed set, supported matrix and clean-machine journey. Publishing and retirement of a live legacy installation remain owner actions.
+
 ### M8 · Depth (after version 1)
 
 The session and team timeline (`23/V10`), search and digest (`23/V11`); per-agent rules for the mesh itself (which nodes, forwards and named ports an agent may use); moving an idle agent between nodes (`18/T16`); automatic placement; mesh-wide budgets; IP mode of the mesh; code mode; the Windows node ([areas/24](areas/24-windows.md)); macOS; rooms for group conversations between agents (`27/K12`); the phone's attachments (`28/R11a`; push moved to M5); **our own ssh packet layer** in place of the library (owner, O6: started when the library cannot do what our server needs, when a measurement shows it and not the cipher limiting speed, or when it stops being maintained).
@@ -173,77 +221,97 @@ The session and team timeline (`23/V10`), search and digest (`23/V11`); per-agen
 
 - `30/H30a`, `30/H30b` bring undo and speculative comparison to desktop. `30/H32` qualifies optional copy-on-write only after the measured backend spike. Session scrubbing stays with the area 23 timeline.
 
+**With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
+
+37 packages. Use a qualified native Windows node and the enabled post-release extensions. Run the real Windows command, confinement, installation and recovery suites, then check move fencing, cross-home partial delivery and every enabled addition under Q22. Record measured or owner decisions for the conditional experiments and launcher. A negative decision leaves that feature unavailable. It cannot stand in for a working Windows node.
+
 ## Package index
 
 Each area package is listed once, under the milestone in which the package is scheduled. See the [package table grammar](README.md#package-tables-and-milestone-lists).
 
 ### M0
 
-- `02/B1`, `10/P1`, `10/P2`, `10/P3`, `10/P3a`, `10/P4`, `10/P5`, `10/P6`, `10/P7`
-- `11/S1`, `11/S2`, `11/S2a`, `11/S2b`, `11/S2c`, `11/S2d`, `11/S3`, `11/S4`, `11/S5`
-- `12/M1`, `12/M2`, `14/A1`, `14/A2`, `14/A4`, `15/L1`, `15/L2`, `17/F1`, `20/N0`
-- `24/W0`
+- `02/B1`, `02/B2`, `02/B3`, `02/B4`, `02/B5`, `02/B6`, `02/B7`, `02/B8`, `02/B9`
+- `02/B10`, `02/B11`, `03/X1`, `03/X2`, `03/X3`, `03/X4`, `03/X5`, `03/X6`, `03/X7`
+- `03/X8`, `03/X9`, `10/P1`, `10/P2`, `10/P3`, `10/P3a`, `10/P4`, `10/P5`, `10/P6`
+- `10/P7`, `11/S1`, `11/S2`, `11/S2a`, `11/S2b`, `11/S2c`, `11/S2d`, `11/S3`, `11/S4`
+- `11/S5`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18`, `12/M1`, `12/M2`, `14/A1`
+- `14/A2`, `14/A4`, `15/L1`, `15/L2`, `17/F1`, `17/F13`, `19/G20`, `20/N0`, `24/W0`
+- `24/W11`, `24/W12`, `36/Q1`, `36/Q2`, `36/Q3`
 
 ### M1
 
 - `11/S7`, `11/S8`, `11/S9`, `11/S10`, `11/S11`, `11/S12a`, `11/S13`, `12/M3`, `12/M4`
 - `12/M5`, `12/M6`, `12/M7`, `12/M7a`, `12/M8`, `12/M9`, `12/M10`, `12/M11`, `12/M12`
-- `12/M13`, `12/M14`, `12/M15`, `13/T1`, `13/T2`, `13/T3`, `13/T4`, `13/T5`, `13/T6`
-- `13/T7`, `13/T8`, `13/T13a`, `19/G1`, `19/G2`, `22/D0`, `23/V1`, `23/V2`, `26/U1`
-- `26/U2`, `26/U3`, `26/U4`, `26/U5`, `26/U16`
+- `12/M13`, `12/M14`, `12/M15`, `12/M16`, `12/M17`, `13/T1`, `13/T2`, `13/T3`, `13/T4`
+- `13/T5`, `13/T6`, `13/T7`, `13/T8`, `13/T13a`, `13/T16`, `19/G1`, `19/G2`, `22/D0`
+- `23/V1`, `23/V2`, `26/U1`, `26/U2`, `26/U3`, `26/U4`, `26/U5`, `26/U16`, `36/Q4`
+- `36/Q25`
 
 ### M2
 
-- `10/P5a`, `11/S6`, `11/S12`, `13/T9`, `13/T10`, `13/T12`, `13/T14`, `14/A3`, `14/A4a`
-- `14/A5`, `14/A6`, `14/A7`, `14/A8`, `14/A9`, `14/A10`, `14/A11`, `14/A12`, `15/L3`
-- `15/L4`, `15/L5`, `15/L6`, `15/L7`, `15/L8`, `15/L9`, `15/L10`, `15/L11`, `15/L12`
-- `15/L13`, `15/L14`, `16/C1`, `16/C2`, `16/C3`, `16/C4`, `16/C5`, `16/C6`, `16/C7`
-- `17/F2`, `17/F3`, `17/F4`, `17/F5`, `17/F6`, `17/F7`, `17/F10`, `17/F11`, `18/W0`
-- `18/W3a`, `18/W3c`, `19/G9a`, `20/N1a`, `20/N2a`, `20/N5a`, `22/D1`, `22/D5`, `23/V3`
-- `23/V6`, `26/U6`, `26/U7`, `26/U8`, `26/U9`, `26/U13`, `26/U15`, `26/U16a`, `29/MC1`
+- `10/P5a`, `11/S6`, `11/S8a`, `11/S12`, `11/S21`, `11/S24`, `13/T9`, `13/T10`, `13/T12`
+- `13/T14`, `13/T17`, `14/A3`, `14/A4a`, `14/A5`, `14/A6`, `14/A7`, `14/A8`, `14/A9`
+- `14/A10`, `14/A11`, `14/A12`, `14/A13`, `14/A14`, `14/A16`, `14/A19`, `15/L3`, `15/L4`
+- `15/L5`, `15/L6`, `15/L7`, `15/L8`, `15/L9`, `15/L10`, `15/L11`, `15/L12`, `15/L13`
+- `15/L14`, `15/L26`, `16/C1`, `16/C2`, `16/C3`, `16/C4`, `16/C5`, `16/C6`, `16/C7`
+- `17/F2`, `17/F3`, `17/F4`, `17/F5`, `17/F6`, `17/F7`, `17/F10`, `17/F11`, `17/F12`
+- `18/W0`, `18/W3a`, `18/W3c`, `19/G9a`, `19/G21`, `19/G22`, `19/G23`, `20/N1a`, `20/N2a`
+- `20/N5a`, `22/D1`, `22/D5`, `23/V3`, `23/V6`, `26/U6`, `26/U7`, `26/U8`, `26/U9`
+- `26/U13`, `26/U15`, `26/U16a`, `26/U17`, `29/MC1`, `34/C1`, `34/C2`, `34/C3`, `35/S1`
+- `35/S2`, `35/S3`, `35/S4`, `35/S5`, `35/S6`, `35/S7`, `35/S8`, `35/S9`, `35/S9a`
+- `35/S10`, `35/S11`, `35/S12`, `35/S13`, `35/S22`, `35/S23`, `35/S25`, `36/Q6`
 
 ### M3a
 
-- `15/L5a`, `15/L25`, `17/F9`, `18/T1`, `18/T2`, `18/T3`, `18/T4`, `18/T5`, `18/T6`
-- `18/T7`, `18/T8`, `18/W1a`, `18/W1b`, `18/W1c`, `18/W2a`, `18/W2b`, `18/W2c`, `18/W2d`
-- `18/W2e`, `18/W3b`, `18/W5`, `23/V4`, `23/V5`, `23/V7`, `23/V8`, `26/U4a`, `26/U8a`
-- `26/U10`, `26/U11`, `26/U16b`, `27/K1`, `27/K1a`, `27/K2`, `27/K3`, `27/K4`, `27/K5`
-- `27/K6`, `27/K7`, `27/K8`, `27/K11`, `27/K13`, `31/A1`, `31/A2`, `31/A3`, `31/A4`
-- `31/A5`, `31/A6`, `31/A7`, `31/A8`, `31/A9`, `31/A10`, `31/B1`, `31/B2`, `31/B3`
+- `15/L5a`, `15/L25`, `15/L27`, `16/C16`, `16/C17`, `16/C18`, `16/C19`, `17/F9`, `18/T1`
+- `18/T2`, `18/T3`, `18/T4`, `18/T5`, `18/T6`, `18/T7`, `18/T8`, `18/T22`, `18/T23`
+- `18/T25`, `18/W1a`, `18/W1b`, `18/W1c`, `18/W2a`, `18/W2b`, `18/W2c`, `18/W2d`, `18/W2e`
+- `18/W3b`, `18/W5`, `23/V4`, `23/V5`, `23/V7`, `23/V8`, `26/U4a`, `26/U8a`, `26/U10`
+- `26/U11`, `26/U16b`, `27/K1`, `27/K1a`, `27/K2`, `27/K3`, `27/K4`, `27/K5`, `27/K6`
+- `27/K7`, `27/K8`, `27/K11`, `27/K13`, `31/A1`, `31/A2`, `31/A3`, `31/A4`, `31/A5`
+- `31/A6`, `31/A7`, `31/A8`, `31/A9`, `31/A10`, `31/A11`, `31/B1`, `31/B2`, `31/B3`
 - `31/B4`, `31/B5`, `32/A1a`, `32/A1b`, `32/A2a`, `32/A2b`, `32/A3a`, `32/A3b`, `32/A3c`
-- `32/A3d`, `32/A4`
+- `32/A3d`, `32/A4`, `33/M1`, `33/M3`, `33/M4`, `33/M5`, `33/M6`, `34/C4`, `34/C5`
+- `34/C6`, `34/C7`, `34/C8`, `34/C9`, `35/S6a`, `35/S6b`, `35/S14`, `35/S15`, `35/S15a`
+- `36/Q8`, `36/Q9`
 
 ### M3b
 
-- `15/L15`, `15/L15a`, `15/L15b`, `15/L15c`, `15/L16`, `15/L17`, `15/L17a`, `15/L17b`, `15/L18`
-- `15/L18a`, `15/L18b`, `15/L20`, `15/L22`, `16/C8`, `16/C9`, `16/C10`, `16/C11`, `16/C13`
-- `26/U16c`, `29/MC8`, `29/MC8a`, `29/MC8b`, `29/MC8c`, `29/MC8d`, `29/MC8e`, `29/MC8f`, `29/MC8g`
-- `29/MC8h`, `29/MC9`, `29/MC10`, `29/MC10a`, `29/MC11`, `29/MC11a`, `29/MC11b`, `29/MC11c`, `29/MC11d`
-- `29/MC16`, `30/H1`, `30/H2`, `30/H3`, `30/H4`, `30/H5`, `30/H6`, `30/H8`
-- `30/H33`
+- `14/A17`, `15/L15`, `15/L15a`, `15/L15b`, `15/L15c`, `15/L16`, `15/L17`, `15/L17a`, `15/L17b`
+- `15/L18`, `15/L18a`, `15/L18b`, `15/L20`, `15/L22`, `16/C8`, `16/C9`, `16/C10`, `16/C11`
+- `16/C13`, `26/U16c`, `29/MC8`, `29/MC8a`, `29/MC8b`, `29/MC8c`, `29/MC8d`, `29/MC8e`, `29/MC8f`
+- `29/MC8g`, `29/MC8h`, `29/MC9`, `29/MC10`, `29/MC10a`, `29/MC11`, `29/MC11a`, `29/MC11b`, `29/MC11c`
+- `29/MC11d`, `29/MC16`, `30/H1`, `30/H2`, `30/H3`, `30/H4`, `30/H5`, `30/H6`, `30/H8`
+- `30/H33`, `34/C10`, `34/C11`, `34/C12`, `35/S16`, `36/Q10`
 
 ### M4
 
-- `02/S2`, `15/L19`, `15/L23`, `15/L24`, `16/C12`, `17/F8`, `17/F11a`, `18/T9`, `18/T10`
-- `18/T11`, `18/T12`, `18/T13`, `18/T14a`, `18/T14b`, `18/T14c`, `18/T18`, `18/T19`, `18/T20`
-- `18/T21`, `18/W6`, `19/G3`, `19/G4`, `19/G4a`, `19/G5`, `19/G6`, `19/G7`, `19/G8`
-- `19/G9`, `19/G10`, `19/G11`, `19/G12`, `19/G13`, `19/G15`, `19/G16`, `19/G16a`, `19/G16b`
-- `19/G16c`, `19/G16d`, `19/G18`, `19/G19`, `25/X1`, `25/X2`, `25/X3`, `25/X4`, `25/X5`
-- `25/X6`, `25/X7`, `25/X7a`, `25/X7b`, `25/X7c`, `25/X7d`, `25/X7e`, `25/X7f`, `25/X7g`
-- `25/X7h`, `27/K9`, `28/R0`, `28/R1`, `28/R2`, `28/R3`, `28/R4`, `28/R5`, `28/R5a`
-- `28/R5b`, `28/R6`, `28/R7`, `28/R8`, `28/R12`, `29/MC2`, `29/MC2a`, `29/MC2b`, `29/MC2c`
-- `29/MC3`, `29/MC4`, `29/MC5`, `29/MC5a`, `29/MC5b`, `29/MC6`, `29/MC6a`, `29/MC6b`, `29/MC7`
-- `29/MC12`, `29/MC12a`, `29/MC13`, `29/MC14`, `29/MC14a`, `29/MC14c`, `29/MC15`, `29/MC16a`, `29/MC17`, `29/MC17a`
-- `31/B6`, `31/B7`, `31/S1a`, `31/S1b`, `31/S2`
+- `02/S2`, `03/X10`, `15/L19`, `15/L23`, `15/L24`, `16/C12`, `17/F8`, `17/F11a`, `18/T9`
+- `18/T10`, `18/T11`, `18/T12`, `18/T13`, `18/T14a`, `18/T14b`, `18/T14c`, `18/T18`, `18/T19`
+- `18/T20`, `18/T21`, `18/T27`, `18/W6`, `19/G3`, `19/G4`, `19/G4a`, `19/G5`, `19/G6`
+- `19/G7`, `19/G8`, `19/G9`, `19/G10`, `19/G11`, `19/G12`, `19/G13`, `19/G15`, `19/G16`
+- `19/G16a`, `19/G16b`, `19/G16c`, `19/G16d`, `19/G18`, `19/G19`, `19/G24`, `25/X1`, `25/X2`
+- `25/X3`, `25/X4`, `25/X5`, `25/X6`, `25/X7`, `25/X7a`, `25/X7b`, `25/X7c`, `25/X7d`
+- `25/X7e`, `25/X7f`, `25/X7g`, `25/X7h`, `27/K9`, `28/R0`, `28/R1`, `28/R2`, `28/R3`
+- `28/R4`, `28/R5`, `28/R5a`, `28/R5b`, `28/R6`, `28/R7`, `28/R8`, `28/R12`, `28/R13`
+- `29/MC2`, `29/MC2a`, `29/MC2b`, `29/MC2c`, `29/MC3`, `29/MC4`, `29/MC5`, `29/MC5a`, `29/MC5b`
+- `29/MC6`, `29/MC6a`, `29/MC6b`, `29/MC7`, `29/MC12`, `29/MC12a`, `29/MC13`, `29/MC14`, `29/MC14a`
+- `29/MC14c`, `29/MC15`, `29/MC16a`, `29/MC17`, `29/MC17a`, `29/MC18`, `31/B6`, `31/B7`, `31/S1a`
+- `31/S1b`, `31/S2`, `31/S3`, `33/M8`, `33/M9`, `33/M11`, `33/M12`, `33/M13`, `33/M14`
+- `33/M18`, `33/M20`, `33/M29`, `34/C13`, `35/S17`, `35/S18`, `35/S24`, `36/Q11`, `36/Q12`
+- `36/Q13`, `36/Q28`
 
 ### M5a
 
-- `20/N1`, `20/N2`, `20/N3`, `20/N4`, `29/MC12b`
+- `10/P8a`, `10/P9`, `20/N1`, `20/N2`, `20/N3`, `20/N4`, `29/MC12b`, `36/Q14`, `36/Q15`
+- `36/Q27`
 
 ### M5b
 
-- `10/P8`, `20/N5`, `20/N6`, `20/N7`, `20/N8`, `20/N9`, `20/N10`, `20/N11`, `20/N14`
-- `20/N15`, `20/N17`, `29/MC12c`, `29/MC12d`, `29/MC14b`, `29/MC16b`, `32/A5`
+- `10/P8`, `12/M18`, `20/N5`, `20/N6`, `20/N7`, `20/N8`, `20/N9`, `20/N10`, `20/N11`
+- `20/N14`, `20/N15`, `20/N17`, `20/N18`, `20/N19`, `23/V12`, `29/MC12c`, `29/MC12d`, `29/MC14b`
+- `29/MC16b`, `32/A5`
 
 ### M5c
 
@@ -251,30 +319,35 @@ Each area package is listed once, under the milestone in which the package is sc
 
 ### M5
 
-- `13/T11`, `13/T15`, `18/T15a`, `18/T15b`, `18/T15c`, `18/T17a`, `18/T17b`, `18/W4`, `19/G14`
-- `21/S1`, `21/S2`, `21/S3`, `21/S4`, `21/S5`, `21/S6`, `21/S7`, `21/S8`, `23/V9`
-- `26/U8b`, `26/U12`, `26/U16d`, `27/K10`, `28/R9`, `28/R11`, `28/R11b`, `31/B8a`, `31/B8b`
-- `31/B9a`, `31/B9b`, `31/B9c`
+- `13/T11`, `13/T15`, `18/T15a`, `18/T15b`, `18/T15c`, `18/T15d`, `18/T17a`, `18/T17b`, `18/W4`
+- `19/G14`, `21/S1`, `21/S2`, `21/S3`, `21/S4`, `21/S5`, `21/S6`, `21/S7`, `21/S8`
+- `21/S9`, `23/V9`, `26/U8b`, `26/U12`, `26/U16d`, `27/K10`, `27/K14`, `28/R9`, `28/R11`
+- `28/R11b`, `31/B8a`, `31/B8b`, `31/B9a`, `31/B9b`, `31/B9c`, `31/B10`, `33/M22`, `33/M23`
+- `34/C15`, `35/S19`, `36/Q16`
 
 ### M6
 
 - `22/D-b1`, `22/D-b2`, `22/D2a`, `22/D2b`, `22/D3a`, `22/D3b`, `22/D4a`, `22/D4b`, `22/D6`
-- `22/D7`, `22/D8`, `22/D9`, `22/D10`, `22/D11`, `22/D12`, `22/D13`, `26/U14`, `26/U16e`
-- `27/K8a`, `28/R8a`, `28/R10`, `29/MC15a`, `29/MC15b`, `29/MC15c`, `29/MC15d`, `29/MC15e`, `30/H21`
-- `30/H21a`, `30/H21b`, `30/H22`, `30/H23`, `30/H24`, `30/H25`, `30/H25a`, `30/H26`, `30/H27`
-- `30/H28`, `30/H29`, `30/H35`
+- `22/D7`, `22/D8`, `22/D9`, `22/D10`, `22/D11`, `22/D12`, `22/D13`, `22/D14`, `26/U14`
+- `26/U16e`, `27/K8a`, `28/R8a`, `28/R10`, `29/MC15a`, `29/MC15b`, `29/MC15c`, `29/MC15d`, `29/MC15e`
+- `30/H21`, `30/H21a`, `30/H21b`, `30/H22`, `30/H23`, `30/H24`, `30/H25`, `30/H25a`, `30/H26`
+- `30/H27`, `30/H28`, `30/H29`, `30/H35`, `32/A7`, `33/M24`, `35/S20`, `36/Q18`, `36/Q26`
+- `37/E1`, `37/E2`
 
 ### M7
 
-- `10/P9`, `13/T13b`, `13/T15a`, `19/G14a`, `21/S9`, `21/S10`, `21/S11`, `21/S12`, `21/S13`, `21/S14`
-- `21/S15a`, `21/S15b`, `21/S16`, `21/S17`, `25/X8`, `30/H11`, `30/H13`, `30/H15`, `30/H16`
-- `30/H16a`, `30/H17`, `30/H18`, `30/H19`, `30/H20`, `30/H34`
+- `13/T13b`, `13/T15a`, `19/G14a`, `21/S10`, `21/S11`, `21/S12`, `21/S13`, `21/S14`, `21/S15a`
+- `21/S15b`, `21/S16`, `21/S17`, `25/X8`, `30/H11`, `30/H13`, `30/H15`, `30/H16`, `30/H16a`
+- `30/H17`, `30/H18`, `30/H19`, `30/H20`, `30/H34`, `33/M25`, `33/M26`, `34/C16`, `35/S21`
+- `36/Q19`, `36/Q20`, `36/Q21`
 
 ### M8
 
-- `15/L21`, `18/T16`, `19/G17`, `23/V10`, `23/V11`, `24/W1`, `24/W2`, `24/W3`, `24/W4`
-- `24/W5`, `24/W6`, `24/W7`, `24/W8`, `24/W9`, `24/W10`, `27/K12`, `28/R11a`, `30/H12`
-- `30/H14`, `30/H30a`, `30/H30b`, `30/H32`
+- `13/T18`, `14/A20`, `15/L21`, `17/F14`, `18/T16`, `18/T28`, `18/T29`, `19/G17`, `20/N22`
+- `21/S18`, `23/V10`, `23/V11`, `24/W1`, `24/W2`, `24/W3`, `24/W4`, `24/W5`, `24/W6`
+- `24/W7`, `24/W8`, `24/W9`, `24/W10`, `24/W13`, `24/W14`, `24/W15`, `27/K12`, `28/R11a`
+- `30/H12`, `30/H14`, `30/H30a`, `30/H30b`, `30/H32`, `33/M30`, `34/C17`, `34/C18`, `36/Q22`
+- `37/E3`
 
 ## Tracks
 
@@ -325,6 +398,8 @@ Rules for running tracks, taken from what works in tmux-controller's own develop
 Area 30 uses the existing tracks. The contract track reviews history references and firing records. The agent track owns file capture and shell measurements. The team track owns reactive dispatch and speculative jobs. The surface track owns client views. Changes to broker and sandbox code go through the safety track.
 
 ## If a milestone slips: what to cut, in order
+
+**The calendar is no reason to cut** (owner, 2026-12-14: "years is fine"; [05](05-decisions.md#answered-on-2026-12-14) N42). The order below is kept for one case only: something is found that cannot be made to work, and a milestone must still end. Lateness alone gives nothing up.
 
 The owner asked for all of it, so nothing here is cut by this plan. This is the order in which to give things up when time must be saved, argued by the planning partner (`partner/roadmap-notes.md`); each item can come back as a point release. The alternative scope is put to the owner in [05](05-decisions.md) O12.
 

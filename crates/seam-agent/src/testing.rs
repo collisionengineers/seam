@@ -11,16 +11,15 @@
 // what the workspace forbids outside tests.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::missing_panics_doc)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::future::Future;
 
 use seam_base::{Incarnation, NodeId, ThreadId};
 use seam_proto::item::{ItemId, ItemKind, Origin, User};
 
 use crate::error::Error;
-use crate::journal::{Call, Journal, Prepared, Record, Reply};
+use crate::journal::{Journal, Prepared, Record, Reply};
 use crate::operation::Operation;
-use crate::tree::{Applied, Committed, Thread, Threads};
 
 /// Runs a future to its end without a runtime: the journal's futures are
 /// ready at the first poll. One that is not is polled again, up to a thousand
@@ -30,12 +29,11 @@ use crate::tree::{Applied, Committed, Thread, Threads};
 pub fn block_on<F: Future>(future: F) -> F::Output {
     use std::task::{Context, Poll, Waker};
     const POLLS: usize = 1_000;
-    let mut future = std::pin::pin!(future);
+    let mut future = Box::pin(future);
     let mut context = Context::from_waker(Waker::noop());
     for _ in 0..POLLS {
-        match future.as_mut().poll(&mut context) {
-            Poll::Ready(output) => return output,
-            Poll::Pending => std::thread::yield_now(),
+        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
         }
     }
     panic!("a future did not complete in {POLLS} polls: it waits for a wake that nothing gives");
@@ -152,7 +150,15 @@ impl<J: Journal> Journal for Faulty<J> {
 /// part of the contract; an implementation passes the suite when each returns
 /// without a panic.
 pub mod conformance {
-    use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use seam_base::ThreadId;
+
+    use super::{Fault, Faulty, Keyed, at, block_on, branch, fork, say, start, thread};
+    use crate::error::Error;
+    use crate::journal::{Call, Journal, Prepared};
+    use crate::operation::Operation;
+    use crate::tree::{Applied, Committed, Thread, Threads};
 
     /// The journal counts a thread's revisions, one per record that changes
     /// it, answers with them and carries them in every record read back; the

@@ -107,7 +107,7 @@ Two small fixes close issues against merged M1 work, and one package carries the
 | 12/M17 (M1) | Carry portable working directories through pane creation (#79) · 1 day | mux, sys | 12/M7, 24/W11 | Round-trip non-UTF names and a different host syntax. Fail unmappable execution without changing the working directory. |
 | 12/M18 (M5b) | Mix local and remote pane subscriptions in one layout · 3 days | mux, client, node | 20/N18, 12/M10, 13/T6 | Three nodes, one slow client, relay switch and remote focus loss. Assert source-owned size, current screen, input receipt, missing display events and no replayed keystrokes. |
 
-M2's two-clients exit check ([04](../04-roadmap.md#m2--the-native-agent-parallel-track-from-m0)): two clients on one pane, a guest CLI in the pane and a sandboxed tool command; sizes, input order and frame skipping; needs M9, M10 and M11 with `13/T6` and `14/A5`.
+M2's two-clients exit check ([04](../04-roadmap.md#m2--the-native-agent--parallel-track-from-m0)): two clients on one pane, a guest CLI in the pane and a sandboxed tool command; sizes, input order and frame skipping; needs M9, M10 and M11 with `13/T6` and `14/A5`.
 
 ## Tests
 

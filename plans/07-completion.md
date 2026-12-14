@@ -54,7 +54,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 
 | Step | Package | What | Needs | State |
 |---|---|---|---|---|
-| 1 | `02/B1` | Issue #35, defined in [02](../02-repo-and-toolchain.md#build-capacity-02b1) | — | in review #70 |
+| 1 | `02/B1` | Issue #35, defined in 02: the `xtask` wrapper lock, cache setup and the jobs cap, and the written statement that direct Cargo is not admitted | — | in review #70 |
 | 1 | `02/B2` | Survey native dependencies and cost across all candidate stacks for O3 | — |  |
 | 1 | `02/B3` | Fetch pinned sources and verify revisions with `cargo xtask refs` | — |  |
 | 1 | `02/B6` | Assign every pinned cargo tool in 02 its owner issue and installation check | — |  |
@@ -119,7 +119,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | Step | Package | What | Needs | State |
 |---|---|---|---|---|
 | 1 | `11/S7` | Store typed node keys and credential handles behind a protected backend with disjoint namespaces | `11/S1`, `11/S2a` |  |
-| 1 | `11/S8` | Node log, metrics and offline `seam doctor` with the machine checks from [02](../02-repo-and-toolchain.md) and store checks | `11/S3` |  |
+| 1 | `11/S8` | Node log, metrics and offline `seam doctor` with the machine checks from 02 and store checks | `11/S3` |  |
 | 1 | `11/S9` | systemd user service: `seam node install` | `11/S1` |  |
 | 1 | `11/S10` | Snapshot traits and the CI registration check | `11/S2` |  |
 | 1 | `12/M3` | `seam-vt::screen` part 1: cursor, SGR full, EL/ED/ICH/DCH/IL/DL/ECH/SU/SD, DECSTBM, origin, autowrap, reverse index, tabs, charset graphics | `12/M2` |  |
@@ -182,7 +182,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `17/F6` | Baseline sandbox (M2): Landlock, seccomp, namespaces where available, network `none`/`all`, profile from capabilities, the probe | `17/F1` |  |
 | 1 | `20/N1a` | Local device identity, protected key storage and fingerprints for Windows and the Linux node | `11/S7` |  |
 | 1 | `22/D1` | `seam-client` on Windows: reuses the connection, reconnect and mirrors of `13/T1` | `13/T1`, `10/P4` |  |
-| 1 | `29/MC1` | Spike: compare official `rmcp` and our own Rust implementation behind our interface, informed by the O3 dependency survey in [02](../02-repo-and-toolc | — |  |
+| 1 | `29/MC1` | Spike: compare official `rmcp` and our own Rust implementation behind our interface, informed by the O3 dependency survey in 02 | — |  |
 | 1 | `35/S1` | Isolate locked project custody and private unlock in a helper separate from node credentials, including on headless hosts | `11/S7` |  |
 | 1 | `35/S9` | Match registered raw, escaped and encoded values across chunks or suppress unsupported output | `11/S7` |  |
 | 2 | `11/S6` | Recovery scan with the table above as test cases | `11/S5`, `12/M13`, `14/A3` |  |
@@ -389,7 +389,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 3 | `15/L15b` | Runtime model discovery from compatible or gateway lists | `15/L15a`, `17/F3` |  |
 | 3 | `15/L17b` | Login commands for key entry, status and revoke | `15/L11`, `15/L17`, `15/L17a`, `17/F3` |  |
 | 3 | `15/L18b` | Cross-process coalescing and two-node custody | `15/L18a` |  |
-| 3 | `16/C10` | The one-turn experiment ([04](../04-roadmap.md) spike) | `16/C9` |  |
+| 3 | `16/C10` | The one-turn experiment (04 spike) | `16/C9` |  |
 | 3 | `16/C13` | Budgets: settings load and reload time, SDK size, extension call latency | `16/C9` |  |
 | 3 | `29/MC8b` | Client legacy Streamable HTTP and old SSE fallback | `29/MC8`, `17/F3` |  |
 | 3 | `30/H3` | Before- and after-image hooks for normal file tools | `30/H2`, `14/A3`, `14/A4a`, `17/F3`, `17/F6` |  |
@@ -409,7 +409,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 6 | `30/H6` | Native undo action and coverage labels | `30/H5`, `30/H33`, `26/U1`, `26/U9` |  |
 | 7 | `16/C11` | MCP profile handoff to guest launch configuration and the completed command and mention pickers | `16/C4`, `29/MC8e`, `26/U7`, `26/U8` |  |
 | 7 | `29/MC8f` | Client subscriptions, caching and refresh | `29/MC8e` |  |
-| 7 | `29/MC8h` | Optional roots and sampling for old servers, conditional on [05](../05-decisions.md#open-now) N10 | `29/MC8e`, `17/F3` |  |
+| 7 | `29/MC8h` | Optional roots and sampling for old servers, conditional on 05 N10 | `29/MC8e`, `17/F3` |  |
 | 7 | `29/MC9` | Client forms and links in the terminal inbox | `29/MC8e`, `17/F5`, `26/U9` |  |
 | 7 | `29/MC11b` | Headless/client login command | `29/MC11a`, `15/L17b`, `17/F3` |  |
 | 7 | `35/S16` | Protect history and extensions | `35/S15`, `16/C8`, `29/MC8e`, `30/H3`, `29/MC8`, `29/MC11` |  |
@@ -425,13 +425,13 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 
 | Step | Package | What | Needs | State |
 |---|---|---|---|---|
-| 1 | `02/S2` | `cargo xtask tasks-import`, validate the [package tables and milestone lists](../README.md#package-tables-and-milestone-lists), then import through th | `31/A2`, `02/B9` |  |
+| 1 | `02/S2` | `cargo xtask tasks-import`, validate the package tables and milestone lists, then import through the board protocol, keyed by package id and idempoten | `31/A2`, `02/B9` |  |
 | 1 | `15/L19` | Per-provider subscription switches and qualification rules | `15/L17b`, `15/L18a` |  |
 | 1 | `17/F8` | Full sandbox (M4): network allow-list through the node's proxy with its own name resolution | `17/F6` |  |
 | 1 | `18/T9` | YAML/JSON discovery, templates, validation and trust. | `18/T2`, `16/C2`, `16/C4` |  |
 | 1 | `18/T13` | Survey, resource/load snapshots and 11’s doctor integration | `18/T3`, `17/F7`, `11/S8` |  |
 | 1 | `18/T14a` | Profile and skill catalogue administration over 16’s config loader. | `18/T2`, `16/C4` |  |
-| 1 | `19/G3` | Legacy role manifests, seat fixtures and plugin operation mapping for [29](29-mcp.md). | `19/G1`, `16/C11`, `18/T1`, `18/T4`, `18/T6` |  |
+| 1 | `19/G3` | Legacy role manifests, seat fixtures and plugin operation mapping for 29. | `19/G1`, `16/C11`, `18/T1`, `18/T4`, `18/T6` |  |
 | 1 | `25/X1` | Freeze invocation, scope and response fixtures, roots and origin IDs. | `10/P6` |  |
 | 1 | `28/R0` | Spike, toolkit on Android | `22/D0` |  |
 | 1 | `29/MC2` | Legacy server stdio and lifecycle | `29/MC8a`, `17/F3` |  |
@@ -469,7 +469,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 3 | `25/X5` | Workflow import and archive/board conversion. | `25/X3`, `18/T6`, `18/T9` |  |
 | 3 | `28/R2` | The overview screen with "needs you" first | `28/R1`, `23/V1` |  |
 | 3 | `29/MC2b` | Modern server HTTP and stdio on the same endpoints | `29/MC2a`, `29/MC8c`, `17/F3` |  |
-| 3 | `29/MC2c` | Optional 2024 HTTP+SSE server, conditional on [05](../05-decisions.md#open-now) N9 | `29/MC2a` |  |
+| 3 | `29/MC2c` | Optional 2024 HTTP+SSE server, conditional on 05 N9 | `29/MC2a` |  |
 | 4 | `18/T14c` | Owned-resource findings, cleanup and external terminal setup compatibility | `18/T11`, `18/T13`, `18/W2a` |  |
 | 4 | `18/T19` | Pause and resume a run with durable attempt state | `18/T18` |  |
 | 4 | `18/T20` | Mid-run input through the approval inbox | `18/T18`, `17/F5` |  |
@@ -537,7 +537,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 10 | `33/M14` | Check the actual integration result and record one outcome with residual work and authenticated next actions | `33/M12`, `33/M6`, `18/T23`, `18/T27`, `18/T21`, `31/A11`, `33/M13` |  |
 | 10 | `36/Q28` | Exercise the agent and client performance budgets on real paths including live idle timers | `36/Q25`, `13/T14`, `15/L14`, `16/C13`, `25/X7h` |  |
 | 11 | `17/F11a` | Repeat F11's independent adversarial review with full network rules, then fix or record accepted findings | `17/F11`, `17/F8`, `35/S17`, `19/G4`, `29/MC12`, `29/MC18`, `35/S24`, `35/S25` |  |
-| 11 | `31/S2` | Run [06](../06-build-process.md) as repository workflow data on the generic runner | `18/T9`, `18/T10`, `27/K4`, `31/S1a`, `31/S1b`, `02/S2`, `33/M14`, `33/M18`, `18/W6`, `02/B11`, `18/W2c`, `33/M6` |  |
+| 11 | `31/S2` | Run 06 as repository workflow data on the generic runner | `18/T9`, `18/T10`, `27/K4`, `31/S1a`, `31/S1b`, `02/S2`, `33/M14`, `33/M18`, `18/W6`, `02/B11`, `18/W2c`, `33/M6` |  |
 | 11 | `33/M20` | Show pending checks and revision-bound decisions on the phone | `33/M14`, `28/R5a`, `28/R5b` |  |
 | 11 | `33/M29` | Recover a lost lead from the run ID under a new epoch with no inherited approvals | `33/M11`, `18/T7`, `33/M14`, `18/T19` |  |
 | 11 | `36/Q11` | Repeat role, vendor and MCP checks on version changes with independent evidence | `19/G24`, `29/MC18`, `03/X7`, `35/S17`, `36/Q10`, `18/T25`, `33/M5` |  |
@@ -568,8 +568,8 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `20/N6` | Coordinator persistence and authenticated endpoint publication | `20/N2` |  |
 | 1 | `20/N8` | TCP/TLS relay identity, bounded routing and quotas | `20/N0`, `20/N2` |  |
 | 1 | `20/N10` | Journal-backed outbox/inbox, unsettled-key retention and receipts | `20/N4`, `18/T4` |  |
-| 1 | `20/N15` | Staged signed update and safe reconnect, after the signing-key decision in [05](../05-decisions.md) O10 | `20/N4`, `11/S6`, `36/Q15`, `11/S13`, `36/Q27`, `10/P9` |  |
-| 1 | `29/MC12c` | Opt-in HTTPS resource endpoint for unpaired hosts, conditional on [05](../05-decisions.md#open-now) N11 | `29/MC12a`, `29/MC12b`, `17/F3` |  |
+| 1 | `20/N15` | Staged signed update and safe reconnect, after the signing-key decision in 05 O10 | `20/N4`, `11/S6`, `36/Q15`, `11/S13`, `36/Q27`, `10/P9` |  |
+| 1 | `29/MC12c` | Opt-in HTTPS resource endpoint for unpaired hosts, conditional on 05 N11 | `29/MC12a`, `29/MC12b`, `17/F3` |  |
 | 2 | `20/N7` | Snapshot, revisioned deltas, bounded coordinator resume | `20/N6` |  |
 | 2 | `20/N9` | Peer-secure relay adapter, stream fallback and path switch | `20/N4`, `20/N8` |  |
 | 2 | `29/MC14b` | Events webhook delivery | `29/MC14`, `29/MC12c`, `17/F3`, `17/F8` |  |
@@ -643,7 +643,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `22/D2a` | Terminal view, drawing: glyph atlas, cells, cursor, wide and combining characters, colour, rate control | `22/D0`, `12/M10` |  |
 | 1 | `22/D3a` | Agent view: block renderer, markdown, code highlight, diff, images, folds, selection across blocks | `22/D0`, `14/A9` |  |
 | 1 | `22/D9` | Mesh connection, node list, network map, the connect view | `20/N4`, `20/N8`, `20/N9`, `20/N14`, `26/U12` |  |
-| 1 | `29/MC15a` | Conditional browser host page and scoped loopback bridge, subject to [05](../05-decisions.md#open-now) N13 | `29/MC15`, `17/F3` |  |
+| 1 | `29/MC15a` | Conditional browser host page and scoped loopback bridge, subject to 05 N13 | `29/MC15`, `17/F3` |  |
 | 1 | `30/H21` | Rule schema and first-open discovery | `16/C1`, `16/C2`, `16/C3`, `26/U1`, `17/F3`, `17/F6` |  |
 | 1 | `30/H35` | Node action handler table from the shared registry | `26/U1`, `17/F3`, `17/F5` |  |
 | 1 | `32/A7` | Support the owner’s multi-file page with relative assets under a bounded, versioned manifest | `32/A3b`, `32/A3d`, `35/S15` |  |
@@ -664,7 +664,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 4 | `30/H23` | End-to-end cause, caps, spending and dry run | `30/H22`, `27/K13`, `17/F9` |  |
 | 4 | `30/H26` | Verified exit and bounded pane match events | `30/H22`, `12/M11`, `12/M12`, `23/V7` |  |
 | 5 | `22/D7` | Pane wall and the diff view | `22/D2a`, `22/D6` |  |
-| 5 | `22/D10` | After the release-signing decision in [05](../05-decisions.md) O10, package the Windows installer and signed updater with rollback through the release | `22/D4b`, `36/Q15` |  |
+| 5 | `22/D10` | After the release-signing decision in 05 O10, package the Windows installer and signed updater with rollback through the release verifier | `22/D4b`, `36/Q15` |  |
 | 5 | `22/D11` | Accessibility: keyboard reaches everything | `22/D6` |  |
 | 5 | `22/D13` | Artifacts: the card, the question panel in the app, *Open* showing the page in the separate browser | `22/D5`, `22/D6`, `32/A3a`, `32/A3b`, `32/A3c`, `20/N17` |  |
 | 5 | `22/D-b1` | Desktop board and ticket panels | `31/A7`, `31/A8`, `22/D6`, `22/D8` |  |

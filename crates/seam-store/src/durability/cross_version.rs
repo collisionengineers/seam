@@ -13,7 +13,7 @@ use crate::{CallKey, KeyedCall};
 const RETENTION: u64 = 4_000_000_000;
 
 /// A version 1 record as `0c65f15` wrote it.
-const V1_LINE: &str = concat!(
+pub(super) const V1_LINE: &str = concat!(
     "1 00000089 fb550b9f ",
     r#"{"seq":1,"incarnation":5,"time":1000,"events":[{"seq":1,"time":1000,"#,
     r#""object":"thread-1","kind":"change","payload":{"a":[1,2,null,"x"]}}]}"#,
@@ -21,7 +21,7 @@ const V1_LINE: &str = concat!(
 );
 
 /// A version 2 record: the checksum covers the version byte and the JSON.
-const V2_LINE: &str = concat!(
+pub(super) const V2_LINE: &str = concat!(
     "2 00000117 29cd596f ",
     r#"{"seq":2,"incarnation":5,"time":1000,"events":[{"seq":2,"time":1000,"#,
     r#""object":"thread-1","kind":"change","payload":{"b":true}}],"call":{"key":"request-1","#,
@@ -34,7 +34,7 @@ fn v2_result() -> Value {
     json!({"n": 3.7416573867739413, "receipt": 17, "z": null})
 }
 
-fn call(key: &str, fingerprint: &str, result: Value) -> KeyedCall {
+pub(super) fn call(key: &str, fingerprint: &str, result: Value) -> KeyedCall {
     KeyedCall {
         scope: CallKey {
             key: key.to_owned(),
@@ -47,7 +47,7 @@ fn call(key: &str, fingerprint: &str, result: Value) -> KeyedCall {
 }
 
 /// A record at the fixtures' time, keyed or not.
-fn record(seq: u64, call: Option<KeyedCall>) -> Record {
+pub(super) fn record(seq: u64, call: Option<KeyedCall>) -> Record {
     Record {
         seq,
         incarnation: 5,
@@ -109,7 +109,7 @@ fn keyed_records(home: &Home, key: &str) -> Vec<Record> {
         .collect()
 }
 
-fn mixed_prefix() -> Vec<u8> {
+pub(super) fn mixed_prefix() -> Vec<u8> {
     [V1_LINE, V2_LINE].concat().into_bytes()
 }
 
@@ -267,7 +267,7 @@ fn every_torn_prefix_of_a_version_one_and_of_a_version_two_record_is_cut_off() {
 }
 
 /// One complete line of the third record with its version token replaced.
-fn line_with_version(version: &[u8], keyed: bool) -> Vec<u8> {
+pub(super) fn line_with_version(version: &[u8], keyed: bool) -> Vec<u8> {
     let original = journal::encode(&record(
         3,
         keyed.then(|| call("request-2", "sha256:def", json!(1))),
@@ -362,7 +362,7 @@ fn malformed_versions_start_read_only_and_every_repair_path_refuses_them() {
 
         let damage = assert_read_only(&home, &home.records_before_tail(), &name);
         assert!(
-            damage.reason == "invalid format version" || damage.reason == "missing format version",
+            damage.reason == "invalid format version",
             "{name}: {}",
             damage.reason
         );
@@ -581,7 +581,7 @@ fn keyed_life(home: &Home, told: &mut Told, lose_replies: bool) {
 /// was answered is still there and replays with its sequence and result; a key
 /// that was not answered is either replayed from a durable record or committed
 /// once; in every case a key names one record.
-fn settle_keys(home: &Home, disk: &mut Disk, told: &Told, allow_read_only_repair: bool) {
+fn settle_keys(home: &Home, disk: &mut Disk, told: &mut Told, allow_read_only_repair: bool) {
     disk.run(None, || {
         if allow_read_only_repair
             && let Opened::ReadOnly(store) =
@@ -589,7 +589,7 @@ fn settle_keys(home: &Home, disk: &mut Disk, told: &Told, allow_read_only_repair
         {
             let mut prefix = Vec::new();
             store.scan(|record| prefix.push(record)).unwrap();
-            for (key, seq, _) in told {
+            for (key, seq, _) in told.iter() {
                 assert!(
                     prefix.iter().any(|record| record.seq == *seq
                         && record
@@ -601,13 +601,15 @@ fn settle_keys(home: &Home, disk: &mut Disk, told: &Told, allow_read_only_repair
             }
             assert!(repair(&home.journal()).unwrap().is_some());
         }
-        retry_all(home, told);
+        retry_all(home, &mut *told);
     });
     disk.power_cut(false);
-    disk.run(None, || retry_all(home, told));
+    disk.run(None, || retry_all(home, &mut *told));
 }
 
-fn retry_all(home: &Home, told: &Told) {
+/// Retries every key, checks everything told so far, and adds every answer it
+/// gets to `told`: the power cut that follows must not take any of them back.
+fn retry_all(home: &Home, told: &mut Told) {
     let replies = commit(
         home,
         KEYS.iter()
@@ -632,7 +634,7 @@ fn retry_all(home: &Home, told: &Told) {
         assert_eq!(records.len(), 1, "{key} names {} records", records.len());
         assert_eq!(reply.seq, records[0].seq, "{key}");
     }
-    for (key, seq, result) in told {
+    for (key, seq, result) in told.iter() {
         let reply = same[KEYS.iter().position(|(name, _)| name == key).unwrap()]
             .as_ref()
             .unwrap();
@@ -644,6 +646,13 @@ fn retry_all(home: &Home, told: &Told) {
     }
     for reply in other {
         assert!(matches!(reply, Err(Error::KeyReused)), "{reply:?}");
+    }
+    for ((key, _), reply) in KEYS.iter().zip(same) {
+        let reply = reply.as_ref().unwrap();
+        let answer = ((*key).to_owned(), reply.seq, result_of(key));
+        if !told.contains(&answer) {
+            told.push(answer);
+        }
     }
     // The journal's own two frozen records are untouched at its head.
     let records = home.records();
@@ -686,7 +695,12 @@ fn keyed_calls_are_exactly_once_across_sync_and_reply_failures() {
                         "{context:?}, lost replies {lose_replies}: the fault was not reached"
                     );
                     end(&mut disk, ending);
-                    settle_keys(&home, &mut disk, &told, ending == Ending::ReorderedPowerCut);
+                    settle_keys(
+                        &home,
+                        &mut disk,
+                        &mut told,
+                        ending == Ending::ReorderedPowerCut,
+                    );
                 }
             }
         }
@@ -696,6 +710,6 @@ fn keyed_calls_are_exactly_once_across_sync_and_reply_failures() {
         home.disk()
             .run(None, || keyed_workload(&home, &mut told, lose_replies));
         assert_eq!(told.len(), if lose_replies { 0 } else { 4 });
-        retry_all(&home, &told);
+        retry_all(&home, &mut told);
     }
 }

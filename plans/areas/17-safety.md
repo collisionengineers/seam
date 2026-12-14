@@ -223,7 +223,7 @@ An escape suite that grows with every finding and runs in CI. Property tests on 
 
 ## Documentation
 
-`docs/concepts/safety.md` (the three things and how they fit), `docs/reference/modes.md`, `docs/reference/rules.md`, `docs/guides/approvals.md`, `docs/internals/sandbox.md` (what is enforced by what, and what is not). Built-in skill for leads: what a child can and cannot be given, outward actions are opt-in.
+`docs/concepts/safety.md` (the three things and how they fit), `docs/src/reference/modes.md`, `docs/src/reference/rules.md`, `docs/src/guides/approvals.md`, `docs/internals/sandbox.md` (what is enforced by what, and what is not). Built-in skill for leads: what a child can and cannot be given, outward actions are opt-in.
 
 ## Risks and open questions
 

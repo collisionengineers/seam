@@ -14,7 +14,7 @@ No dates. The unit is the work package (one agent, one worktree, one to three da
 
 ## Gates: prove these before building on them
 
-The reviews asked for three proofs before the architecture is frozen. Each ends with a written record in `docs/decisions/` with its measurements. If one fails, the plan changes there and not six milestones later. A gate passed by a prototype proves the design, not the product: each also names the production packages whose own checks must pass later.
+The reviews asked for three proofs before the architecture is frozen. Each ends with a written record in `docs/src/decisions/` with its measurements. If one fails, the plan changes there and not six milestones later. A gate passed by a prototype proves the design, not the product: each also names the production packages whose own checks must pass later.
 
 | Gate | Proves | Packages | When | If it fails |
 |---|---|---|---|---|

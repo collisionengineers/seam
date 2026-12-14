@@ -131,7 +131,7 @@ Packages target one agent/worktree for 1–3 days; split larger work and retain 
 
 ## Documentation
 
-Write `docs/concepts/network-identity.md`, `docs/concepts/mesh.md`, `docs/guides/pair-a-device.md`, `docs/guides/run-coordinator-relay.md`, `docs/guides/named-ports.md`, `docs/guides/node-update.md`, and generated network reference. Help and the connect view explain the grants (four, and the artifacts grant of `N17`), matching words, route state, actionable errors, receipt status and offline recovery ([03](../03-documentation.md), [26](26-interaction-design.md)).
+Write `docs/concepts/network-identity.md`, `docs/concepts/mesh.md`, `docs/src/guides/pair-a-device.md`, `docs/src/guides/run-coordinator-relay.md`, `docs/src/guides/named-ports.md`, `docs/src/guides/node-update.md`, and generated network reference. Help and the connect view explain the grants (four, and the artifacts grant of `N17`), matching words, route state, actionable errors, receipt status and offline recovery ([03](../03-documentation.md), [26](26-interaction-design.md)).
 
 ## Risks and open questions
 

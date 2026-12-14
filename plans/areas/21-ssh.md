@@ -134,7 +134,7 @@ Each package is one agent/worktree for 1–3 days. Split a package if its intero
 
 ## Documentation
 
-Write `docs/concepts/ssh-and-mesh-identity.md`, `docs/guides/ssh-hosts.md`, `docs/guides/node-add.md`, `docs/guides/ssh-server.md`, `docs/guides/ssh-forwards.md`, `docs/guides/ssh-recording.md` and generated SSH method/command reference. Help and the connect view explain host verification, account mapping, bootstrap partial states, plain-language fixes and connection-loss semantics ([03](../03-documentation.md), [26](26-interaction-design.md)).
+Write `docs/concepts/ssh-and-mesh-identity.md`, `docs/src/guides/ssh-hosts.md`, `docs/src/guides/node-add.md`, `docs/src/guides/ssh-server.md`, `docs/src/guides/ssh-forwards.md`, `docs/src/guides/ssh-recording.md` and generated SSH method/command reference. Help and the connect view explain host verification, account mapping, bootstrap partial states, plain-language fixes and connection-loss semantics ([03](../03-documentation.md), [26](26-interaction-design.md)).
 
 ## Risks and open questions
 

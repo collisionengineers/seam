@@ -116,7 +116,7 @@ A request for an object that lives on another node is forwarded over the mesh li
 
 ### Where it lives
 
-`seam-proto`: types, both framings, codecs, schema export, the error enum, a small typed client and server skeleton (dispatch tables) with no I/O. `xtask schema` writes `docs/reference/protocol/*.json` and the method reference; CI fails if they are stale.
+`seam-proto`: types, both framings, codecs, schema export, the error enum, a small typed client and server skeleton (dispatch tables) with no I/O. `xtask schema` writes `docs/src/reference/protocol/*.json` and the method reference; CI fails if they are stale.
 
 ### Added with the completion plan (2026-12-14)
 
@@ -155,7 +155,7 @@ Property tests for every codec (encode/decode round trip, arbitrary bytes never 
 
 ## Documentation
 
-`docs/reference/protocol/` (generated: every method, event, type, error), `docs/concepts/protocol.md` (framing, hello, attach, idempotency, compatibility rules: written from this plan), `docs/guides/writing-a-client.md` with the test client as the example.
+`docs/src/reference/protocol/` (generated: every method, event, type, error), `docs/concepts/protocol.md` (framing, hello, attach, idempotency, compatibility rules: written from this plan), `docs/src/guides/writing-a-client.md` with the test client as the example.
 
 ## Risks and open questions
 

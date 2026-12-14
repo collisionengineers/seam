@@ -110,7 +110,7 @@ The partner proposed `egui` with input methods as the risk to test first; my exp
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
-| D0 (M1) | **Toolkit spike** (starts in M1), one small app per candidate, each its own package of one to three days: D0a `gpui`, D0b `iced`, D0c `egui` (D0d `slint` only if the "all Rust" answer allows its markup). Each: one terminal pane from a real node, one transcript, one composer, one docked split; the measurements and checks of the table above, on the Windows machine | spike branch | 10/P7 | a written comparison in `docs/decisions/` with the numbers; the owner picks with our recommendation. Record which candidates can build for Android and start a debug app there, and why any candidate is ruled out; R0 tests the surviving toolkits on the owner's phone |
+| D0 (M1) | **Toolkit spike** (starts in M1), one small app per candidate, each its own package of one to three days: D0a `gpui`, D0b `iced`, D0c `egui` (D0d `slint` only if the "all Rust" answer allows its markup). Each: one terminal pane from a real node, one transcript, one composer, one docked split; the measurements and checks of the table above, on the Windows machine | spike branch | 10/P7 | a written comparison in `docs/src/decisions/` with the numbers; the owner picks with our recommendation. Record which candidates can build for Android and start a debug app there, and why any candidate is ruled out; R0 tests the surviving toolkits on the owner's phone |
 | D1 (M2) | `seam-client` on Windows: reuses the connection, reconnect and mirrors of `13/T1`; builds and runs its tests on Windows in CI | client | 13/T1, 10/P4 | the same e2e suite passes with the client on Windows against a node on Linux |
 | D2a (M6) | Terminal view, drawing: glyph atlas, cells, cursor, wide and combining characters, colour, rate control | desktop, vt | D0, 12/M10, `22/D5` | the bench traces replay with grids identical to the terminal client's, and rendered images match reference images within a tolerance (catches missing glyphs and wrong shaping, which grid equality cannot); 24 panes at once hold frame rate |
 | D2b (M6) | Terminal view, input: keys, mouse, selection, copy and paste, scrollback by range | desktop, client | D2a | the key and mouse matrix of the terminal client passes through the app; selection across wrapped lines copies the right text |
@@ -137,7 +137,7 @@ View models are tested in `seam-client` without a GUI (items in, blocks out: sna
 
 ## Documentation
 
-`docs/guides/desktop.md` (install, pair, daily use), `docs/reference/desktop-keys.md`, `docs/decisions/desktop-toolkit.md` (the spike's result), `docs/internals/client-view-models.md`.
+`docs/src/guides/desktop.md` (install, pair, daily use), `docs/src/reference/desktop-keys.md`, `docs/src/decisions/desktop-toolkit.md` (the spike's result), `docs/internals/client-view-models.md`.
 
 ## Risks and open questions
 

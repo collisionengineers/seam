@@ -168,7 +168,7 @@ The fake provider drives everything in the default run: conversations are data f
 
 ## Documentation
 
-`docs/concepts/agent.md` (thread, turn, item, state, queues), `docs/reference/tools.md` (generated from tool schemas), `docs/guides/exec.md`, `docs/internals/loop.md` and `commit-rules.md`. Built-in skill for agents: "how your shell works" (it is a pane; background commands; reading other panes).
+`docs/concepts/agent.md` (thread, turn, item, state, queues), `docs/src/reference/tools.md` (generated from tool schemas), `docs/src/guides/exec.md`, `docs/internals/loop.md` and `commit-rules.md`. Built-in skill for agents: "how your shell works" (it is a pane; background commands; reading other panes).
 
 ## Risks and open questions
 

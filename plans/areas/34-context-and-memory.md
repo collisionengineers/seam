@@ -132,7 +132,7 @@ The first two rows test the compiler and admission with fixtures. C3 checks the 
 
 ## Documentation
 
-Write `docs/concepts/context.md`, `docs/guides/explain-a-request.md`, `docs/guides/project-lessons.md` and `docs/internals/context-revocation.md`. Include the corrected-format example, a denied passage, a stale index, a partial purge and the limits of exported copies. Update `lead-a-team`, `delegate`, `safety-and-approvals` and the built-in context help. Generate command, method, tool, event and setting references with [03](../03-documentation.md).
+Write `docs/concepts/context.md`, `docs/src/guides/explain-a-request.md`, `docs/src/guides/project-lessons.md` and `docs/internals/context-revocation.md`. Include the corrected-format example, a denied passage, a stale index, a partial purge and the limits of exported copies. Update `lead-a-team`, `delegate`, `safety-and-approvals` and the built-in context help. Generate command, method, tool, event and setting references with [03](../03-documentation.md).
 
 ## Risks and open questions
 

@@ -140,7 +140,7 @@ Each row of "The ways agents work together" is a scripted scenario on the fake p
 
 ## Documentation
 
-`docs/guides/working-together.md` (for people: what agents can pass each other and how to see it), `docs/reference/attachments.md` (generated from the types). Built-in skill text `assets/skills/working-together.md` for agents: when to attach instead of naming a path, how to ask for a review, when to claim.
+`docs/src/guides/working-together.md` (for people: what agents can pass each other and how to see it), `docs/src/reference/attachments.md` (generated from the types). Built-in skill text `assets/skills/working-together.md` for agents: when to attach instead of naming a path, how to ask for a review, when to claim.
 
 ## Risks and open questions
 

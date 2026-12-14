@@ -78,6 +78,7 @@ fn person_result() -> HelloResult {
             max_message_bytes: 1_048_576,
             max_streams: 128,
             max_subscriptions: 512,
+            max_requests: 64,
             key_retention_seconds: hello::DEFAULT_KEY_RETENTION_SECONDS,
         },
     }
@@ -93,7 +94,7 @@ const BEFORE_CAPABILITY_SET: &str = concat!(
 const AFTER_CAPABILITY_SET: &str = concat!(
     r#""client":"cli_00000000000000ab_2_5","#,
     r#""limits":{"max_frame_bytes":262144,"max_json_depth":64,"max_message_bytes":1048576,"#,
-    r#""max_streams":128,"max_subscriptions":512,"key_retention_seconds":86400}}"#,
+    r#""max_streams":128,"max_subscriptions":512,"max_requests":64,"key_retention_seconds":86400}}"#,
 );
 
 /// `{ protocol, node: {id, name, version, build}, capabilities: [..],
@@ -219,7 +220,7 @@ fn the_codes_are_stable() {
     let codes = concat!(
         r#"["protocol_error","stalled","version_mismatch","invalid_params","method_not_found","#,
         r#""unsupported","permission_denied","not_found","conflict","key_reused","#,
-        r#""dedupe_window_expired","limit_exceeded","input_leased","budget_exceeded","#,
+        r#""dedupe_window_expired","limit_exceeded","would_block","input_leased","budget_exceeded","#,
         r#""rebuilding","store_fault","outcome_unknown","internal"]"#,
     );
     assert_eq!(json(&ErrorCode::KNOWN), codes);
@@ -239,8 +240,15 @@ fn with_data<D: ErrorData>(message: &str, data: &D) -> Error {
 /// `{id, error:{code, message, data}}`: the `error` object.
 #[test]
 fn error_object() {
-    let error = with_data("the task changed", &ConflictData { rev: 7 });
-    let wire = r#"{"code":"conflict","message":"the task changed","data":{"rev":7}}"#;
+    let error = with_data(
+        "the task changed",
+        &ConflictData {
+            object: "task".into(),
+            rev: 7,
+        },
+    );
+    let wire =
+        r#"{"code":"conflict","message":"the task changed","data":{"object":"task","rev":7}}"#;
     assert_eq!(json(&error), wire);
     assert_eq!(parse::<Error>(wire), error);
     assert_eq!(error.to_string(), "conflict: the task changed");
@@ -256,7 +264,7 @@ fn error_object() {
 /// never both: so no code that needs data can be built without it.
 #[test]
 fn every_code_has_one_way_to_be_built() {
-    let plain: [fn(&'static str) -> Error; 14] = [
+    let plain: [fn(&'static str) -> Error; 15] = [
         Error::protocol_error,
         Error::stalled,
         Error::invalid_params,
@@ -264,6 +272,7 @@ fn every_code_has_one_way_to_be_built() {
         Error::permission_denied,
         Error::not_found,
         Error::key_reused,
+        Error::would_block,
         Error::dedupe_window_expired,
         Error::input_leased,
         Error::budget_exceeded,
@@ -412,6 +421,7 @@ fn each_limit_kind_names_a_field_of_limits() {
         max_message_bytes: 1,
         max_streams: 1,
         max_subscriptions: 1,
+        max_requests: 64,
         key_retention_seconds: 1,
     };
     let fields: serde_json::Value = parse(&json(&limits));

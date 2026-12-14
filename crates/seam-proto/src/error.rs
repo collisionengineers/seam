@@ -47,6 +47,8 @@ open_enum! {
         DedupeWindowExpired = "dedupe_window_expired",
         /// A limit stated in `hello` was exceeded. The connection stays.
         LimitExceeded = "limit_exceeded",
+        /// A local queue is full. Retry after the writer makes progress.
+        WouldBlock = "would_block",
         /// A person holds the pane's input lease.
         InputLeased = "input_leased",
         /// The budget does not allow the request.
@@ -121,6 +123,7 @@ without_data! {
     permission_denied = PermissionDenied,
     not_found = NotFound,
     key_reused = KeyReused,
+    would_block = WouldBlock,
     dedupe_window_expired = DedupeWindowExpired,
     input_leased = InputLeased,
     budget_exceeded = BudgetExceeded,
@@ -200,6 +203,8 @@ macro_rules! error_data {
 /// The `data` of `conflict`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ConflictData {
+    /// The object whose revision failed the comparison.
+    pub object: String,
     /// The object's current revision.
     pub rev: u64,
 }
@@ -209,7 +214,8 @@ error_data!(ConflictData = Conflict);
 /// The `data` of `unsupported`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct UnsupportedData {
-    /// The required capabilities the receiver does not know.
+    /// A prefix of the unknown requirements. The encoded list contents are
+    /// bounded to 142 bytes, so this may be empty even on a rejection.
     pub requires: Vec<Capability>,
 }
 
@@ -237,6 +243,8 @@ open_enum! {
         Streams = "max_streams",
         /// Subscriptions on one connection.
         Subscriptions = "max_subscriptions",
+        /// Requests awaiting a response in one direction.
+        Requests = "max_requests",
     }
 }
 

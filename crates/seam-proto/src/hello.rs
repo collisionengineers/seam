@@ -30,6 +30,23 @@ pub const PROTOCOL: ProtocolVersion = ProtocolVersion { major: 1, minor: 0 };
 /// credit ("Framing").
 pub const MIN_FRAME_BYTES: u64 = 14;
 
+/// Space for the largest automatic error response, including a full-width ID.
+pub const MIN_MESSAGE_BYTES: u64 = 256;
+
+/// The four containers of an unsupported-feature reply, through its list.
+pub const MIN_JSON_DEPTH: u64 = 4;
+
+/// One envelope and up to 127 nested containers in a typed JSON body.
+pub const MAX_JSON_DEPTH: u64 = 128;
+
+/// Maximum requests in flight in each direction, also the default for an
+/// older hello that omits this field.
+pub const MAX_REQUESTS: u64 = 64;
+
+fn default_requests() -> u64 {
+    MAX_REQUESTS
+}
+
 /// The largest frame, in bytes; larger payloads are split ("Framing").
 pub const MAX_FRAME_BYTES: u64 = 256 * 1024;
 
@@ -194,14 +211,17 @@ pub struct NodeInfo {
 pub struct Limits {
     /// The largest frame, in bytes; at least [`MIN_FRAME_BYTES`].
     pub max_frame_bytes: u64,
-    /// The deepest nesting of a JSON message.
+    /// The deepest nesting of a JSON message, 4 through 128 inclusive.
     pub max_json_depth: u64,
-    /// The largest JSON message, in bytes.
+    /// The largest JSON message, at least 256 bytes.
     pub max_message_bytes: u64,
     /// The most streams open on one connection.
     pub max_streams: u64,
     /// The most subscriptions on one connection.
     pub max_subscriptions: u64,
+    /// Requests in flight per direction, 1 through 64 inclusive.
+    #[serde(default = "default_requests")]
+    pub max_requests: u64,
     /// How long ordinary RPC idempotency keys are remembered, in seconds.
     ///
     /// After this window, a retry is evaluated as a new call and may commit
@@ -210,17 +230,26 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// Whether these limits can carry the protocol's frames.
+    /// Whether these limits can carry frames and automatic error responses.
     ///
     /// # Errors
     ///
-    /// `invalid_params` if `max_frame_bytes` is below [`MIN_FRAME_BYTES`].
+    /// `invalid_params` if any advertised bound is outside the supported range.
     pub fn accept(&self) -> Result<(), Error> {
         if self.max_frame_bytes < MIN_FRAME_BYTES {
             return Err(Error::invalid_params(format!(
                 "max_frame_bytes is {}, below the minimum of {MIN_FRAME_BYTES}",
                 self.max_frame_bytes
             )));
+        }
+        if self.max_message_bytes < MIN_MESSAGE_BYTES {
+            return Err(Error::invalid_params("max_message_bytes below 256"));
+        }
+        if !(MIN_JSON_DEPTH..=MAX_JSON_DEPTH).contains(&self.max_json_depth) {
+            return Err(Error::invalid_params("max_json_depth outside 4..=128"));
+        }
+        if !(1..=MAX_REQUESTS).contains(&self.max_requests) {
+            return Err(Error::invalid_params("max_requests outside 1..=64"));
         }
         Ok(())
     }

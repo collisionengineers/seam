@@ -296,8 +296,7 @@ impl Mux {
     ///
     /// # Errors
     ///
-    /// `invalid_params` if `limits.max_frame_bytes` is below
-    /// [`crate::hello::MIN_FRAME_BYTES`].
+    /// `invalid_params` if [`Limits::accept`] refuses the limits.
     pub fn new(side: Side, limits: &Limits) -> Result<Self, Error> {
         limits.accept()?;
         let mut mux = Self {
@@ -327,8 +326,7 @@ impl Mux {
     ///
     /// # Errors
     ///
-    /// `invalid_params`, with nothing changed, if `limits.max_frame_bytes` is
-    /// below [`crate::hello::MIN_FRAME_BYTES`].
+    /// `invalid_params`, with nothing changed, if [`Limits::accept`] fails.
     pub fn set_limits(&mut self, limits: &Limits) -> Result<(), Error> {
         limits.accept()?;
         let max_payload = max_payload(limits.max_frame_bytes)?;
@@ -858,6 +856,7 @@ mod tests {
             max_message_bytes: 4096,
             max_streams: 4,
             max_subscriptions: 4,
+            max_requests: 64,
             key_retention_seconds: 1,
         }
     }

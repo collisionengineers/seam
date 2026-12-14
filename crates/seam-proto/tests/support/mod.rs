@@ -17,6 +17,7 @@ pub fn limits() -> Limits {
         max_message_bytes: 1000,
         max_streams: 4,
         max_subscriptions: 4,
+        max_requests: 64,
         key_retention_seconds: 1,
     }
 }

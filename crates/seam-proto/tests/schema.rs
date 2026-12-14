@@ -9,6 +9,7 @@ use seam_proto::hello::{
     Capability, ClientInfo, ClientKind, HelloParams, HelloResult, Identity, Limits, NodeInfo,
     Permission, ProtocolVersion, Token,
 };
+use seam_proto::message::{Failure, Notification, Request, Success};
 use seam_proto::{
     ConflictData, Cursor, Error, ErrorCode, LimitData, LimitKind, UnsupportedData,
     VersionMismatchData,
@@ -109,19 +110,40 @@ fn structs() {
         schema::<NodeInfo>()["$defs"]["Name"]["pattern"],
         schema::<seam_base::Name>()["pattern"]
     );
-    all_required::<Limits>(&[
+    let required = [
         "max_frame_bytes",
         "max_json_depth",
         "max_message_bytes",
         "max_streams",
         "max_subscriptions",
         "key_retention_seconds",
-    ]);
+    ];
+    let mut properties = required.to_vec();
+    properties.push("max_requests");
+    object::<Limits>(&properties, &required);
     object::<Error>(&["code", "message", "data"], &["code", "message"]);
-    all_required::<ConflictData>(&["rev"]);
+    all_required::<ConflictData>(&["object", "rev"]);
     all_required::<UnsupportedData>(&["requires"]);
     all_required::<VersionMismatchData>(&["protocol"]);
     all_required::<LimitData>(&["limit", "max"]);
+}
+
+#[test]
+fn envelopes_require_even_a_nullable_body() {
+    object::<Request<Option<u64>>>(
+        &["id", "method", "requires", "params"],
+        &["id", "method", "params"],
+    );
+    all_required::<Notification<Option<u64>>>(&["method", "params"]);
+    all_required::<Success<Option<u64>>>(&["id", "result"]);
+    all_required::<Failure>(&["id", "error"]);
+    let schema = schema::<Success<Option<u64>>>();
+    assert!(
+        schema["properties"]["result"]["type"]
+            .as_array()
+            .is_some_and(|types| types.iter().any(|t| t == "null")),
+        "{schema}"
+    );
 }
 
 /// A stream's number travels in control messages.

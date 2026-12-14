@@ -797,26 +797,92 @@ fn store_pending(
         .and_then(|()| files::sync_directory(directory))
 }
 
+/// Whether a `repair.pending` that was found describes a repair that is over:
+/// every segment verifies, every set-aside copy is in its final place, no
+/// staging file is left and the damaged segment is already cut.
+fn is_stale(pending: &PendingRepair) -> Result<bool, Error> {
+    let Some(directory) = pending
+        .damaged
+        .as_ref()
+        .map(|target| &target.segment_path)
+        .or_else(|| pending.later.first().map(|target| &target.segment_path))
+        .and_then(|path| path.parent())
+    else {
+        return Ok(false);
+    };
+    if journal::inspect(directory, |_| {}).is_err() {
+        return Ok(false);
+    }
+    let mut finished = true;
+    for (staging, final_path) in pending
+        .damaged
+        .iter()
+        .map(|target| (&target.staging_path, &target.final_path))
+        .chain(
+            pending
+                .later
+                .iter()
+                .map(|target| (&target.staging_path, &target.final_path)),
+        )
+    {
+        finished &= !files::exists(staging)? && files::exists(final_path)?;
+    }
+    if finished && let Some(target) = &pending.damaged {
+        let backup = files::read(&target.final_path)?;
+        let current = files::read(&target.segment_path)?;
+        let cut = usize::try_from(target.offset).unwrap_or(usize::MAX);
+        // Still cuttable: the segment is the original or its cut, and longer
+        // than the cut.
+        finished &= !(backup.starts_with(&current) && current.len() > cut);
+    }
+    Ok(finished)
+}
+
 fn finish_repair(
     directory: &Path,
     pending_path: &Path,
     pending: PendingRepair,
     is_retry: bool,
 ) -> Result<Option<Repaired>, Error> {
+    if is_retry && is_stale(&pending)? {
+        // The repair is over and only its file is left: remove it, durably, and
+        // change nothing else.
+        files::remove(pending_path)?;
+        files::sync_directory(directory)?;
+        let set_aside = pending
+            .damaged
+            .iter()
+            .map(|target| target.final_path.clone())
+            .chain(pending.later.iter().map(|target| target.final_path.clone()))
+            .collect();
+        return Ok(Some(Repaired {
+            report: pending.report.into_report(),
+            set_aside,
+        }));
+    }
     if !pending.later.is_empty() {
         let mut moved = Vec::new();
         let mut move_error = None;
         for item in &pending.later {
-            let step = if files::exists(&item.segment_path)? {
+            // A name that is taken is never overwritten. If the staging or the
+            // set-aside copy exists, this step was done before: what lies at the
+            // segment's name now is a newer segment, and it stays.
+            let done_before =
+                files::exists(&item.staging_path)? || files::exists(&item.final_path)?;
+            let step = if !done_before && files::exists(&item.segment_path)? {
                 files::rename(&item.segment_path, &item.staging_path)
-            } else if is_retry && files::exists(&item.staging_path)? {
+            } else if is_retry
+                && files::exists(&item.staging_path)?
+                && !files::exists(&item.segment_path)?
+            {
                 files::rename(&item.staging_path, &item.segment_path)
                     .and_then(|()| files::rename(&item.segment_path, &item.staging_path))
             } else {
                 Ok(())
             };
             match step {
-                Ok(()) => moved.push(item),
+                Ok(()) if !done_before || is_retry => moved.push(item),
+                Ok(()) => {}
                 Err(error) => {
                     move_error = Some(error);
                     break;
@@ -839,40 +905,61 @@ fn finish_repair(
         } else {
             files::read(&target.final_path)?
         };
-        let mut file = AppendFile::open(&target.segment_path)?;
-        file.truncate(target.offset)?;
-        let synced = if is_retry {
-            file.rewrite().and_then(|()| file.sync())
-        } else {
-            file.sync()
-        };
-        if let Err(error) = synced {
-            // Restore the original bytes visibly if the process is still alive
-            // so inspection and retry continue to observe the un-synced state.
-            let _ = file.truncate(0).and_then(|()| file.append(&backup));
-            return Err(error.into());
+        // The offset is used only where the bytes are still the damage it was
+        // written for: the segment is the original or its cut, and nothing else.
+        // Anything appended since (commits a node acknowledged) is kept.
+        let current = files::read(&target.segment_path)?;
+        let cut = usize::try_from(target.offset).unwrap_or(usize::MAX);
+        if backup.starts_with(&current) && current.len() >= cut {
+            let mut file = AppendFile::open(&target.segment_path)?;
+            file.truncate(target.offset)?;
+            let synced = if is_retry {
+                file.rewrite().and_then(|()| file.sync())
+            } else {
+                file.sync()
+            };
+            if let Err(error) = synced {
+                // Restore the original bytes visibly if the process is still alive
+                // so inspection and retry continue to observe the un-synced state.
+                let _ = file.truncate(0).and_then(|()| file.append(&backup));
+                return Err(error.into());
+            }
         }
     }
 
     let pending_bytes = files::read(pending_path)?;
     let mut set_aside = Vec::new();
-    let mut finalized: Vec<(&Path, &Path)> = Vec::new();
+    let mut finalized: Vec<(&Path, PathBuf)> = Vec::new();
     let mut finalize_error = None;
 
-    let all_targets = pending
-        .damaged
-        .iter()
-        .map(|d| (d.staging_path.as_path(), d.final_path.as_path()))
-        .chain(
-            pending
-                .later
-                .iter()
-                .map(|l| (l.staging_path.as_path(), l.final_path.as_path())),
-        );
-
-    for (staging, final_path) in all_targets {
+    let mut targets = Vec::new();
+    if let Some(target) = &pending.damaged {
+        targets.push((
+            &target.segment_path,
+            &target.staging_path,
+            &target.final_path,
+        ));
+    }
+    for target in &pending.later {
+        targets.push((
+            &target.segment_path,
+            &target.staging_path,
+            &target.final_path,
+        ));
+    }
+    for (segment_path, staging, final_path) in targets {
+        let mut destination = final_path.clone();
         let step = if files::exists(staging)? {
-            files::rename(staging, final_path)
+            if !files::exists(final_path)? {
+                files::rename(staging, final_path)
+            } else if files::read(staging)? == files::read(final_path)? {
+                // Its own earlier result: nothing to set aside twice.
+                files::remove(staging)
+            } else {
+                // Another file has the name: take a new one, overwrite nothing.
+                destination = free_pair(segment_path)?.1;
+                files::rename(staging, &destination)
+            }
         } else if is_retry && files::exists(final_path)? {
             files::rename(final_path, staging).and_then(|()| files::rename(staging, final_path))
         } else {
@@ -880,8 +967,8 @@ fn finish_repair(
         };
         match step {
             Ok(()) => {
-                finalized.push((staging, final_path));
-                set_aside.push(final_path.to_owned());
+                finalized.push((staging.as_path(), destination.clone()));
+                set_aside.push(destination);
             }
             Err(error) => {
                 finalize_error = Some(error);
@@ -897,8 +984,10 @@ fn finish_repair(
 
     if let Err(error) = finished {
         for (staging, final_path) in finalized.into_iter().rev() {
-            if files::exists(final_path).unwrap_or(false) {
-                let _ = files::rename(final_path, staging);
+            if files::exists(&final_path).unwrap_or(false)
+                && !files::exists(staging).unwrap_or(true)
+            {
+                let _ = files::rename(&final_path, staging);
             }
         }
         if !files::exists(pending_path).unwrap_or(false) {

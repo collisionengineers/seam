@@ -93,65 +93,122 @@ fn a_repair_that_was_started_is_finished_before_anything_is_written() {
     );
 }
 
+/// The index of `repair`'s final directory sync, the one that makes the removal
+/// of `repair.pending` durable, and the number of operations when it fails.
+fn last_sync(harm: Harm) -> (usize, usize) {
+    let (home, _) = harmed(harm);
+    let trace = home.disk().run(None, || {
+        repair(&home.journal()).unwrap();
+    });
+    let last = trace.len() - 1;
+    assert_eq!(trace[last].0, Operation::SyncDirectory);
+    assert_eq!(trace[last - 1].0, Operation::Remove);
+    let (home, _) = harmed(harm);
+    let trace = home.disk().run(Some((last, Fault::Fail)), || {
+        assert!(repair(&home.journal()).is_err());
+    });
+    let tail: Vec<_> = trace[last + 1..].iter().map(|entry| entry.0).collect();
+    assert!(tail.contains(&Operation::Rename), "{tail:?}");
+    (last, trace.len())
+}
+
+/// A node that starts, if it can, and acknowledges commits. With a
+/// `repair.pending` in sight it cannot: it starts read-only.
+pub(super) fn node(home: &Home, disk: &mut Disk, ledger: &mut Ledger) {
+    if !pending_exists(home) {
+        disk.run(None, || {
+            assert!(life(home, ledger, &[(2, false), (1, false)]));
+        });
+    }
+}
+
+/// After the power cut: finish what is found, and check that every commit that
+/// was acknowledged is in the journal and every byte that was taken out of it
+/// is in a file set aside.
+fn finish_and_check(
+    home: &Home,
+    disk: &mut Disk,
+    ledger: &Ledger,
+    before: &BTreeMap<String, Vec<u8>>,
+    prefix: &[Record],
+    context: &str,
+) {
+    disk.power_cut(false);
+    if examine(&home.journal()).unwrap().is_some() {
+        disk.run(None, || {
+            repair(&home.journal()).unwrap_or_else(|error| panic!("{context}: {error}"));
+        });
+        disk.power_cut(false);
+    }
+    assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
+    let records = home.records();
+    assert_eq!(records[..prefix.len()], *prefix, "{context}");
+    ledger.check(home, &records);
+    assert_nothing_destroyed(home, before, context);
+}
+
 #[test]
 fn repair_pending_is_only_ever_written_whole() {
-    let last = {
-        let (home, _) = harmed(Harm::BadChecksum);
-        let trace = home.disk().run(None, || {
-            repair(&home.journal()).unwrap();
-        });
-        let last = trace.len() - 1;
-        assert_eq!(trace[last].0, Operation::SyncDirectory);
-        assert_eq!(trace[last - 1].0, Operation::Remove);
-        last
-    };
-    // The final directory sync fails: the rollback puts `repair.pending` back.
-    let rollback = {
-        let (home, _) = harmed(Harm::BadChecksum);
-        let trace = home.disk().run(Some((last, Fault::Fail)), || {
-            assert!(repair(&home.journal()).is_err());
-        });
-        let tail: Vec<_> = trace[last + 1..].iter().map(|entry| entry.0).collect();
-        assert!(tail.contains(&Operation::Rename), "{tail:?}");
-        trace.len()
-    };
-    for at in last + 1..rollback {
-        for fault in FAULTS {
-            for ending in ENDINGS_OF_A_STOP {
-                let context = format!("rollback step {at} {fault:?} {ending:?}");
-                let (home, prefix) = harmed(Harm::BadChecksum);
-                let before = contents(&home);
-                let mut disk = home.disk();
-                disk.run_faults(&[(last, Fault::Fail), (at, fault)], || {
-                    assert!(repair(&home.journal()).is_err(), "{context}");
-                });
-                end(&mut disk, ending);
-                // Whatever `repair.pending` there is can be read, and the repair
-                // can be finished.
-                let mut out = String::new();
-                run_repair(&home.journal(), false, &mut out)
-                    .unwrap_or_else(|error| panic!("{context}: {error}"));
-                disk.run(None, || {
-                    repair(&home.journal()).unwrap_or_else(|error| panic!("{context}: {error}"));
-                });
-                disk.power_cut(false);
-                // A retry that found the visible journal healthy cannot know
-                // that the removal of `repair.pending` was not yet durable; the
-                // cut shows the repair again, and it finishes then.
-                if examine(&home.journal()).unwrap().is_some() {
-                    disk.run(None, || {
-                        assert!(
-                            repair(&home.journal())
-                                .unwrap_or_else(|error| panic!("{context}: {error}"))
-                                .is_some()
-                        );
+    for harm in [Harm::BadChecksum, Harm::MissingSegment] {
+        let (last, end_of_rollback) = last_sync(harm);
+        for at in last + 1..end_of_rollback {
+            for fault in FAULTS {
+                for ending in ENDINGS_OF_A_STOP {
+                    let context = format!("{harm:?}: rollback step {at} {fault:?} {ending:?}");
+                    let (home, prefix) = harmed(harm);
+                    let before = contents(&home);
+                    let mut disk = home.disk();
+                    disk.run_faults(&[(last, Fault::Fail), (at, fault)], || {
+                        assert!(repair(&home.journal()).is_err(), "{context}");
                     });
-                    disk.power_cut(false);
+                    end(&mut disk, ending);
+                    // Whatever `repair.pending` there is can be read, and the
+                    // repair can be retried.
+                    let mut out = String::new();
+                    run_repair(&home.journal(), false, &mut out)
+                        .unwrap_or_else(|error| panic!("{context}: {error}"));
+                    disk.run(None, || {
+                        repair(&home.journal())
+                            .unwrap_or_else(|error| panic!("{context}: {error}"));
+                    });
+                    // A node that acknowledges commits before the power cut, in
+                    // the case where it can start.
+                    let mut ledger = Ledger::default();
+                    node(&home, &mut disk, &mut ledger);
+                    finish_and_check(&home, &mut disk, &ledger, &before, &prefix, &context);
                 }
-                assert_nothing_destroyed(&home, &before, &context);
-                assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
-                assert_eq!(home.records(), prefix, "{context}");
             }
+        }
+    }
+}
+
+/// The final review's input: the last directory sync fails, the rollback dies,
+/// a node acknowledges commits, the power is cut, and `repair --apply` runs.
+#[test]
+fn a_forgotten_removal_of_repair_pending_loses_no_acknowledged_commit() {
+    for harm in [Harm::BadChecksum, Harm::MissingSegment] {
+        let (last, _) = last_sync(harm);
+        for fault in [Fault::Kill, Fault::Crash] {
+            let context = format!("{harm:?} {fault:?}");
+            let (home, prefix) = harmed(harm);
+            let before = contents(&home);
+            let mut disk = home.disk();
+            disk.run_faults(&[(last, Fault::Fail), (last + 1, fault)], || {
+                assert!(repair(&home.journal()).is_err(), "{context}");
+            });
+            let mut retried = None;
+            disk.run(None, || retried = Some(repair(&home.journal())));
+            assert!(retried.unwrap().is_ok(), "{context}");
+            let mut ledger = Ledger::default();
+            node(&home, &mut disk, &mut ledger);
+            assert!(!ledger.promised.is_empty(), "{context}: no node ran");
+            disk.power_cut(false);
+            // The stale `repair.pending` is back: the store is read-only.
+            let Opened::ReadOnly(store) = open(&home.journal(), 2).unwrap() else {
+                panic!("{context}: writable beside a pending repair");
+            };
+            assert!(store.notice().contains("seam store repair --apply"));
+            finish_and_check(&home, &mut disk, &ledger, &before, &prefix, &context);
         }
     }
 }

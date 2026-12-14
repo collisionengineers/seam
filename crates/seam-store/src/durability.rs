@@ -933,6 +933,12 @@ fn repair_survives_a_fault_at_every_one_of_its_writes_and_syncs() {
                         );
                     }
 
+                    // A node that acknowledges commits between the retried repair
+                    // and the power cut, where it can start.
+                    let mut acknowledged = Ledger::default();
+                    repair_pending::node(&home, &mut disk, &mut acknowledged);
+                    let extra = acknowledged.promised.len().saturating_sub(prefix.len());
+
                     // Power cut BEFORE opening any committer: the retried repair
                     // itself must already be durable.
                     disk.power_cut(false);
@@ -953,17 +959,20 @@ fn repair_survives_a_fault_at_every_one_of_its_writes_and_syncs() {
                         examine(&home.journal()).unwrap().is_none(),
                         "{context}: damage returned after power cut following retried repair"
                     );
-                    assert_eq!(home.records(), prefix, "{context}");
+                    let records = home.records();
+                    assert_eq!(records[..prefix.len()], prefix, "{context}");
+                    acknowledged.check(&home, &records);
                     assert_nothing_destroyed(&home, &before, &context);
 
-                    let mut ledger = Ledger::default();
+                    // The same ledger: object names the node used are taken.
+                    let mut ledger = acknowledged;
                     disk.run(None, || {
                         assert!(life(&home, &mut ledger, &[(2, false), (2, false)]));
                     });
                     disk.power_cut(false);
                     let records = home.records();
                     assert_eq!(records[..prefix.len()], prefix, "{context}");
-                    assert_eq!(records.len(), prefix.len() + 4, "{context}");
+                    assert_eq!(records.len(), prefix.len() + extra + 4, "{context}");
                     ledger.check(&home, &records);
                     assert_nothing_destroyed_after_commits(&home, &before, &context);
                 }

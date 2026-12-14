@@ -174,7 +174,7 @@ fn check_includes(root: &Path, path: &Path, stack: &mut Vec<PathBuf>) -> Result<
             .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
             .count();
         let (name, rest) = directive.split_at(name_len);
-        if name.is_empty() || !rest.starts_with(char::is_whitespace) {
+        if !rest.starts_with(char::is_whitespace) {
             return Err(invalid());
         }
         let Some(end) = rest.find('}') else {
@@ -184,9 +184,6 @@ fn check_includes(root: &Path, path: &Path, stack: &mut Vec<PathBuf>) -> Result<
             return Err(invalid());
         }
         let body = rest[..end].trim();
-        if body.is_empty() {
-            return Err(invalid());
-        }
         {
             let mut words = body.split_whitespace();
             let argument = words.next().unwrap_or_default();
@@ -200,15 +197,13 @@ fn check_includes(root: &Path, path: &Path, stack: &mut Vec<PathBuf>) -> Result<
             // file, which may differ from its canonical path through a symlink.
             let target = path.parent().unwrap_or(&root).join(argument);
             let canonical = target.canonicalize();
-            if argument.is_empty()
-                || !canonical.as_ref().is_ok_and(|path| {
-                    path.starts_with(&root)
-                        && !["target", ".git", "references"]
-                            .iter()
-                            .any(|name| path.starts_with(root.join(name)))
-                        && path.is_file()
-                })
-            {
+            if !canonical.as_ref().is_ok_and(|path| {
+                path.starts_with(&root)
+                    && !["target", ".git", "references"]
+                        .iter()
+                        .any(|name| path.starts_with(root.join(name)))
+                    && path.is_file()
+            }) {
                 return Err(format!(
                     "{}:{}: include {argument:?} is not a file inside the book",
                     file.display(),
@@ -877,6 +872,21 @@ mod tests {
         for directive in ["{{#title   }}", "{{#", "{{#unknown}}", "{{#include}}"] {
             let root = tempfile::tempdir().unwrap();
             fixture(root.path(), "").unwrap();
+            fs::write(root.path().join("docs/index.md"), directive).unwrap();
+            assert!(
+                check(&root.path().join("docs"), &root.path().join("book")).is_err(),
+                "accepted {directive}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_malformed_include_even_if_target_exists() {
+        for directive in ["{{#include.foo}}", "{{#include x.txt}x"] {
+            let root = tempfile::tempdir().unwrap();
+            fixture(root.path(), "").unwrap();
+            fs::write(root.path().join("docs/.foo"), "contents").unwrap();
+            fs::write(root.path().join("docs/x.txt"), "contents").unwrap();
             fs::write(root.path().join("docs/index.md"), directive).unwrap();
             assert!(
                 check(&root.path().join("docs"), &root.path().join("book")).is_err(),

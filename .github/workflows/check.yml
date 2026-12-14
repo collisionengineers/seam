@@ -18,7 +18,6 @@ env:
   # Incremental builds only bloat the cache here.
   CARGO_INCREMENTAL: "0"
 
-# One job: the repository is private and the free minutes are few.
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -66,4 +65,27 @@ jobs:
             ~/.cargo/registry
           key: ${{ steps.tools.outputs.cache-primary-key }}
 
+      # The full check builds rustdoc and the book.
       - run: cargo xtask check
+
+  windows:
+    runs-on: windows-latest
+    # The durability suite exercises real file syncs under nested fault scenarios.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - name: Lint portable crates on Windows
+        run: cargo clippy --workspace --exclude xtask --all-targets --locked -- -D warnings
+      - name: Build and test portable crates
+        run: cargo test --workspace --exclude xtask --locked
+
+  musl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+      - name: Build for Linux musl
+        run: cargo build --workspace --exclude xtask --target x86_64-unknown-linux-musl --locked

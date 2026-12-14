@@ -1,0 +1,1 @@
+  docs            build the documentation book and check its internal links

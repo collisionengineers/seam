@@ -8,14 +8,14 @@ How everything is written down, for three kinds of reader: a person using Seam, 
 |---|---|---|
 | A person using Seam | how to start, the concepts, how to do a thing, what a setting means | the book (`docs/`), `seam help`, the views themselves |
 | An agent using Seam (ours or a guest) | what tools exist, how to lead a team, how its shell works, what it may not do, the traps | **built-in skills and tool descriptions compiled into the binary**, served on demand; never a web page it has to find |
-| A builder (person or agent) | architecture, the contracts between crates, decisions and their reasons, how to test, what is planned | `docs/internals/`, `docs/decisions/`, crate READMEs, rustdoc, `AGENTS.md`, these plans |
+| A builder (person or agent) | architecture, the contracts between crates, decisions and their reasons, how to test, what is planned | `docs/src/internals/`, `docs/src/decisions/`, crate READMEs, rustdoc, `AGENTS.md`, these plans |
 
 The second row is a lesson from tmux-controller: facts an agent needs go into the skills the agent loads, not into a note for the user. Here the skills ship inside the binary, so every node has the documentation that matches its own code. On a mesh with mixed versions, what a remote node can do is what that node reports (its version and capabilities are shown), not what the local skill text says.
 
 ## Where things live
 
 ```
-docs/                          an mdBook (mdBook is Rust; built by `xtask docs`)
+docs/src/                      an mdBook (mdBook is Rust; built by `xtask docs`)
 ├─ index.md                    what Seam is, in one page
 ├─ start/                      install, first session, first agent, first team, second machine, desktop app
 ├─ concepts/                   one page per concept: node, panes, agent, teams, safety, mesh, protocol, storage
@@ -37,14 +37,24 @@ docs/                          an mdBook (mdBook is Rust; built by `xtask docs`)
 
 assets/skills/                 built-in knowledge for agents (compiled in)
 crates/*/README.md             what the crate is for, what it must not depend on, where its tests are
-AGENTS.md                      rules for agents working on this repository; short, points into docs/internals
+AGENTS.md                      rules for agents working on this repository; short, points into docs/src/internals
 CHANGELOG.md                   per release, written for users
 plans/                         these plans; see "From plan to documentation"
 ```
 
+## What the book may contain
+
+The book uses a small, portable dialect so its check can reject broken pages and it can be read from disk. Each chapter appears once in the table of contents and names a Markdown file under `docs/src`; a draft entry has no file. Names use ASCII letters, digits, dots, underscores and hyphens, with lower-case extensions. Static HTML and symbolic links under `docs/` are not allowed.
+
+The only directive is a whole-file include. Every unescaped directive opening must start such an include. Its file must resolve inside the repository, outside `target/`, `.git/` and `references/`. Includes may use source files elsewhere in the repository; included Markdown fragments live outside `docs/` because each Markdown file there is a chapter. The check refuses cycles and partial includes.
+
+Navigation links use relative book files or existing fragments, or external HTTP, HTTPS and mail addresses. HTTP and HTTPS addresses must name a host. Empty targets, root-relative paths, backslashes, directories and empty fragments are refused so links work from disk. Fragments are checked on HTML and SVG pages.
+
+Under `docs/src`, only Markdown and PNG, JPEG, GIF and WebP images are allowed. Raw HTML is limited to `a`, `img`, `br`, `em`, `strong`, `code`, `kbd`, `sub` and `sup`; attributes are limited to `id` and `title`, `href` on links, and `src` and `alt` on images. A data address is allowed only as an image source with a raster media type. Source CSS, scripts, custom themes and preprocessors are refused. The configuration is allowlisted; search and runnable playgrounds are disabled. Summary titles are plain text. Resources use relative book files or allowed image data addresses, never the network. Resource fragments are checked on HTML and SVG pages. The built book has no 404 page or base element. Each emitted file must be a checked page, an allowed source image, a byte-identical static file from an empty book with the same configuration, or mdBook's chapter-derived table of contents script.
+
 ## Generated reference
 
-`xtask docs` regenerates everything under `docs/reference/` marked as generated and builds the book. `xtask check-generated` runs in CI and fails when the committed files differ from what the code produces. So:
+`xtask docs` regenerates everything under `docs/src/reference/` marked as generated and builds the book. `xtask check-generated` runs in CI and fails when the committed files differ from what the code produces. So:
 
 - a new command, flag, protocol method, setting or tool **cannot merge without its reference page**, because the page is its doc comment. A generator would happily print an empty comment, so `check-generated` also compares the *running* program with the pages: every method the node registers, every command the binary accepts, every setting and every tool must appear, with a non-empty description and, for methods, its permission, whether it takes a key, and its errors. The conformance tests ([areas/10](areas/10-protocol.md)) are what check that those statements are true;
 - the doc comment is therefore reviewed like code: one sentence saying what it does, then what a caller needs to know (errors, permissions, idempotency).
@@ -67,7 +77,7 @@ Skills are tested: a small set of scripted tasks per skill is run with a real mo
 One style for the book, the skills, the plans, commit messages and error messages:
 
 - Plain words and short sentences. Say what a thing does before how it works.
-- One term per concept, used the same everywhere; the list is `00-vision.md`, "The words we use", which becomes `docs/concepts/words.md`.
+- One term per concept, used the same everywhere; the list is `00-vision.md`, "The words we use", which becomes `docs/src/concepts/words.md`.
 - Every guide starts with what the reader will have at the end and ends with how to check it worked.
 - Error messages say what happened, why, and the exact command or setting that fixes it. `seam doctor` output follows the same rule.
 - Examples are real: a command block marked as runnable is run by a doc test against a scripted node in a temporary home with no network and no outside effect (`xtask docs --test`), and its expected output or error is checked. Blocks that cannot be run that way (interactive, administrative, on another machine) are marked as illustrations and at least parsed against the command definitions.
@@ -79,7 +89,7 @@ Each area plan has a "Documentation" section naming its pages. When an area's mi
 
 1. Its plan's "Design" section becomes the first draft of the `concepts/` and `internals/` pages (moved, then kept current; the plan file then shrinks to its work packages and open questions).
 2. Each work package's pull request includes the pages or skill text it touches. Review checks this the same way it checks tests.
-3. A decision taken during the work gets a record in `docs/decisions/` (five to fifteen lines). The spikes named in the plans write theirs with the measurements.
+3. A decision taken during the work gets a record in `docs/src/decisions/` (five to fifteen lines). The spikes named in the plans write theirs with the measurements.
 4. When the milestone ends, a person follows the `start/` and `guides/` pages for that area on a clean machine; what they trip over is fixed before the milestone is called done.
 5. Guides that people will read when something has gone wrong are written by hand, reviewed by a person, and rehearsed: moving from tmux-controller 0.2 (both engines side by side, what is not retried automatically, how to go back, what stays with 0.2: [areas/25](areas/25-migration.md)); repairing a store; an effect whose outcome is unknown; gaps in recordings; what a sandbox cannot enforce on a given machine. The migration guide has a compatibility table per version and is followed once by a real person with a clean home and both engines before M4 is called done.
 
@@ -111,10 +121,10 @@ The table below describes the work. The rows that `cargo xtask check` reads, wit
 
 | ID | Package | Done when |
 |---|---|---|
-| X1 | Book skeleton with the folder layout above, `xtask docs`, CI build | the book builds from an empty workspace |
+| X1 | Book skeleton with the folder layout above, `xtask docs`, CI build | the book builds from an empty workspace; the check enforces [what the book may contain](#what-the-book-may-contain) |
 | X2 | Generators: CLI, protocol, config, tools, actions and commands; `xtask check-generated` in CI, including the comparison with what the running program registers | changing a doc comment without regenerating fails CI; a method registered without a description or permission fails CI |
 | X3 | Doc-test runner for blocks marked runnable, in an isolated temporary home; parser check for illustration blocks | one page with a tested example, one with a tested expected error, one illustration that fails the check when its flag is misspelled |
 | X4 | Skills compiled into the binary, `seam skill list/show`, `seam help`, `seam docs` | works with no network and no files beside the binary |
-| X5 | `docs/decisions/` template and the first records: the decisions in [05](05-decisions.md) | each settled decision has its record |
+| X5 | `docs/src/decisions/` template and the first records: the decisions in [05](05-decisions.md) | each settled decision has its record |
 | X6 | `AGENTS.md` and crate README template | an agent given only the repository can find the rules for a change in any crate |
 | X7 | `parity.md` seeded from `research/tmc-today.md` §3: per row the owner area, the milestone, the deterministic test that closes it and, where a vendor's CLI is involved, the dated live result with version and platform | every row has an owner area, a milestone and a named test; a row cannot be marked closed while its test is skipped |

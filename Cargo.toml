@@ -2,7 +2,7 @@
 resolver = "3"
 # Only the crates that exist: a crate is created when its track starts
 # (plans/05-decisions.md, decision 18).
-members = ["crates/seam-base", "crates/seam-llm", "crates/seam-proto", "crates/seam-safety", "crates/seam-store", "crates/seam-vt", "xtask"]
+members = ["crates/seam-agent", "crates/seam-base", "crates/seam-llm", "crates/seam-proto", "crates/seam-safety", "crates/seam-store", "crates/seam-vt", "xtask"]
 
 [workspace.package]
 version = "0.0.0"
@@ -16,7 +16,11 @@ publish = false
 [workspace.dependencies]
 crc = "=3.4.0"
 futures-channel = "=0.3.34"
+html5gum = "=0.9.2"
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 lz4_flex = { version = "=0.14.2", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
+proc-macro2 = { version = "=1.0.107", default-features = false, features = ["span-locations"] }
+percent-encoding = "=2.3.2"
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 regex = "=1.13.2"
 schemars = "=1.2.3"
@@ -25,6 +29,7 @@ seam-proto = { path = "crates/seam-proto" }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["float_roundtrip", "raw_value"] }
 sha2 = "=0.11.3"
+syn = { version = "=3.0.10", default-features = false, features = ["full", "parsing", "visit"] }
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
 tokio = { version = "=1.54.1", default-features = false }

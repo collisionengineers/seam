@@ -201,12 +201,12 @@ pub fn git_version(text: &str) -> Option<(u32, u32)> {
     Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
 }
 
-/// The version from `cargo <tool> --version`, which some tools prefix with their
-/// name and some do not.
+/// A tool version, optionally prefixed with its name or a `v`.
 pub fn tool_version(text: &str) -> Option<&str> {
     text.lines()
         .next()?
         .split_whitespace()
+        .map(|word| word.strip_prefix('v').unwrap_or(word))
         .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))
 }
 
@@ -397,6 +397,7 @@ mod tests {
         let nextest = "cargo-nextest 0.9.152 (abc123 2026-11-30)\nrelease: 0.9.152\n";
         assert_eq!(tool_version(nextest), Some("0.9.152"));
         assert_eq!(tool_version("cargo-deny 0.22.3\n"), Some("0.22.3"));
+        assert_eq!(tool_version("mdbook v0.5.4\n"), Some("0.5.4"));
         assert_eq!(tool_version("0.10.1\n"), Some("0.10.1"));
         assert_eq!(tool_version(""), None);
     }

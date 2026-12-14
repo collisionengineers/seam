@@ -1,7 +1,7 @@
 # xtask
 
-What it is for: the developer tasks, `cargo xtask doctor | setup | check | fuzz` (`--help` lists them). Make,
-`just` and shell scripts are not used in this repository.
+What it is for: the developer tasks, `cargo xtask doctor | setup | check | docs | fuzz` (`--help` lists them).
+Make, `just` and shell scripts are not used in this repository.
 
 `cargo xtask fuzz [--target NAME] [--seconds N] [--seed N]` runs each fuzz target for N seconds,
 600 if not told, in a release build that keeps overflow checks and debug assertions. The targets
@@ -23,3 +23,23 @@ is broken.
 
 Tests: beside the code in `src/`; `tests/bare_machine.rs` runs the bootstrap with no compiler on
 `PATH`.
+
+`cargo xtask check` scans first-party Rust for the [area 24 portability rules](../plans/areas/24-windows.md#what-version-1-must-do-so-this-stays-cheap),
+including source behind platform `cfg`s. It follows modules from Cargo's build targets and skips
+test-only items and test and benchmark targets. The scanner's parser dependencies are for tests;
+`doctor` and `setup` still build without them.
+
+Cargo workspace membership identifies the first-party crates. The scan checks direct dependencies
+of portable crates against the approved list and follows imports across target-specific Cargo
+dependencies and Rust modules. It reports constructs it cannot follow, including glob imports,
+`extern crate`, out-of-package module paths and `include!`.
+
+The check prints each entry in [the exception file](../.cargo/portability-exceptions.txt). Each
+entry includes a date, issue and reason. An API exception identifies the exact API and file.
+Use `@N` after the API to account for exactly N occurrences. The scanner checks workspace macro
+definitions and calls across crates and checks paths and literals in attributes. Exceptions for
+unknown dependency macros, including attribute macros and derives, name the macro and file.
+An unscanned workspace member needs an entry naming the package and its manifest.
+Build the book with `cargo xtask docs` after setup. Open `target/book/html/index.html`. The full
+`cargo xtask check` builds it too.
+The check enforces the portable dialect in [What the book may contain](../plans/03-documentation.md#what-the-book-may-contain), including its rules for files, includes, links and resources.

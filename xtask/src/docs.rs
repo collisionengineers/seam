@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use css_tokenize::{Token as CssToken, tokenize as tokenize_css};
 use html5gum::{DefaultEmitter, Token, Tokenizer};
 use percent_encoding::percent_decode_str;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag};
@@ -12,7 +11,7 @@ use pulldown_cmark::{Event, HeadingLevel, Parser, Tag};
 use crate::{system, tools::MDBOOK};
 
 /// The help line shared with the book's command reference.
-pub const HELP: &str = include_str!("../../docs/src/reference/cli/docs-help.txt");
+pub const HELP: &str = include_str!("docs-help.txt");
 
 /// Builds the book with the pinned tool and validates its output.
 pub fn run() -> Result<(), String> {
@@ -24,6 +23,7 @@ pub fn run() -> Result<(), String> {
         ));
     }
     let root = system::root();
+    check_book_config(&root)?;
     let mut all_pages = Vec::new();
     source_pages(&root.join("docs"), Path::new(""), &mut all_pages)?;
     if let Some(page) = all_pages.iter().find(|page| !page.starts_with("src")) {
@@ -36,7 +36,7 @@ pub fn run() -> Result<(), String> {
     source_pages(&root.join("docs/src"), Path::new(""), &mut chapters)?;
     check_summary(&root.join("docs/src"), &chapters)?;
     check_includes(&root, &root.join("docs/src/SUMMARY.md"), &mut Vec::new())?;
-    for chapter in chapters {
+    for chapter in &chapters {
         check_includes(&root, &root.join("docs/src").join(chapter), &mut Vec::new())?;
     }
     let output = root.join("target/book");
@@ -63,7 +63,228 @@ pub fn run() -> Result<(), String> {
         return Err(format!("mdbook build failed: {}\n{stderr}", result.status));
     }
     check(&root.join("docs/src"), &output)?;
+    check_provenance(&root, &output, &chapters)?;
     println!("Open target/book/html/index.html.");
+    Ok(())
+}
+
+fn check_provenance(root: &Path, output: &Path, chapters: &[PathBuf]) -> Result<(), String> {
+    let empty = tempfile::tempdir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(empty.path().join("docs/src")).map_err(|e| e.to_string())?;
+    fs::copy(root.join("book.toml"), empty.path().join("book.toml")).map_err(|e| e.to_string())?;
+    fs::write(empty.path().join("docs/src/SUMMARY.md"), "# Summary\n")
+        .map_err(|e| e.to_string())?;
+    let mut command = system::command(MDBOOK.name);
+    command.current_dir(empty.path());
+    for (name, _) in std::env::vars_os() {
+        if name
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("MDBOOK_")
+        {
+            command.env_remove(name);
+        }
+    }
+    let result = command
+        .env("MDBOOK_BOOK__SRC", "docs/src")
+        .args(["build", "--dest-dir"])
+        .arg(empty.path().join("out"))
+        .output()
+        .map_err(|e| e.to_string())?;
+    if mdbook_failed(
+        result.status.success(),
+        &String::from_utf8_lossy(&result.stderr),
+    ) {
+        return Err(format!(
+            "empty mdbook build failed: {}",
+            String::from_utf8_lossy(&result.stderr)
+        ));
+    }
+    let html = output.join("html");
+    let baseline = empty.path().join("out/html");
+    fn markdown_pages(root: &Path, dir: &Path, chapters: &[PathBuf]) -> Result<(), String> {
+        for entry in fs::read_dir(root.join(dir)).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = dir.join(entry.file_name());
+            let kind = entry.file_type().map_err(|e| e.to_string())?;
+            if kind.is_dir() {
+                markdown_pages(root, &path, chapters)?;
+            } else if !kind.is_file()
+                || (path.extension().is_some_and(|ext| ext == "md") && !chapters.contains(&path))
+            {
+                return Err(format!(
+                    "{}: unchecked emitted chapter",
+                    root.join(path).display()
+                ));
+            }
+        }
+        Ok(())
+    }
+    markdown_pages(&output.join("markdown"), Path::new(""), chapters)?;
+    fn walk(
+        dir: &Path,
+        rel: &Path,
+        html: &Path,
+        baseline: &Path,
+        source: &Path,
+        chapters: &[PathBuf],
+    ) -> Result<(), String> {
+        for entry in fs::read_dir(dir.join(rel)).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = rel.join(entry.file_name());
+            let kind = entry.file_type().map_err(|e| e.to_string())?;
+            if kind.is_dir() {
+                walk(dir, &path, html, baseline, source, chapters)?;
+                continue;
+            }
+            if !kind.is_file() {
+                return Err(format!("{}: non-file output", dir.join(&path).display()));
+            }
+            let page = ["index.html", "print.html", "toc.html"]
+                .iter()
+                .any(|p| path == Path::new(p))
+                || chapters.iter().any(|p| p.with_extension("html") == path);
+            if page {
+                continue;
+            }
+            let image = path.extension().is_some_and(|ext| {
+                matches!(ext.to_str(), Some("png" | "jpg" | "jpeg" | "gif" | "webp"))
+            }) && source.join(&path).is_file()
+                && fs::read(source.join(&path)).ok() == fs::read(html.join(&path)).ok();
+            if image {
+                continue;
+            }
+            let name = path.to_str().unwrap_or("");
+            let toc = name
+                .strip_prefix("toc-")
+                .and_then(|s| s.strip_suffix(".js"))
+                .is_some_and(|hash| {
+                    hash.len() == 8
+                        && hash
+                            .bytes()
+                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                });
+            if toc {
+                continue;
+            }
+            if fs::read(baseline.join(&path))
+                .ok()
+                .zip(fs::read(html.join(&path)).ok())
+                .is_some_and(|(a, b)| a == b)
+            {
+                continue;
+            }
+            return Err(format!(
+                "{}: output is not a checked page, image, or mdBook file",
+                html.join(path).display()
+            ));
+        }
+        Ok(())
+    }
+    walk(
+        &html,
+        Path::new(""),
+        &html,
+        &baseline,
+        &root.join("docs/src"),
+        chapters,
+    )?;
+    Ok(())
+}
+
+fn check_book_config(root: &Path) -> Result<(), String> {
+    let theme = root.join("theme");
+    if fs::symlink_metadata(&theme).is_ok() {
+        return Err(format!(
+            "{}: custom themes are not allowed",
+            theme.display()
+        ));
+    }
+    let path = root.join("book.toml");
+    let text = fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut table = "";
+    let mut seen = BTreeSet::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            table = &line[1..line.len() - 1];
+            if ![
+                "book",
+                "build",
+                "output.html",
+                "output.html.search",
+                "output.html.playground",
+                "output.markdown",
+            ]
+            .contains(&table)
+            {
+                return Err(format!(
+                    "{}:{}: unsupported table {table:?}",
+                    path.display(),
+                    index + 1
+                ));
+            }
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            return Err(format!(
+                "{}:{}: invalid book setting",
+                path.display(),
+                index + 1
+            ));
+        };
+        let key = key.trim();
+        let value = value.trim();
+        let expected = match (table, key) {
+            ("book", "title") => "Seam",
+            ("book", "language") => "en",
+            ("book", "src") => "docs/src",
+            ("build", "build-dir") => "target/book",
+            ("build", "create-missing") => "false",
+            ("build", "use-default-preprocessors") => "true",
+            ("output.html", "input-404") => "",
+            ("output.html.search", "enable") => "false",
+            ("output.html.playground", "runnable") => "false",
+            _ => {
+                return Err(format!(
+                    "{}:{}: unsupported book setting {table}.{key}",
+                    path.display(),
+                    index + 1
+                ));
+            }
+        };
+        let string = value
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')));
+        if string.unwrap_or(value) != expected || !seen.insert((table.to_owned(), key.to_owned())) {
+            return Err(format!(
+                "{}:{}: invalid or repeated book setting {table}.{key}",
+                path.display(),
+                index + 1
+            ));
+        }
+    }
+    for required in [
+        ("book", "src"),
+        ("build", "create-missing"),
+        ("build", "use-default-preprocessors"),
+        ("output.html", "input-404"),
+        ("output.html.search", "enable"),
+        ("output.html.playground", "runnable"),
+    ] {
+        if !seen.contains(&(required.0.to_owned(), required.1.to_owned())) {
+            return Err(format!(
+                "{}: missing book setting {}.{}",
+                path.display(),
+                required.0,
+                required.1
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -79,14 +300,45 @@ fn check_summary(source: &Path, chapters: &[PathBuf]) -> Result<(), String> {
         .filter_map(|path| source.join(path).canonicalize().ok())
         .collect();
     let mut heading = false;
+    let mut title = false;
     for (event, range) in Parser::new(&text).into_offset_iter() {
         match event {
+            Event::Start(Tag::Image { .. }) => {
+                return Err(format!(
+                    "{}: images in chapter titles are not allowed",
+                    summary.display()
+                ));
+            }
+            Event::Html(_) | Event::InlineHtml(_) if title || heading => {
+                return Err(format!(
+                    "{}: HTML in chapter titles is not allowed",
+                    summary.display()
+                ));
+            }
+            Event::Text(ref value)
+                if (title || heading) && (value.contains('<') || value.contains('>')) =>
+            {
+                return Err(format!(
+                    "{}: markup in chapter titles is not allowed",
+                    summary.display()
+                ));
+            }
+            Event::Start(_) | Event::Code(_) if title => {
+                return Err(format!(
+                    "{}: chapter titles must be plain text",
+                    summary.display()
+                ));
+            }
             Event::Start(Tag::Heading {
                 level: HeadingLevel::H1,
                 ..
             }) => heading = true,
             Event::End(pulldown_cmark::TagEnd::Heading(HeadingLevel::H1)) => heading = false,
-            Event::Start(Tag::Link { dest_url, .. }) if !heading && !dest_url.is_empty() => {
+            Event::Start(Tag::Link { dest_url, .. }) if !heading => {
+                title = true;
+                if dest_url.is_empty() {
+                    continue;
+                }
                 let target = source.join(dest_url.as_ref());
                 let valid = target.extension().is_some_and(|ext| ext == "md")
                     && target
@@ -99,11 +351,13 @@ fn check_summary(source: &Path, chapters: &[PathBuf]) -> Result<(), String> {
                         .count()
                         + 1;
                     return Err(format!(
-                        "{}:{line}: chapter {dest_url:?} is not a checked Markdown file",
-                        summary.display()
+                        "{}:{line}: chapter {:?} is not a checked Markdown file",
+                        summary.display(),
+                        dest_url.as_ref()
                     ));
                 }
             }
+            Event::End(pulldown_cmark::TagEnd::Link) => title = false,
             _ => {}
         }
     }
@@ -254,6 +508,16 @@ fn source_pages(source: &Path, directory: &Path, pages: &mut Vec<PathBuf>) -> Re
         }
         if kind.is_dir() {
             source_pages(source, &relative, pages)?;
+        } else if !relative.extension().is_some_and(|ext| {
+            matches!(
+                ext.to_str(),
+                Some("md" | "png" | "jpg" | "jpeg" | "gif" | "webp")
+            )
+        }) {
+            return Err(format!(
+                "{}: source file type is not allowed",
+                source.join(&relative).display()
+            ));
         } else if relative != Path::new("SUMMARY.md")
             && relative
                 .extension()
@@ -298,6 +562,7 @@ fn check(source: &Path, output: &Path) -> Result<(), String> {
             ));
             continue;
         }
+        check_raw_html(&output.join("markdown").join(&chapter))?;
         let rendered = chapter.with_extension("html");
         let content = Page::read(&html.join(&rendered))?;
         pages.insert(rendered, content);
@@ -321,6 +586,86 @@ fn check(source: &Path, output: &Path) -> Result<(), String> {
     }
 }
 
+fn raster_data_url(value: &str) -> bool {
+    let Some((header, _)) = value.split_once(',') else {
+        return false;
+    };
+    let media = header.split(';').next().unwrap_or_default();
+    [
+        "data:image/png",
+        "data:image/jpeg",
+        "data:image/gif",
+        "data:image/webp",
+    ]
+    .iter()
+    .any(|allowed| media.eq_ignore_ascii_case(allowed))
+}
+
+fn check_raw_html(path: &Path) -> Result<(), String> {
+    let markdown =
+        fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut raw = String::new();
+    for event in Parser::new(&markdown) {
+        if let Event::Html(html) | Event::InlineHtml(html) = event {
+            raw.push_str(&html);
+        }
+    }
+    let mut emitter = DefaultEmitter::<usize>::new_with_span();
+    emitter.naively_switch_states(true);
+    for token in Tokenizer::new_with_emitter(raw.as_str(), emitter) {
+        let token = token.map_err(|error| format!("HTML token: {error:?}"))?;
+        let (name, attributes) = match token {
+            Token::StartTag(tag) => (tag.name, Some(tag.attributes)),
+            Token::EndTag(tag) => (tag.name, None),
+            Token::Comment(_) | Token::String(_) => continue,
+            _ => return Err(format!("{}: raw HTML token is not allowed", path.display())),
+        };
+        let element = name.as_slice();
+        if ![
+            b"a".as_slice(),
+            b"img",
+            b"br",
+            b"em",
+            b"strong",
+            b"code",
+            b"kbd",
+            b"sub",
+            b"sup",
+        ]
+        .contains(&element)
+        {
+            return Err(format!(
+                "{}: raw HTML element {:?} is not allowed",
+                path.display(),
+                String::from_utf8_lossy(element)
+            ));
+        }
+        for (key, value) in attributes.into_iter().flatten() {
+            let attr = key.as_slice();
+            let allowed = matches!(attr, b"id" | b"title")
+                || (element == b"a" && attr == b"href")
+                || (element == b"img" && matches!(attr, b"src" | b"alt"));
+            if !allowed {
+                return Err(format!(
+                    "{}: attribute {:?} is not allowed",
+                    path.display(),
+                    String::from_utf8_lossy(attr)
+                ));
+            }
+            let value = String::from_utf8_lossy(&value.value);
+            if value.to_ascii_lowercase().starts_with("data:")
+                && !(element == b"img" && attr == b"src" && raster_data_url(&value))
+            {
+                return Err(format!(
+                    "{}: data address is not an allowed raster image",
+                    path.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn rendered_pages(
     root: &Path,
     dir: &Path,
@@ -340,17 +685,6 @@ fn rendered_pages(
             .is_some_and(|extension| extension == "html" || extension == "svg")
         {
             pages.insert(relative.clone(), Page::read(&root.join(relative))?);
-        } else if relative
-            .extension()
-            .is_some_and(|extension| extension == "css")
-        {
-            let path = root.join(&relative);
-            let text = fs::read_to_string(&path)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
-            let mut page = Page::default();
-            page.add_css(&text, 1)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
-            pages.insert(relative, page);
         }
     }
     Ok(())
@@ -402,30 +736,13 @@ struct Page {
 }
 
 impl Page {
-    fn add_css(&mut self, text: &str, line: usize) -> Result<(), String> {
-        css_links(text, &mut self.links, line)
-    }
-
     fn read(path: &Path) -> Result<Self, String> {
         let html =
             fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
         let mut emitter = DefaultEmitter::<usize>::new_with_span();
         emitter.naively_switch_states(true);
         let mut page = Self::default();
-        let mut style = None::<(String, usize)>;
         for token in Tokenizer::new_with_emitter(html.as_str(), emitter) {
-            if let Ok(Token::String(ref text)) = token
-                && let Some((content, _)) = &mut style
-            {
-                content.push_str(&String::from_utf8_lossy(&text.value));
-            }
-            if let Ok(Token::EndTag(ref tag)) = token
-                && tag.name.as_slice() == b"style"
-                && let Some((content, line)) = style.take()
-            {
-                page.add_css(&content, line)
-                    .map_err(|error| format!("{}:{line}: {error}", path.display()))?;
-            }
             let Ok(Token::StartTag(tag)) = token else {
                 continue;
             };
@@ -439,18 +756,32 @@ impl Page {
                 .filter(|byte| *byte == b'\n')
                 .count()
                 + 1;
+            if attribute(b"class")
+                .is_some_and(|value| value.split_whitespace().any(|part| part == "playground"))
+            {
+                return Err(format!(
+                    "{}:{line}: runnable playgrounds are not allowed",
+                    path.display()
+                ));
+            }
+            for (key, value) in &tag.attributes {
+                let value = String::from_utf8_lossy(&value.value);
+                if value.to_ascii_lowercase().starts_with("data:")
+                    && !(tag.name.as_slice() == b"img"
+                        && key.as_slice() == b"src"
+                        && raster_data_url(&value))
+                {
+                    return Err(format!(
+                        "{}:{line}: data address is not an allowed raster image",
+                        path.display()
+                    ));
+                }
+            }
             if tag.name.as_slice() == b"base" {
                 return Err(format!(
                     "{}:{line}: base elements are not allowed",
                     path.display()
                 ));
-            }
-            if tag.name.as_slice() == b"style" {
-                style = Some((String::new(), line));
-            }
-            if let Some(css) = attribute(b"style") {
-                page.add_css(&css, line)
-                    .map_err(|error| format!("{}:{line}: {error}", path.display()))?;
             }
             page.anchors.extend(attribute(b"id"));
             let navigation = matches!(tag.name.as_slice(), b"a" | b"area");
@@ -493,87 +824,8 @@ impl Page {
                 }
             }
         }
-        if let Some((content, line)) = style {
-            page.add_css(&content, line)
-                .map_err(|error| format!("{}:{line}: {error}", path.display()))?;
-        }
         Ok(page)
     }
-}
-
-fn css_links(
-    text: &str,
-    links: &mut BTreeSet<(String, bool, usize)>,
-    base_line: usize,
-) -> Result<(), String> {
-    let mut import = false;
-    let mut quoted_url = false;
-    let mut close_url = false;
-    let mut blocks = Vec::new();
-    for token in tokenize_css(text) {
-        if matches!(token, CssToken::Whitespace) {
-            continue;
-        }
-        if quoted_url {
-            if let CssToken::String(url) = token {
-                let line = text.find(&url).map_or(base_line, |offset| {
-                    base_line + text[..offset].bytes().filter(|byte| *byte == b'\n').count()
-                });
-                links.insert((url, true, line));
-                quoted_url = false;
-                close_url = true;
-                import = false;
-                continue;
-            }
-            return Err("invalid quoted CSS URL".into());
-        }
-        if close_url {
-            if matches!(token, CssToken::CloseParen) {
-                close_url = false;
-                continue;
-            }
-            return Err("invalid quoted CSS URL".into());
-        }
-        match token {
-            CssToken::AtKeyword(name) if name.eq_ignore_ascii_case("import") => import = true,
-            CssToken::String(url) if import || blocks.last().copied() == Some(true) => {
-                let line = text.find(&url).map_or(base_line, |offset| {
-                    base_line + text[..offset].bytes().filter(|byte| *byte == b'\n').count()
-                });
-                links.insert((url, true, line));
-                import = false;
-            }
-            CssToken::Url(url) => {
-                let line = text.find(&url).map_or(base_line, |offset| {
-                    base_line + text[..offset].bytes().filter(|byte| *byte == b'\n').count()
-                });
-                links.insert((url, true, line));
-                import = false;
-            }
-            CssToken::Function(name) if name.eq_ignore_ascii_case("url") => {
-                quoted_url = true;
-            }
-            CssToken::Function(name) => {
-                if import {
-                    return Err("invalid CSS import".into());
-                }
-                let image = name.eq_ignore_ascii_case("image-set")
-                    || name.eq_ignore_ascii_case("-webkit-image-set")
-                    || name.eq_ignore_ascii_case("image");
-                blocks.push(image);
-            }
-            CssToken::OpenParen | CssToken::OpenSquare | CssToken::OpenCurly => blocks.push(false),
-            CssToken::CloseParen | CssToken::CloseSquare | CssToken::CloseCurly => {
-                blocks.pop();
-            }
-            CssToken::BadUrl | CssToken::BadString => {
-                return Err("invalid CSS URL or string".into());
-            }
-            _ if import => return Err("invalid CSS import".into()),
-            _ => {}
-        }
-    }
-    Ok(())
 }
 
 fn check_link(
@@ -1019,43 +1271,83 @@ mod tests {
             "<style>@import url(https://example.invalid/x.css);",
         ] {
             let root = tempfile::tempdir().unwrap();
-            assert!(fixture(root.path(), html).is_err(), "accepted {html}");
+            let chapter = root.path().join("index.md");
+            fs::write(&chapter, html).unwrap();
+            assert!(check_raw_html(&chapter).is_err(), "accepted {html}");
         }
         let root = tempfile::tempdir().unwrap();
-        fixture(root.path(), "").unwrap();
+        fs::create_dir_all(root.path().join("docs")).unwrap();
         fs::write(
-            root.path().join("book/html/extra.css"),
+            root.path().join("docs/extra.css"),
             "@import 'https://example.invalid/x.css';",
         )
         .unwrap();
-        assert!(check(&root.path().join("docs"), &root.path().join("book")).is_err());
+        assert!(source_pages(&root.path().join("docs"), Path::new(""), &mut Vec::new()).is_err());
     }
 
     #[test]
     fn rejects_malformed_css_resource_syntax() {
-        for css in [
-            "a{background:url(\"bad\n)}",
-            "a{background:url(\"x\" y)}",
-            "a{background:url(foo bar)}",
-            "a{content:\"bad\n}",
-            "@import layer(foo);",
-            "@import layer(url(local.css));",
-            "@import foo;",
-        ] {
-            assert!(Page::default().add_css(css, 1).is_err(), "accepted {css:?}");
+        let root = tempfile::tempdir().unwrap();
+        let chapter = root.path().join("index.md");
+        for css in ["a{background:url(\"bad\n)}", "@import foo;"] {
+            fs::write(&chapter, format!("<style>{css}</style>")).unwrap();
+            assert!(check_raw_html(&chapter).is_err());
         }
     }
 
     #[test]
     fn rejects_remote_resource_in_svg_asset() {
         let root = tempfile::tempdir().unwrap();
-        fixture(root.path(), "").unwrap();
+        fs::create_dir_all(root.path().join("docs")).unwrap();
         fs::write(
-            root.path().join("book/html/extra.svg"),
+            root.path().join("docs/extra.svg"),
             "<svg><image href='https://example.invalid/x.png'/></svg>",
         )
         .unwrap();
-        assert!(check(&root.path().join("docs"), &root.path().join("book")).is_err());
+        assert!(source_pages(&root.path().join("docs"), Path::new(""), &mut Vec::new()).is_err());
+    }
+
+    #[test]
+    fn provenance_rejects_unchecked_pages_and_modified_static_files() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("docs/src");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(
+            root.path().join("book.toml"),
+            include_str!("../../book.toml"),
+        )
+        .unwrap();
+        fs::write(
+            source.join("SUMMARY.md"),
+            "# Summary\n- [Start](index.md)\n",
+        )
+        .unwrap();
+        fs::write(source.join("index.md"), "# Start\n").unwrap();
+        let output = root.path().join("target/book");
+        let mut command = system::command(MDBOOK.name);
+        command
+            .current_dir(root.path())
+            .args(["build", "--dest-dir"])
+            .arg(&output);
+        for (name, _) in std::env::vars_os() {
+            if name
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("MDBOOK_")
+            {
+                command.env_remove(name);
+            }
+        }
+        assert!(command.output().unwrap().status.success());
+        let chapters = [PathBuf::from("index.md")];
+        check_provenance(root.path(), &output, &chapters).unwrap();
+        let rogue = output.join("html/rogue.html");
+        fs::write(&rogue, "<script>alert(1)</script>").unwrap();
+        assert!(check_provenance(root.path(), &output, &chapters).is_err());
+        fs::remove_file(rogue).unwrap();
+        let static_file = output.join("html/book-609e4cb8.js");
+        fs::write(static_file, "changed").unwrap();
+        assert!(check_provenance(root.path(), &output, &chapters).is_err());
     }
 
     #[test]
@@ -1086,13 +1378,24 @@ mod tests {
         fixture(root.path(), "").unwrap();
         fs::write(root.path().join("docs/index.md"), "{{#include a.txt}}").unwrap();
         fs::write(root.path().join("docs/a.txt"), "{{#title nested}}").unwrap();
-        assert!(check(&root.path().join("docs"), &root.path().join("book")).is_err());
+        assert!(
+            check_includes(
+                root.path(),
+                &root.path().join("docs/index.md"),
+                &mut Vec::new()
+            )
+            .is_err()
+        );
         fs::write(root.path().join("docs/a.txt"), "{{#include b.txt}}").unwrap();
         fs::write(root.path().join("docs/b.txt"), "{{#include a.txt}}").unwrap();
         assert!(
-            check(&root.path().join("docs"), &root.path().join("book"))
-                .unwrap_err()
-                .contains("cyclic include")
+            check_includes(
+                root.path(),
+                &root.path().join("docs/index.md"),
+                &mut Vec::new()
+            )
+            .unwrap_err()
+            .contains("cyclic include")
         );
     }
 
@@ -1106,7 +1409,14 @@ mod tests {
         )
         .unwrap();
         fs::write(root.path().join("docs/a.txt"), "contents").unwrap();
-        assert!(check(&root.path().join("docs"), &root.path().join("book")).is_err());
+        assert!(
+            check_includes(
+                root.path(),
+                &root.path().join("docs/index.md"),
+                &mut Vec::new()
+            )
+            .is_err()
+        );
         fs::write(root.path().join("docs/index.md"), "{{#include a0.txt}}").unwrap();
         for index in 0..12 {
             let content = if index == 11 {
@@ -1117,9 +1427,13 @@ mod tests {
             fs::write(root.path().join(format!("docs/a{index}.txt")), content).unwrap();
         }
         assert!(
-            check(&root.path().join("docs"), &root.path().join("book"))
-                .unwrap_err()
-                .contains("too deeply nested")
+            check_includes(
+                root.path(),
+                &root.path().join("docs/index.md"),
+                &mut Vec::new()
+            )
+            .unwrap_err()
+            .contains("too deeply nested")
         );
     }
 

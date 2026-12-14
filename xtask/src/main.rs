@@ -5,7 +5,7 @@ mod check;
 mod docs;
 #[cfg(not(feature = "book"))]
 mod docs {
-    pub const HELP: &str = include_str!("../../docs/src/reference/cli/docs-help.txt");
+    pub const HELP: &str = include_str!("docs-help.txt");
     pub fn run() -> Result<(), String> {
         Err("documentation support is disabled in the bootstrap build".into())
     }

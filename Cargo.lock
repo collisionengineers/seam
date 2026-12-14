@@ -101,12 +101,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "css-tokenize"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f1ad48f06c01b658df3098d4fec3a598a6adc2c72cbe3193a87b4e4303eb6f8"
-
-[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -664,7 +658,6 @@ dependencies = [
  "serde",
  "serde_json",
  "syn",
- "css-tokenize",
  "html5gum",
  "percent-encoding",
  "pulldown-cmark",

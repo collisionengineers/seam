@@ -19,7 +19,7 @@ impl Book {
         let root = temp.path().join(name);
         fs::create_dir_all(root.join("docs/src")).unwrap();
         fs::create_dir_all(root.join("xtask")).unwrap();
-        fs::write(root.join("book.toml"), "[book]\nsrc = 'docs/src'\n[build]\ncreate-missing = false\nuse-default-preprocessors = false\n[preprocessor.links]\n[output.html]\ninput-404 = ''\n[output.markdown]\n").unwrap();
+        fs::write(root.join("book.toml"), "[book]\ntitle = 'Seam'\nlanguage = 'en'\nsrc = 'docs/src'\n[build]\nbuild-dir = 'target/book'\ncreate-missing = false\nuse-default-preprocessors = true\n[output.html]\ninput-404 = ''\n[output.html.search]\nenable = false\n[output.html.playground]\nrunnable = false\n[output.markdown]\n").unwrap();
         fs::write(
             root.join("docs/src/SUMMARY.md"),
             "# Summary\n\n- [Start](index.md)\n",
@@ -56,8 +56,11 @@ impl Book {
 #[test]
 fn s1_error_word_in_checkout_is_not_an_error() {
     let book = Book::named("ERROR-workspace");
-    book.put("docs/src/ERROR.txt", "ERROR");
-    book.put("docs/src/index.md", "# ERROR\n\n{{#include ERROR.txt}}\n");
+    book.put("ERROR.txt", "ERROR");
+    book.put(
+        "docs/src/index.md",
+        "# ERROR\n\n{{#include ../../ERROR.txt}}\n",
+    );
     let result = book.run();
     assert!(
         result.status.success(),
@@ -90,11 +93,11 @@ fn rejects_missing_mdbook_with_setup_guidance() {
 fn v1_rejects_unchecked_summary_chapters_before_build() {
     for target in ["notes.txt", "notes"] {
         let book = Book::new();
-        book.put(&format!("docs/src/{target}"), "{{#include ../../../outside.txt}}\n{{#rustdoc_include ../../../outside.txt:1}}\n{{#title Sneaky}}\n");
+        book.put(target, "{{#include ../../../outside.txt}}\n{{#rustdoc_include ../../../outside.txt:1}}\n{{#title Sneaky}}\n");
         fs::write(book.root.parent().unwrap().join("outside.txt"), "outside").unwrap();
         book.put(
             "docs/src/SUMMARY.md",
-            &format!("# Summary\n- [Start](index.md)\n- [Notes]({target})\n"),
+            &format!("# Summary\n- [Start](index.md)\n- [Notes](../../{target})\n"),
         );
         let result = book.run();
         assert!(!result.status.success());
@@ -106,11 +109,11 @@ fn v1_rejects_unchecked_summary_chapters_before_build() {
 #[test]
 fn v1_rejects_a_non_h1_heading_used_as_a_chapter() {
     let book = Book::new();
-    book.put("docs/src/notes.txt", "{{#include ../../../outside.txt}}");
+    book.put("notes.txt", "{{#include ../../../outside.txt}}");
     fs::write(book.root.parent().unwrap().join("outside.txt"), "outside").unwrap();
     book.put(
         "docs/src/SUMMARY.md",
-        "# Summary\n## [Notes](notes.txt)\n- [Start](index.md)\n",
+        "# Summary\n## [Notes](../../notes.txt)\n- [Start](index.md)\n",
     );
     let result = book.run();
     assert!(!result.status.success());
@@ -140,6 +143,24 @@ fn v1_ignores_environment_overrides_to_the_book_source() {
 }
 
 #[test]
+fn v11_scrubs_environment_title_override() {
+    let book = Book::new();
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .arg("docs")
+        .env("CARGO_MANIFEST_DIR", book.root.join("xtask"))
+        .env("MDBOOK_BOOK__TITLE", "Injected")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let html = fs::read_to_string(book.root.join("target/book/html/index.html")).unwrap();
+    assert!(!html.contains("Injected"));
+}
+
+#[test]
 fn v1_rejects_markdown_outside_the_source_directory() {
     let book = Book::new();
     book.put("docs/outside.md", "# Outside");
@@ -154,6 +175,72 @@ fn v2_rejects_unescaped_directive_in_summary() {
         "# Summary\n<!-- {{#title   }} -->\n- [Start](index.md)\n",
     );
     book.rejects();
+}
+
+macro_rules! rejects_raw_html {
+    ($name:ident, $html:expr) => {
+        #[test]
+        fn $name() {
+            let book = Book::new();
+            book.put("docs/src/ok.png", "image");
+            book.put("docs/src/index.md", $html);
+            book.rejects();
+        }
+    };
+}
+
+rejects_raw_html!(
+    v8_rejects_data_stylesheet,
+    "<link rel=\"stylesheet\" href=\"data:text/css,@import url(https://example.invalid/x.css);\">"
+);
+rejects_raw_html!(
+    v8_rejects_data_iframe,
+    "<iframe src=\"data:text/html,<img src='https://example.invalid/x.png'>\"></iframe>"
+);
+rejects_raw_html!(
+    v8_rejects_data_svg_object,
+    "<object data=\"data:image/svg+xml,<svg><image href='https://example.invalid/x.png'/></svg>\"></object>"
+);
+rejects_raw_html!(
+    v8_rejects_srcdoc,
+    "<iframe srcdoc=\"<img src='https://example.invalid/x.png'>\"></iframe>"
+);
+rejects_raw_html!(
+    v8_rejects_background,
+    "<table background='https://example.invalid/x.png'><tr><td>x</td></tr></table>"
+);
+rejects_raw_html!(
+    v8_rejects_refresh,
+    "<meta http-equiv='refresh' content='0;url=https://example.invalid/'>"
+);
+rejects_raw_html!(
+    v8_rejects_svg_animation,
+    "<svg><animate attributeName='href' to='https://example.invalid/x.png'/></svg>"
+);
+rejects_raw_html!(
+    v8_rejects_ping,
+    "<a href='https://example.invalid/' ping='https://example.invalid/p'>x</a>"
+);
+rejects_raw_html!(
+    v8_rejects_inline_script,
+    "<script>fetch('https://example.invalid/')</script>"
+);
+rejects_raw_html!(
+    v8_rejects_handler,
+    "<img src='ok.png' onerror=\"fetch('https://example.invalid/')\">"
+);
+
+#[test]
+fn v8_rejects_source_documents_and_scripts() {
+    for name in ["x.js", "page.xhtml", "data.xml", "extra.css"] {
+        let book = Book::new();
+        book.put(
+            &format!("docs/src/{name}"),
+            "<img src='https://example.invalid/x.png'>",
+        );
+        book.put("docs/src/index.md", &format!("[asset]({name})"));
+        book.rejects();
+    }
 }
 
 #[test]
@@ -199,10 +286,10 @@ fn s2_checks_nested_includes_and_cycles() {
 #[test]
 fn s2_accepts_escaped_directive_and_spaced_include() {
     let book = Book::new();
-    book.put("docs/src/ok.txt", "included");
+    book.put("ok.txt", "included");
     book.put(
         "docs/src/index.md",
-        "\\{{#include missing.txt}}\n\n{{ #include ok.txt}}\n",
+        "\\{{#include missing.txt}}\n\n{{ #include ../../ok.txt}}\n",
     );
     let result = book.run();
     assert!(
@@ -366,16 +453,11 @@ fn s7_rejects_missing_resources() {
 #[test]
 fn s7_accepts_existing_resources() {
     for html in [
-        "<svg><a xlink:href='ok.svg#icon'>x</a></svg>",
-        "<svg><image href='ok.svg'></image></svg>",
-        "<svg><use href='ok.svg#icon'></use></svg>",
-        "<img src='ok.png' srcset='ok.png 2x'>",
-        "<source srcset='ok.png 2x'>",
-        "<iframe src='index.html'></iframe>",
-        "<img src='ok.png' srcset='data:image/png;base64,AAAA 1x, ok.png 2x'>",
+        "<a href='index.html'>x</a>",
+        "<img src='ok.png' alt='image'>",
+        "<img src='data:image/png;base64,AAAA' alt='image'>",
     ] {
         let book = Book::new();
-        book.put("docs/src/ok.svg", "<svg><g id='icon'></g></svg>");
         book.put("docs/src/ok.png", "image");
         book.put("docs/src/index.md", html);
         let result = book.run();
@@ -385,4 +467,62 @@ fn s7_accepts_existing_resources() {
             String::from_utf8_lossy(&result.stderr)
         );
     }
+}
+
+#[test]
+fn v9_rejects_markup_in_summary_titles() {
+    for title in ["![alt](x.png)", "&lt;img src=x&gt;"] {
+        let book = Book::new();
+        book.put(
+            "docs/src/SUMMARY.md",
+            &format!("# Summary\n- [{title}](index.md)\n"),
+        );
+        book.rejects();
+    }
+}
+
+#[test]
+fn v8_rejects_unapproved_configuration() {
+    for addition in [
+        "\n[preprocessor.custom]\ncommand = 'evil'\n",
+        "\n[output.html]\nadditional-js = ['evil.js']\n",
+    ] {
+        let book = Book::new();
+        let config = fs::read_to_string(book.root.join("book.toml")).unwrap();
+        book.put("book.toml", &(config + addition));
+        book.rejects();
+    }
+    let book = Book::new();
+    book.put("theme/index.hbs", "theme");
+    book.rejects();
+}
+
+#[test]
+fn v8_rejects_non_raster_data_and_playgrounds() {
+    for source in [
+        "<img src='data:image/svg+xml,<svg/>'>",
+        "```rust,mdbook-runnable\nfn main() {}\n```",
+        "<pre class='playground'>x</pre>",
+    ] {
+        let book = Book::new();
+        book.put("docs/src/index.md", source);
+        let result = book.run();
+        assert!(
+            !result.status.success(),
+            "accepted {source}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}
+
+#[test]
+fn v8_accepts_every_allowed_raw_element_and_attribute() {
+    let book = Book::new();
+    book.put("docs/src/index.md", "# Start\n\n<a id='a' title='link' href='index.html'>link</a> <img id='i' title='image' src='data:image/png;base64,AAAA' alt='image'> <br id='b' title='break'> <em id='e' title='em'>em</em> <strong id='s' title='strong'>strong</strong> <code id='c' title='code'>code</code> <kbd id='k' title='key'>key</kbd> <sub id='u' title='sub'>sub</sub> <sup id='p' title='sup'>sup</sup>\n");
+    let result = book.run();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 }

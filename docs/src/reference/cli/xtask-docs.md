@@ -11,5 +11,5 @@ The book uses the portable dialect in [What the book may contain](https://github
 
 ```text
 cargo xtask <task>
-{{#include docs-help.txt}}
+{{#include ../../../../xtask/src/docs-help.txt}}
 ```

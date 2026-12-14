@@ -50,7 +50,7 @@ The only directive is a whole-file include. Every unescaped directive opening mu
 
 Navigation links use relative book files or existing fragments, or external HTTP, HTTPS and mail addresses. HTTP and HTTPS addresses must name a host. Empty targets, root-relative paths, backslashes, directories and empty fragments are refused so links work from disk. Fragments are checked on HTML and SVG pages.
 
-Resources use relative book files or data addresses, never the network. The check covers source and source-set attributes, preload image source sets, posters, data, non-navigation links and SVG links. It also checks CSS URLs and imports in stylesheets, style elements and style attributes. Resource fragments are checked on HTML and SVG pages. The built book has no 404 page or base element.
+Under `docs/src`, only Markdown and PNG, JPEG, GIF and WebP images are allowed. Raw HTML is limited to `a`, `img`, `br`, `em`, `strong`, `code`, `kbd`, `sub` and `sup`; attributes are limited to `id` and `title`, `href` on links, and `src` and `alt` on images. A data address is allowed only as an image source with a raster media type. Source CSS, scripts, custom themes and preprocessors are refused. The configuration is allowlisted; search and runnable playgrounds are disabled. Summary titles are plain text. Resources use relative book files or allowed image data addresses, never the network. Resource fragments are checked on HTML and SVG pages. The built book has no 404 page or base element. Each emitted file must be a checked page, an allowed source image, a byte-identical static file from an empty book with the same configuration, or mdBook's chapter-derived table of contents script.
 
 ## Generated reference
 

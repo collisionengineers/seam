@@ -70,7 +70,7 @@ Three packages add real end-to-end proof on the terminal client's two entry poin
 
 **`13/T17`** is the same proof for the agent path at M2. The resident client and the standalone `seam exec` path share request preparation through `14/A10`, while their stores stay separate, so that a trusted project can be started, steered from a second client and answered after a restart with typed events and final disk contents that match exec. Account-free help and login discovery must work offline. At this package the `13/T8` picker takes a production model route from the real `15/L9` catalogue instead of the fixture one. It must not give the client a second request compiler or a shared store.
 
-**`13/T18`** is the M8 check of the editor bridge from `37/E2`, with `33/M14`. An installed editor sends a selected revision to a scoped task, the worker moves across a real worktree handoff, and the client jumps back to the finding with the reader's scope kept. An unsaved or stale selection is refused even when both copies share a file name. The bridge is an entry into the same agent, not a second client or an IDE plugin framework.
+**`13/T18`** checks the same M8 worktree handoff and return to a `33/M14` finding through the `37/E1` stdio bridge and the `37/E2` language server. An installed editor sends a selected revision to a scoped task, the worker moves across a real worktree handoff, and the client jumps back to the finding with the reader's scope kept. An unsaved or stale selection is refused even when both copies share a file name. The bridge is an entry into the same agent, not a second client or an IDE plugin framework.
 
 ## Better because the layers are one
 

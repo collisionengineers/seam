@@ -116,10 +116,25 @@ yet; limiting it to the published sequence is left to `11/S5`.
   free `*.damaged` name (never over an existing one); the new file takes the
   segment's name; the folder is synced; `repair.pending` is removed and the
   folder synced again. `repair.pending` is stored whole before anything it
-  names exists, and nothing it names is required: a missing or different
-  staging copy is rebuilt from the original, and names an earlier attempt may
-  have seen dropped by a failed folder sync are renamed away and back before
-  anything depends on them. At every point the original bytes exist whole under
+  names exists, and nothing it names is required. A retry relies on no name it
+  did not make durable itself: every attempt begins by listing the directory
+  and putting back every `*.moving` (the one transit name there is; if the base
+  name is taken as well, repair stops and names both files); it stores
+  `repair.pending` again; and it renews every file it finds and keeps (renamed
+  away and back, and synced, because a failed folder sync drops waiting renames
+  while their names stay visible) before it creates or places anything. A file
+  the repair itself moved goes back through the name it came from when that is
+  free, so that the removal of the old name is durable too. A file under the
+  staging name is judged by its bytes against the verified prefix: the prefix
+  is used; a shorter beginning is removed; the prefix and more is the segment
+  itself and is placed; anything else is renamed to the next free `*.N.unknown`
+  and never removed. The attempt that finishes reports every `*.damaged` and
+  `*.unknown` it finds by listing, and looks at the journal again before it
+  removes `repair.pending`: harm in the repaired segment is an error. Names
+  reserved for repair: `repair.pending`, `repair.pending.tmp`, `*.repair`,
+  `*.moving`, `*.damaged`, `*.unknown`. A foreign file under one of them may
+  stop repair with an error that names it; it is never overwritten or removed.
+  At every point the original bytes exist whole under
   the segment's name or under `*.damaged`. A claimed record length is believed
   only as far as nothing inside it is a record of its own (a whole record, or a
   well formed header of an unsupported version), and never beyond the largest

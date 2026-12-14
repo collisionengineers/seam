@@ -1,0 +1,16 @@
+{
+  "turns": [
+    { "match": "^hello", "reply": "Hello! How can I help?" },
+    {
+      "match": "slow",
+      "reply": "This answer arrives slowly, one word at a time.",
+      "deltas": "slow"
+    },
+    {
+      "match": "think",
+      "thinking": "The person wants to see a thought first.",
+      "reply": "Here is the answer, after thinking."
+    },
+    { "reply": "I did not understand that. Try `hello`, `slow` or `think`." }
+  ]
+}

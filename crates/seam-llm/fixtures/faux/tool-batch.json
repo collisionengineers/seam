@@ -1,0 +1,17 @@
+{
+  "turns": [
+    {
+      "match": "weather",
+      "thinking": "Two lookups can run together.",
+      "tool_calls": [
+        { "name": "weather", "input": {"city": "Paris"} },
+        { "name": "clock", "input": {} }
+      ],
+      "usage": { "input": 120, "output": 40, "reasoning": 12 }
+    },
+    {
+      "match": "15 degrees",
+      "reply": "In Paris it is 15 degrees and clear, and the time is 10:00."
+    }
+  ]
+}

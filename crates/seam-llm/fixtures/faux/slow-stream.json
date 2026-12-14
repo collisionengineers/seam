@@ -1,0 +1,9 @@
+{
+  "turns": [
+    {
+      "match": ".",
+      "reply": "A slow answer for a client: each word of this sentence arrives in its own frame, a hundred milliseconds apart on the stream's clock, so a client that coalesces deltas shows them one at a time, and a snapshot can be taken between any two of them.",
+      "deltas": "slow"
+    }
+  ]
+}

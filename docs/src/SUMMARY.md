@@ -18,4 +18,5 @@
   - [Moving from tmux](reference/from-tmux.md)
 - [Internals](internals/index.md)
 - [Decisions](decisions/index.md)
+  - [Emulator parser](decisions/emulator-parser.md)
 - [Parity with tmux-controller](parity.md)

@@ -10,6 +10,12 @@ publish.workspace = true
 [dependencies]
 html5gum.workspace = true
 percent-encoding.workspace = true
+css-tokenize = { workspace = true, optional = true }
+pulldown-cmark = { workspace = true, optional = true }
+
+[features]
+default = ["book"]
+book = ["dep:css-tokenize", "dep:pulldown-cmark"]
 
 [dev-dependencies]
 tempfile.workspace = true

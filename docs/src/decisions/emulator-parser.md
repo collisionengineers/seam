@@ -1,12 +1,12 @@
 # The emulator's parser: our own state machine, not `vte`
 
 Date: 2026-12-07. Package 12/M2 (issue #26), the emulator spike of
-[04 · Roadmap](../../plans/04-roadmap.md) ("keep the `vte` parser or write ours"). Decided by the
+[04 · Roadmap](https://github.com/collisionengineers/seam/blob/main/plans/04-roadmap.md) ("keep the `vte` parser or write ours"). Decided by the
 author of 12/M2 from the facts below; the reviews of #82 confirm it or send it back.
 
 ## Context
 
-[Area 12](../../plans/areas/12-multiplexer.md) wants `seam-vt::parser` to follow tmux 3.8's
+[Area 12](https://github.com/collisionengineers/seam/blob/main/plans/areas/12-multiplexer.md) wants `seam-vt::parser` to follow tmux 3.8's
 `input.c`: 7-bit codes, UTF-8, an OSC ended by `BEL` as well as `ST`, an APC handled like an OSC,
 seventeen states. It must keep its own state so that it can be saved mid-stream, it must hand a
 whole grapheme cluster over as one action, and no input may make it allocate without bound or

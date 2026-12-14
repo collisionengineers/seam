@@ -1,7 +1,15 @@
 //! Developer tasks of Seam, run as `cargo xtask <task>`.
 
 mod check;
+#[cfg(feature = "book")]
 mod docs;
+#[cfg(not(feature = "book"))]
+mod docs {
+    pub const HELP: &str = include_str!("../../docs/src/reference/cli/docs-help.txt");
+    pub fn run() -> Result<(), String> {
+        Err("documentation support is disabled in the bootstrap build".into())
+    }
+}
 mod doctor;
 mod fuzz;
 mod parse;

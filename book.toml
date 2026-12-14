@@ -1,7 +1,7 @@
 [book]
 title = "Seam"
 language = "en"
-src = "docs"
+src = "docs/src"
 
 [build]
 build-dir = "target/book"
@@ -12,5 +12,6 @@ use-default-preprocessors = false
 [preprocessor.links]
 
 [output.html]
+input-404 = ""
 
 [output.markdown]

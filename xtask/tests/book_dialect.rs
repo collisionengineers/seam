@@ -17,15 +17,15 @@ impl Book {
     fn named(name: &str) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join(name);
-        fs::create_dir_all(root.join("docs")).unwrap();
+        fs::create_dir_all(root.join("docs/src")).unwrap();
         fs::create_dir_all(root.join("xtask")).unwrap();
-        fs::write(root.join("book.toml"), "[book]\nsrc = 'docs'\n[build]\ncreate-missing = false\nuse-default-preprocessors = false\n[preprocessor.links]\n[output.html]\n[output.markdown]\n").unwrap();
+        fs::write(root.join("book.toml"), "[book]\nsrc = 'docs/src'\n[build]\ncreate-missing = false\nuse-default-preprocessors = false\n[preprocessor.links]\n[output.html]\ninput-404 = ''\n[output.markdown]\n").unwrap();
         fs::write(
-            root.join("docs/SUMMARY.md"),
+            root.join("docs/src/SUMMARY.md"),
             "# Summary\n\n- [Start](index.md)\n",
         )
         .unwrap();
-        fs::write(root.join("docs/index.md"), "# Start\n").unwrap();
+        fs::write(root.join("docs/src/index.md"), "# Start\n").unwrap();
         Self { _temp: temp, root }
     }
 
@@ -56,8 +56,8 @@ impl Book {
 #[test]
 fn s1_error_word_in_checkout_is_not_an_error() {
     let book = Book::named("ERROR-workspace");
-    book.put("docs/ERROR.txt", "ERROR");
-    book.put("docs/index.md", "# ERROR\n\n{{#include ERROR.txt}}\n");
+    book.put("docs/src/ERROR.txt", "ERROR");
+    book.put("docs/src/index.md", "# ERROR\n\n{{#include ERROR.txt}}\n");
     let result = book.run();
     assert!(
         result.status.success(),
@@ -74,6 +74,53 @@ fn s1_mdbook_build_failure_is_rejected() {
 }
 
 #[test]
+fn rejects_missing_mdbook_with_setup_guidance() {
+    let book = Book::new();
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .arg("docs")
+        .env("CARGO_MANIFEST_DIR", book.root.join("xtask"))
+        .env("PATH", book.root.join("no-tools"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("mdBook 0.5.4 is required"));
+}
+
+#[test]
+fn v1_rejects_unchecked_summary_chapters_before_build() {
+    for target in ["notes.txt", "notes"] {
+        let book = Book::new();
+        book.put(&format!("docs/src/{target}"), "{{#include ../../../outside.txt}}\n{{#rustdoc_include ../../../outside.txt:1}}\n{{#title Sneaky}}\n");
+        fs::write(book.root.parent().unwrap().join("outside.txt"), "outside").unwrap();
+        book.put(
+            "docs/src/SUMMARY.md",
+            &format!("# Summary\n- [Start](index.md)\n- [Notes]({target})\n"),
+        );
+        let result = book.run();
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("SUMMARY.md"));
+        assert!(!book.root.join("target/book/html").exists());
+    }
+}
+
+#[test]
+fn v1_rejects_markdown_outside_the_source_directory() {
+    let book = Book::new();
+    book.put("docs/outside.md", "# Outside");
+    book.rejects();
+}
+
+#[test]
+fn v2_rejects_unescaped_directive_in_summary() {
+    let book = Book::new();
+    book.put(
+        "docs/src/SUMMARY.md",
+        "# Summary\n<!-- {{#title   }} -->\n- [Start](index.md)\n",
+    );
+    book.rejects();
+}
+
+#[test]
 fn s2_only_whole_file_includes() {
     for directive in [
         "{{#include x.txt:1:1}}",
@@ -84,8 +131,8 @@ fn s2_only_whole_file_includes() {
         "{{#other x.txt}}",
     ] {
         let book = Book::new();
-        book.put("docs/x.txt", "example\n");
-        book.put("docs/index.md", directive);
+        book.put("docs/src/x.txt", "example\n");
+        book.put("docs/src/index.md", directive);
         book.rejects();
     }
 }
@@ -93,12 +140,12 @@ fn s2_only_whole_file_includes() {
 #[test]
 fn s2_finds_directives_after_literal_and_nested_braces() {
     for input in [
-        "literal {{# text\n{{#include ../../outside.txt}}",
-        "{{{#include ../../outside.txt}}}",
+        "literal {{# text\n{{#include ../../../outside.txt}}",
+        "{{{#include ../../../outside.txt}}}",
     ] {
         let book = Book::new();
         fs::write(book.root.parent().unwrap().join("outside.txt"), "outside").unwrap();
-        book.put("docs/index.md", input);
+        book.put("docs/src/index.md", input);
         book.rejects();
     }
 }
@@ -107,8 +154,8 @@ fn s2_finds_directives_after_literal_and_nested_braces() {
 fn s2_checks_nested_includes_and_cycles() {
     for body in ["{{ #include ../../outside.txt}}", "{{#include a.txt}}"] {
         let book = Book::new();
-        book.put("docs/index.md", "{{#include a.txt}}");
-        book.put("docs/a.txt", body);
+        book.put("docs/src/index.md", "{{#include a.txt}}");
+        book.put("docs/src/a.txt", body);
         book.rejects();
     }
 }
@@ -116,9 +163,9 @@ fn s2_checks_nested_includes_and_cycles() {
 #[test]
 fn s2_accepts_escaped_directive_and_spaced_include() {
     let book = Book::new();
-    book.put("docs/ok.txt", "included");
+    book.put("docs/src/ok.txt", "included");
     book.put(
-        "docs/index.md",
+        "docs/src/index.md",
         "\\{{#include missing.txt}}\n\n{{ #include ok.txt}}\n",
     );
     let result = book.run();
@@ -133,7 +180,10 @@ fn s2_accepts_escaped_directive_and_spaced_include() {
 fn s3_workspace_includes_are_allowed() {
     let book = Book::new();
     book.put("plans/example.txt", "workspace text");
-    book.put("docs/index.md", "{{#include ../plans/example.txt}}\n");
+    book.put(
+        "docs/src/index.md",
+        "{{#include ../../plans/example.txt}}\n",
+    );
     let result = book.run();
     assert!(
         result.status.success(),
@@ -145,16 +195,16 @@ fn s3_workspace_includes_are_allowed() {
 #[test]
 fn s3_rejects_excluded_and_outside_files() {
     for target in [
-        "../target/x.txt",
-        "../.git/x.txt",
-        "../references/x.txt",
-        "../../outside.txt",
+        "../../target/x.txt",
+        "../../.git/x.txt",
+        "../../references/x.txt",
+        "../../../outside.txt",
     ] {
         let book = Book::new();
-        let file = book.root.join("docs").join(target);
+        let file = book.root.join("docs/src").join(target);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, "outside").unwrap();
-        book.put("docs/index.md", &format!("{{{{#include {target}}}}}"));
+        book.put("docs/src/index.md", &format!("{{{{#include {target}}}}}"));
         book.rejects();
     }
     #[cfg(unix)]
@@ -166,7 +216,7 @@ fn s3_rejects_excluded_and_outside_files() {
             book.root.join("alias.txt"),
         )
         .unwrap();
-        book.put("docs/index.md", "{{#include ../alias.txt}}");
+        book.put("docs/src/index.md", "{{#include ../../alias.txt}}");
         book.rejects();
     }
 }
@@ -191,7 +241,7 @@ fn s3_checks_nested_include_relative_to_symlink_path() {
         book.root.join("snippets/alias.txt"),
     )
     .unwrap();
-    book.put("docs/index.md", "{{#include ../snippets/alias.txt}}");
+    book.put("docs/src/index.md", "{{#include ../../snippets/alias.txt}}");
     book.rejects();
 }
 
@@ -206,15 +256,15 @@ fn s4_rejects_symlinks_in_docs() {
                 let outside = book.root.join("outside");
                 fs::create_dir_all(&outside).unwrap();
                 fs::write(outside.join("secret.md"), "[Broken](missing.html)").unwrap();
-                symlink(outside, book.root.join("docs/ext")).unwrap();
+                symlink(outside, book.root.join("docs/src/ext")).unwrap();
                 book.put(
-                    "docs/SUMMARY.md",
+                    "docs/src/SUMMARY.md",
                     "# Summary\n- [Start](index.md)\n- [Secret](ext/secret.md)\n",
                 );
             } else {
                 book.put("Cargo.toml", "outside");
-                symlink("../Cargo.toml", book.root.join("docs/leaked.txt")).unwrap();
-                book.put("docs/index.md", "[Leaked](leaked.txt)");
+                symlink("../../Cargo.toml", book.root.join("docs/src/leaked.txt")).unwrap();
+                book.put("docs/src/index.md", "[Leaked](leaked.txt)");
             }
             book.rejects();
         }
@@ -233,7 +283,7 @@ fn s5_rejects_nonportable_names_and_static_pages() {
         "café.md",
     ] {
         let book = Book::new();
-        book.put(&format!("docs/{name}"), "text");
+        book.put(&format!("docs/src/{name}"), "text");
         let result = book.run();
         let stderr = String::from_utf8_lossy(&result.stderr);
         assert!(
@@ -253,7 +303,7 @@ fn s6_rejects_other_schemes_and_network_paths() {
         "//host/path",
     ] {
         let book = Book::new();
-        book.put("docs/index.md", &format!("<a href=\"{target}\">x</a>"));
+        book.put("docs/src/index.md", &format!("<a href=\"{target}\">x</a>"));
         book.rejects();
     }
 }
@@ -271,8 +321,8 @@ fn s7_rejects_missing_resources() {
         "<img srcset='data:image/png;base64,AAAA, missing.png 2x'>",
     ] {
         let book = Book::new();
-        book.put("docs/present.png", "image");
-        book.put("docs/index.md", html);
+        book.put("docs/src/present.png", "image");
+        book.put("docs/src/index.md", html);
         book.rejects();
     }
 }
@@ -289,9 +339,9 @@ fn s7_accepts_existing_resources() {
         "<img src='ok.png' srcset='data:image/png;base64,AAAA 1x, ok.png 2x'>",
     ] {
         let book = Book::new();
-        book.put("docs/ok.svg", "<svg><g id='icon'></g></svg>");
-        book.put("docs/ok.png", "image");
-        book.put("docs/index.md", html);
+        book.put("docs/src/ok.svg", "<svg><g id='icon'></g></svg>");
+        book.put("docs/src/ok.png", "image");
+        book.put("docs/src/index.md", html);
         let result = book.run();
         assert!(
             result.status.success(),

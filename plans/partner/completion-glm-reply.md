@@ -180,3 +180,100 @@ Read `plans/partner/completion-astra.md` and `plans/partner/completion-carbon.md
 | 5 | **Batch-settle `05-decisions.md` `N9, N10, N11, N13, N14, N29` now?** | Owner | **N9 = No** (drop 2024 SSE server), **N10 = No** (unless a real server needs it), **N11 = External OAuth issuer only**, **N13 = Defer until M6 `29/MC15d`**, **N14 = Exact undo on by default**, **N29 = No** (drop `32/A6`). |
 | 6 | **Two-stage completion (`v1.0` at M7, Windows full node `24` at M8) + external security audit budget (`17/F14`) + hosted release signer (`35/R1`)?** | Owner | **Approve M7 as v1.0 Complete** (M8 = v2.0), budget an external audit before non-owner distribution, and provision the release signing key before M5a. |
 | 7 | **Drain the 9 open M0 PRs (`#58`–`#82`) and reconcile PR `#71` before opening any new M0/M1 issues?** | Lead | **Yes — Day 1 priority.** |
+
+---
+
+## Second round
+
+With time and build length removed by the owner's ruling ("years is fine", "no effort spared on complexity"), I re-evaluated `astra`'s four areas (`33` Missions, `34` Context and memory, `35` Secrets, `36` Qualification) purely on engineering merit: what capability they add that our consolidated list actually loses, what breaks structurally (duplication, split authority, unusable workflow, hollow checks), and how to keep M1 and M2 unblocked.
+
+### 1. Area `33 · Missions and evidence` (`33/M1`–`M30`)
+
+- **What it buys that our consolidated form (`18/T22` + `27/K4` + `16/C14`) loses:**
+  1. **Selective dependency invalidation & successor runs (`33/M12, M13`):** Our `18/T22` proves one check on one tree; it does not track which downstream observations depend on a changed fixture, producer output, or revised objective so that only affected steps re-run while independent verified work survives and late approvals from the old scope are fenced.
+  2. **Combined wait-graph cycle detection (`33/M9`):** Checks cycles spanning tickets, deferred checks, approval waits, and resource waits before dispatch — directly preventing Scafforge's `WFLOW-LOOP-001`/`WFLOW022` deadlock class.
+  3. **Joined integration-tree verification & cross-candidate counterexample replay (`33/M14, M25`):** Catches two branches that pass separately and fail when combined (`M14`), and automatically replays a failing counterexample discovered on candidate A against candidate B and the integration tree (`M25`).
+  4. **Stranded-lead transfer (`33/M29`), two-repository coordinated partial delivery (`33/M30`), remote proof verification policy (`33/M22`), standing authorizations (`33/M27`), and failure-to-regression reduction (`33/M26`).** None of these existed in `carbon`'s or my list.
+- **What is still wrong with it, length aside:**
+  - **Split authority with Areas `18` and `31`:** `33/M8, M10, M11` duplicate `18/T10, T18, T19` (step scheduling, decomposition, crash recovery), `33/M6, M17, M18` duplicate `27/K4` + `31/S2` (review sealing, `06` eligibility, PR publication), `33/M16` duplicates `16/C14`, and `33/M15, M19, M20, M24` duplicate `18/T21, 29/MC17, 28/R5a, 22/D6`. Two owners for step recovery or review dispatch is the exact Scafforge split-authority trap.
+  - **Unnecessary serialization of Android (`28/R0`):** `astra` gates `28/R0` at `M4.12` behind `31/S2`, `33/M15`, and `36/Q11`, stalling M4's cutover behind mission UI work.
+- **Ruling (years allowed):** **Take Area `33` in a leaner, non-duplicating form (14 packages), folding the duplicates into existing owners.**
+  - `33/M1–M2` — **take as written** (strictly optional on runs; never a mandatory gate on ordinary `31/A1` boards).
+  - `33/M3–M5` — **take as written** (replaces our `18/T22`, giving base-pinned checks, disposable check runner, and typed observation ledger).
+  - `33/M9, M12, M13, M14, M22, M25, M26, M27, M29, M30` — **take as written** (M4/M5/M7; genuine Friday-to-Monday capabilities with zero overlap).
+  - `33/M6` — **merge into `27/K4`** (input sealing belongs on the review round itself).
+  - `33/M7` — **merge into `31/A1, A5`** (one ticket owner, one badge reducer).
+  - `33/M8, M10, M11` — **merge into `18/T10, T18, T19`** (one durable workflow runner and step-recovery owner).
+  - `33/M15, M19, M20, M24` — **merge into `18/T21, 29/MC17, 28/R5a, 22/D6`** (views consume `33/M5` observations; no separate UI-only mission packages).
+  - `33/M16` — **drop** (covered by `16/C14`).
+  - `33/M17, M18` — **merge into `31/S2`** (`06` review policy belongs in Seam's repo workflow, not core Area `33`).
+  - `33/M21, M23` — **merge into `18/T15a, T17a, T17b`** (attempt fencing & late-handle reconciliation belong on remote/cloud dispatch).
+  - `33/M28` — **merge into `30/H25`** (reactive rules already own trigger admission).
+
+### 2. Area `34 · Context and project memory` (`34/C1`–`C18`)
+
+- **What it buys that our consolidated form (`14/A6, A7, A14` + `30/H36`) loses:**
+  1. **One shared request compiler across streaming, ordinary turns, compaction, and `seam exec` (`34/C1, C2`):** Eliminates `mcode`'s exact bug where streaming and `exec` bypassed budget compilation and hook re-checks.
+  2. **Recipient-specific fork/handoff context + revocation dependency index + forget-and-rebuild (`34/C5, C9, C12, C13, C14, C15, C16`):** When a source file or secret is revoked or purged, Seam knows *every summary and fork derived from it* and quarantines or rebuilds them. Our consolidated form had no derivative-revocation tracking — a real security and correctness gap.
+  3. **Brokered on-demand symbol/dependency lookup (`34/C10`) + deterministic lexical retrieval (`34/C8`) + honest M8 offline vector challenger (`34/C17`):** Real code navigation across worktrees without committing to a stale vector index in v1.
+  4. **Counterexample-preserving project lessons (`34/C6, C7`):** Keeping *failed* approaches linked beside pinned decisions stops teams repeating dead ends across weeks.
+- **What is still wrong with it, length aside:**
+  - **Split knowledge store:** `34/C6, C7, C18` create a third memory store alongside `31/A3` pinned decision posts and `16/C4` skills. Storing lessons as a **typed board-post subtype on `31/A3`** (carrying `supports`/`contradicts` links to `33/M5` observations and human accept/retract) gives one owner and one journal projection.
+- **Ruling (years allowed):** **Take Area `34` almost whole (14 packages), folding lesson storage onto `31/A3` and moving cross-project sharing to M8.**
+  - `34/C1–C3` — **take as written** (replaces my `14/A14`; place in **M2b**, off M2a's critical path).
+  - `34/C4–C5, C8–C9` — **take as written** (M3a: working set, recipient-specific fork/handoff, lexical retrieval, derivative-revocation index).
+  - `34/C10, C11, C12` — **take as written** (M3b: symbol lookup, redacted thread export replacing my `30/H36`, forget-and-rebuild).
+  - `34/C13` — **take as written** (M4: guest/MCP context rights).
+  - `34/C14–C15` — **take as written** (M5b: mesh retrieval & late-decision reconciliation).
+  - `34/C16` — **take as written** (M7: scope-aware historical fork/speculation memory).
+  - `34/C17` — **take as written** (M8: offline lexical vs vector challenger).
+  - `34/C6–C7` — **merge onto `31/A3`** as a typed `lesson` post with `supports`/`contradicts` receipt links (no second memory database).
+  - `34/C18` — **move to M8** (cross-project redacted lesson publication is post-v1 depth).
+
+### 3. Area `35 · Local project secrets` (`35/S1`–`S23` + `S6a, S6b, S9a, S15a, S19a`)
+
+- **What it buys that `carbon`'s `33/SM1`–`SM7` loses:**
+  1. **Tracked Git-history & object-store defense (`35/S15a`) + initial unmanaged-secret gate (`35/S23`):** `carbon`'s `/dev/null` bind-mask hides `.env` on disk, but if `.env` was ever committed, `git show HEAD~3:.env` still exposes it. `S15a` and `S23` catch tracked secret history and gate Turn 1 before any model call.
+  2. **Custodian unlock-loss recovery (`35/S22`), strict status-only output policy (`35/S9a`), post-promotion mesh recheck (`35/S19a`), and independent canary audit (`35/S21`).**
+  3. **Custodian-local execution as the mesh default (`35/S19`)** so secrets never leave their home node unless explicitly granted `outward_nodes` (`33/SM6`).
+- **What is still wrong with it, length aside (two real architectural defects):**
+  1. **`35/S8` + `35/S12` + `35/S9a` make failing tests undebuggable when enforced as the only mode:** Withholding all command stdout/stderr and returning only a typed exit status means a developer's agent running `cargo test --features postgres` sees only `Failed(1)` and cannot read the SQL error or failing assertion to fix the bug. `carbon`'s streaming `SecretScrubber` (`33/SM4`) + `net: none` default + `HttpHeader`/`memfd`/`envp` tiers must be the **standard mode** (returning scrubbed output), while `astra`'s status-only `35/S9a` is an **opt-in `strict` tier** for deploy/publish templates.
+  2. **`35/S6a` + `35/S6b` (copying the whole repository into an allow-listed snapshot and diff-exporting deltas back) breaks real workspaces and clogs M2's critical path:** Stripping `.git/` and copying hundreds of MB per command breaks `git` workflows and incremental Rust builds. Zero-copy `/dev/null` mount-masking (`33/SM2`) + `openat2` broker deny (`17/F3`) must be the default; `35/S6a`/`S15a` filtered snapshots belong strictly as an **opt-in `paranoid` profile in M3a** for repositories with secrets baked into `.git/objects/`, never gating `14/A4a` in M2.
+- **Ruling (years allowed):** **Take a unified 10-package Secrets area built on `carbon`'s `SM1`–`SM7` + 3 concrete additions from `astra`; refuse `S6a`/`S6b` as M2 default and refuse status-only as the sole output mode.**
+  - `35/S1–S3, S22` — **merge into `SM1`** (disjoint project vault, Argon2id `mlock` unlock, custodian recovery, person-only CRUD).
+  - `35/S4–S5, S23` — **merge into `SM2`** (shared sensitive-file/token detector, literal `.env` import, `/dev/null` bind-mask, initial unmanaged-secret gate).
+  - `35/S7, S8, S9a, S12` — **merge into `SM3`** (`SecretGrant`, template-bound unattended guard, `memfd`/`envp` with `net: none` default, scrubbed stdout by default + opt-in `strict` status-only tier).
+  - `35/S9–S11` — **merge into `SM4`** (streaming multi-encoding scrubber across M2 surfaces; M3a/M3b surfaces test their own canary hooks when they land).
+  - `35/S16–S17` — **merge into `SM5`** (HTTP proxy `HttpHeader`, MCP grants, guest `seam_secret_exec`, history/extension filtering).
+  - `35/S14, S19, S19a` — **merge into `SM6`** (team attenuation, custodian-first mesh execution with opt-in `outward_nodes` RAM-only envelopes, post-promotion recheck).
+  - `35/S13` — **merge into `SM7`** (rotation, revocation, `/secrets` UI, audit reader).
+  - `35/S6a, S6b, S15a` — **take as one opt-in package `SM8` (M3a)** strictly for `paranoid`/tracked-secret-history repos; **drop** from M2's critical path.
+  - `35/S18, S20` — **take merged as `SM9` (M4/M6)** (cross-client phone/desktop/TUI secret approval race suite).
+  - `35/S21` — **take as written as `SM10` (M7)** (independent canary containment & disclosure audit).
+
+### 4. Area `36 · Qualification, release and support` (`36/Q1`–`Q25`)
+
+- **What it buys that `carbon`'s `35/R1`–`R6` loses:**
+  1. **Negative controls & crash-reorder driver (`36/Q1, Q2`):** Proves every scenario actually turns red when a mutation becomes a no-op or a check is skipped.
+  2. **50-agent soak + isolated worker-process comparison spike (`36/Q8, Q9`):** Directly tests `01-architecture.md` Decision 1 before committing to in-process-only hosting for 50 agents.
+  3. **External-oracle coding corpus (`36/Q6`), clean Linux install at M1 (`36/Q4`), store upgrade/backup chaos (`36/Q13`), nightly vendor/MCP matrix (`36/Q11`), 3-host + phone field test (`36/Q16, Q23`), and patch-backport runbook (`36/Q21`).**
+- **What is still wrong with it, length aside:**
+  - **Duplicate gate owners:** `36/Q5, Q7, Q10, Q12, Q17, Q22` each re-wrap an existing milestone exit check (`04-roadmap.md`, `12/M14`–`M15`, `28/R8`, `22/D12`, `26/U16`) as a second package with its own owner, creating two places that can disagree on whether a milestone passed. `36/Q3` + `Q25` duplicate `35/R4`.
+- **Ruling (years allowed):** **Take an 11-package Release & Qualification area (`35/R1`–`R11`) combining `carbon`'s `R1`–`R6` with the 5 non-duplicate capabilities from `astra`'s Area `36`.**
+  - `36/Q1–Q2` — **take merged as `35/R7` (M0)** (scenario registry with negative controls + independent crash/reorder driver).
+  - `36/Q4` — **take as `35/R8` (M1)** (private Linux unprivileged clean-home install/restart/uninstall).
+  - `36/Q8–Q9` — **take merged as `35/R9` (M3a)** (50-agent soak + isolated-worker-process comparison spike).
+  - `36/Q11` — **take as `35/R10` (M4)** (nightly vendor & MCP dated compatibility matrix).
+  - `36/Q16, Q23, Q21` — **take merged as `35/R11` (M5/M7)** (3-host + phone field test, post-promotion recovery, and maintenance/backport runbook).
+  - `36/Q3, Q25` -> **merge into `35/R4`**; `36/Q6` -> **merge into `35/R5`**; `36/Q13` -> **merge into `35/R2`**; `36/Q14–Q15` -> **merge into `35/R1` (at M5a!)**; `36/Q18` -> **merge into `35/R3`**; `36/Q19` -> **keep as `17/F14`**; `36/Q20, Q24` -> **merge into `35/R6`**.
+  - `36/Q5, Q7, Q10, Q12, Q17, Q22` — **drop as standalone packages** (fold their assertions directly into `04-roadmap.md`'s existing milestone exit checks so each milestone has one exit owner).
+
+### 5. Order, not size: keeping M1 and M2 fast to first use
+
+Even if completing v1.0 takes years, delaying M1 (usable multiplexer) and M2a (usable native agent) is pure loss: daily dogfooding from M1/M2 onward is what catches real defects early.
+
+- **Allowed on the critical path to M1 (first usable tool):** M0 drainage + `02/B2`–`B6`, M0 open issue closures (`11/S14, S16`, `24/W11`, `03/X8`), `12/M11a`, `12/M16`, `35/R7` (`Q1`–`Q2`, parallel on QA track), and `35/R8` (`Q4`, M1 exit). **Zero** packages from Missions (`33`), Context/Memory (`34`), or Secrets (`35` except `11/S7` typed handles on the store track) may block M1.
+- **Allowed on the critical path to M2a (first usable native agent):** `17/F1`–`F7`, `17/F12` (`#41` AppArmor), `SM1`–`SM4` (disjoint vault, `.env` deny/import/`/dev/null` bind-mask, `SecretGrant` + `memfd`/`envp`, M2 scrubber — **never** `35/S6a`/`S6b` snapshot copying), `14/A1`–`A5`, `14/A10`, and `14/A13`.
+- **Must NOT block M2a (run in M2b or M3a+ in parallel):** `34/C1`–`C3` (common compiler & explain view -> M2b), `20/N1, N2, N5` + `10/P5a` + `22/D1`–`D5` (M2b), `SM8` (`35/S15a` opt-in Git-history filtered snapshot -> M3a), **all** of Area `33` Missions (`M1`–`M30` -> M3a/M4+), **all** of Area `34` retrieval/revocation/symbols (`C4`–`C17` -> M3a+), and `35/R9` (`Q8`–`Q9` soak -> M3a).
+- **Android `28/R0`:** Starts at the opening of M4 (parallel to workflows, guests, and missions) — never serialized behind `31/S2` or `33/M15`.
+

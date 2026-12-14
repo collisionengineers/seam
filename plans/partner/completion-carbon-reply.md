@@ -266,3 +266,183 @@ Decisions only the lead or the owner can rule on, with my recommendation:
    - **Recommend:** Add one 16–32 core Linux build host by M2; run cross-family clean-room threat review (`35/R6`) for owner/private M5–M7 builds and commission an external human audit before public multi-user distribution.
 6. **Owner decision — Open gates `N6`–`N14`, `N29`, `O3`, `O10`:**
    - **Recommend:** `N9 = No` (drop `29/MC2c`), `N10 = No` (grant-gated only if needed), `N11 = External issuer only`, `N13 = Defer until 29/MC15d measures`, `N14 = On by default` (with `33/SM2` exclusion), `N29 = No` (omit `32/A6`), offline Ed25519 key for `O10` by M5a (`35/R1`).
+
+
+---
+
+## Second round
+
+With calendar length removed as an objection ("years is fine", "no effort spared on complexity"), I re-evaluated all 101 rows of `astra`'s Areas `33`–`36` strictly on technical merit: what genuine capabilities my Round 1 consolidation lost, what still fails on merit (two state owners, duplicate checks, undebuggable test runs, or delaying M1/M2), my package-by-package ruling, and the ordering rules that keep M1 and M2a fast.
+
+*(Round 1 cleanups also accepted from `glm`'s reply: keep Gate G2 `20/N0` in **M0–M1** on the parallel network track rather than M3b; split `#41` Ubuntu 24.04 AppArmor host report out of `17/F6` as `17/F12` [M2a, 2d] so `17/F6` stays `<= 3d`; restrict M2 scrubber `"Done when"` assertions to M2 surfaces while M3a/M3b packages test their own hooks; and keep `02/B5` banning crate-wide `#![allow(dead_code)]`/`unused_*` alongside orphan target checks.)*
+
+To prevent ID collisions when keeping `astra`'s four areas, `astra`'s numbering **`33` (Missions), `34` (Context & Memory), `35` (Project Secrets), `36` (Qualification & Release)** stands, and our pure-Rust Editor Bridge (`glm` + `carbon`) shifts cleanly to **`Area 37 · Editor bridge` (`37/E1`–`E3`)**.
+
+---
+
+### 1. Area `33 · Missions and evidence` (`33/M1`–`M30`, 30 rows)
+
+#### What it buys that my consolidated form (`18/T22`, `27/K4 Δ`, `31/A1 Δ`, `31/S3`, `18/T27`) lost
+- **Typed Friday-to-Monday outcome contracts & explicit scope adoption (`33/M1`, `M2`, `M7`, `M8`):** `18/T10` workflows are procedural step templates and `31/A1` boards are ungated ticket lists. Neither expresses an adopted outcome contract (non-goals, required integrated observations, spend/retry ceilings) where answering a clarifying `ask` cannot silently mutate the adopted goal (`M2`).
+- **Proactive cross-object wait-graph deadlock detection (`33/M9`):** My `14/A13` and `18/T10 Δ` only caught *reactive* 3-strike loops after burning tokens; `M9` catches unreachable completion cycles spanning tickets, deferred checks, and approvals *before* dispatch.
+- **Selective dependency invalidation & mid-run objective pivot (`33/M12`, `M13`, `M24`):** My `31/A1 Δ` (`verified_at_rule_rev`) invalidated globally when project config changed; `M12` tracks fine-grained fixture/producer/toolchain edges so changing one helper dirties only dependent proofs, and `M13` + `M24` preview affected work/cost and fence late results from a superseded objective when the operator pivots mid-run.
+- **Chat-independent lead replacement & bounded standing authorizations (`33/M15`, `M27`, `M28`, `M29`):** If a lead agent stalls or corrupts 30 hours into an unattended run, `M15` + `M29` let a fresh lead take over under a new epoch from committed obligations alone *without* inheriting the old lead's personal human approvals. `M27` + `M28` bind standing authorizations to recurring/reactive diagnostic runs (`30/H21`–`H28`) that auto-revoke if inputs or external effects widen.
+- **Speculative counterexample cross-pollination & failure-to-regression reduction (`33/M25`, `M26`):** `M25` takes a failing counterexample discovered against Candidate A in `30/H17` and replays it against Candidate B and the integration tree without leaking Candidate A's code draft. `M26` reduces a failed transition into a standalone sanitized offline regression fixture separating product bugs from harness bugs (my `support-bundle` only archived logs).
+- **Cloud-handle late reconciliation & two-repo coordination (`33/M23`, `M30`):** Reconciles delayed/lost vendor cloud handles (`18/T17a,b`) against moved bases (`M23`) and partial merges across two repositories (`M30`).
+
+#### What is still wrong with it, length aside
+1. **State with two owners (`M3`–`M5` vs `18/T22`; `M10`–`M11` vs `18/T10`–`T11` & `31/B4`; `M21` vs `31/B10`):** If `33` owns a separate observation ledger, a separate step-recovery state machine, or a separate remote worktree claim table from `18` and `31`, Seam recreates split-brain state. There must be **one** `ProofReceipt` ledger (`18/T22`), **one** workflow attempt/recovery engine (`18/T10`–`T11`), and **one** remote claim+lease handshake (`31/B10`), which `33` composes over by ID and revision.
+2. **Siloing universal safety fixes inside Mission-only packages (`M6`, `M16`, `M17`, `M18`):** Input-sealed blind review (`M6`) must live in `27/K4` so *ordinary* non-mission reviews cannot be coordinator-seeded; project baseline setup (`M16`) belongs in `16/C14` (`seam init`); and `06` review eligibility + atomic dual-verdict PR publishing (`M17`, `M18`) belong in `31/S2` + `31/S3` so Seam's own PR workflow has one owner.
+
+#### Ruling by ID (`Area 33` taken as a 19-package area)
+- `33/M1` — **Take as written** (M3a, 2d: mission outcome, obligation, non-goal & scope-revision types referencing `31/A1` & `18/T10`).
+- `33/M2` — **Take as written** (M3a, 2d: explicit human scope-adoption approval distinct from `ask` answers).
+- `33/M3`–`M5` — **Take merged into `18/T22` (M2b, 3d: shared `ProofReceipt` & deep input/script/fixture hash) + `33/M4` (M3a, 3d: isolated disposable-output postcondition runner)**; no second observation store.
+- `33/M6` — **Take merged into `27/K4 Δ` (M3a)** so all blind reviews seal neutral inputs, not just missions.
+- `33/M7` — **Take as written** (M3a, 2d: project mission proof/unmet obligations onto `31/A6` work card without gating plain boards).
+- `33/M8` — **Take as written** (M4, 3d: compile adopted mission scope onto one `18/T10` workflow run with coverage & cost bounds).
+- `33/M9` — **Take as written** (M4, 2d: cross-object wait-graph cycle and unreachability checker).
+- `33/M10`–`M11` — **Take merged into `18/T10 Δ`, `18/T11 Δ`, and `33/M8`** (one step-decomposition and crash-recovery state machine).
+- `33/M12` — **Take as written** (M4, 2d: selective input/fixture/output/toolchain dependency invalidation).
+- `33/M13` — **Take as written** (M4, 2d: mid-run objective change via successor run with old-epoch fencing).
+- `33/M14` — **Take merged with `18/T27` into `33/M14` (M4, 3d)**: multi-branch integration checkout + assembled-artifact proof & completion reducer.
+- `33/M15` — **Take as written** (M4, 2d: conversation-free reconnect status, pending proof & authorized `next` actions).
+- `33/M16` — **Take merged into `16/C14` (`seam init`, M3a)** so project setup has one command and owner.
+- `33/M17`–`M18` — **Take merged into `31/S2 Δ` and `31/S3` (M4)** (`06` family/Gemini-stand-in rules and atomic dual-verdict PR publisher).
+- `33/M19` — **Take as written** (M4, 2d: expose missions symmetrically through MCP tasks and outside guest leads).
+- `33/M20` — **Take as written** (M4, 2d: Android mission card and revision-safe cross-client decision).
+- `33/M21`–`M22` — **Take `M21` merged into `31/B10` (M5b, 3d: fenced remote claim + worktree lease + bundle) and take `33/M22` as written (M5b, 2d: remote proof import & mandatory local-rerun policy)**.
+- `33/M23` — **Take as written** (M5c, 2d: late result and unknown-spend reconciliation for cloud/guest handles).
+- `33/M24` — **Take as written** (M6, 2d: Windows desktop mission evidence, stop & successor-scope pivot controls).
+- `33/M25` — **Take as written** (M7, 3d: cross-candidate counterexample replay across speculative branches without draft leaks).
+- `33/M26` — **Take as written** (M7, 2d: offline failure-to-regression reducer separating product vs harness defects).
+- `33/M27` — **Take as written** (M4, 2d: standing bounded authorization for recurring missions with auto-revoke on scope drift).
+- `33/M28` — **Take as written** (M6, 2d: reactive automation rule -> bounded diagnostic mission without wake-loop escalation).
+- `33/M29` — **Take as written** (M4, 2d: stranded-lead replacement under a new epoch stripping personal approvals).
+- `33/M30` — **Move after version 1 (M8, 3d)**: two-repository / two-home partial-merge coordination.
+
+---
+
+### 2. Area `34 · Context and project memory` (`34/C1`–`C18`, 18 rows)
+
+#### What it buys that my consolidated form (`14/A6 Δ`, `14/A7 Δ`, `18/T15d`) lost
+- **Post-hook final wire admission & viewer-private `/context` reproduction (`34/C1`–`C3`):** Re-validating token headroom and grants *after* the last hook or route switch (`C2`) and explaining omissions without leaking private sibling thread titles (`C3`).
+- **Per-recipient grant-filtered fork/handoff reconstruction (`34/C4`, `C5`):** Rebuilding a thread prefix per recipient's exact grants so a narrower worker or blind reviewer gets permitted history without sealed drafts or ungranted files.
+- **Counterexample-backed project memories with source-revision staleness (`34/C6`, `C7`, `C18`):** `31/A3` pinned posts are static text that silently rots when code changes; `C6`–`C7` attach supporting/contrary observations and source file revisions, flag lessons stale when source files move, block self-promotion by repetition, and let a person publish a redacted lesson across projects (`C18`).
+- **Source-to-summary lineage index for mid-compaction revocation, `forget`, mesh partition, and M7 judge time-fencing (`34/C9`, `C12`, `C14`, `C15`, `C16`):** Without `C9` + `C12`, purging a sensitive/wrong item via `30/H33` deletes the raw item while compacted summaries and forks keep injecting its derived text into every future prompt! And without `C16`, M7 historical forks and tournament judges leak post-fork outcomes across candidates.
+- **On-demand worktree symbol lookup (`34/C10`), grant-stripped thread export/import (`34/C11`), and revocable guest/MCP passage citations (`34/C13`).**
+
+#### What is still wrong with it, length aside
+1. **Two owners for project memory (`34/C6`–`C7` vs `31/A3` pinned board posts) and two search indices (`34/C8` vs `31/B2`):** Project lessons in `34/C6`–`C7` **must be stored as typed lesson records on the `31/A1` board** (extending `31/A3` pinned posts rather than creating a rival memory store), and `34/C8` must share one permission-prefiltered retrieval index with `31/B2`.
+2. **M2 critical-path inversion (`14/A17` 500-tool deferral + `16/C14_astra` skill DAG placed ahead of `34/C1` and `14/A10`):** Putting 500-tool MCP schema deferral ahead of M2a's `seam exec` delays the first usable agent for a need that arrives with M3b's MCP client (`29/MC8e`).
+
+#### Ruling by ID (`Area 34` taken as a 15-package area)
+- `34/C1`–`C2` — **Take merged into `34/C1` (M2a, 3d)**: unified request compiler + post-hook final wire budget/grant admission (decoupled from `14/A17`, which moves to M3b).
+- `34/C3` — **Take as written** (M2b, 2d: viewer-scoped `/context` omission and prefix-change explanation).
+- `34/C4` — **Take as written** (M3a, 2d: working-set assembly from ticket, latest corrections, branch & unsatisfied questions).
+- `34/C5` — **Take as written** (M3a, 2d: recipient-grant-filtered prefix reconstruction on fork, handoff & blind review).
+- `34/C6` — **Take as written, stored on `31/A1` board** (M3a, 2d: counterexample-backed lesson proposals bound to source revisions; zero auto-promotion).
+- `34/C7` — **Take as written, stored on `31/A1` board** (M3a, 2d: human review, source-change staleness flag, superseding correction & withdrawal).
+- `34/C8` — **Take merged with `31/B2` into `34/C8` (M3a, 2.5d)**: unified permission-prefiltered lexical/path/symbol retrieval over board and workspace.
+- `34/C9` — **Take as written** (M3a, 2d: source-to-summary dependency lineage index for revocation and stale summaries).
+- `34/C10` — **Take as written** (M3b, 2d: brokered on-demand worktree symbol & definition lookup at exact revision).
+- `34/C11` — **Take as written** (M3b, 2d: redacted versioned thread export and grant-stripped read-only import).
+- `34/C12` — **Take as written** (M3b, 2d: `forget`/purge propagation across retained derivatives and forks, extending `30/H33`).
+- `34/C13` — **Take as written** (M4, 2d: revocable context passage rights for guests and MCP `resources/read`).
+- `34/C14`–`C15` — **Take merged into `34/C14` (M5b, 3d)**: home-authorized mesh context retrieval and board-move epoch fencing.
+- `34/C16` — **Take as written** (M7, 2d: time-and-scope-fenced memory in historical forks and speculative judges).
+- `34/C17` — **Move after version 1 (M8, 2d, as `astra` placed it)**: held-out lexical vs vector/hybrid retrieval trial under revocation.
+- `34/C18` — **Move after version 1 (M8, 2d)**: fresh-human redacted cross-project lesson publication.
+
+---
+
+### 3. Area `35 · Local project secrets` (`35/S1`–`S23` + `S6a, S6b, S9a, S15a, S19a`, 28 rows)
+
+#### What it buys that my 7-package `33/SM1`–`SM7` lost
+- **Privilege-separated custody helper (`35/S1`):** Isolates decrypted project secrets in a `seam-sys` custody helper outside the main `seam-node` async heap, invalidating handles immediately on lock or crash.
+- **Offline custodian recovery without grant revival (`35/S22`):** Recovers a sealed store from separately held recovery material when an OS keyring is lost, while guaranteeing backup restore never revives old use grants.
+- **Brownfield pre-flight secret gate (`35/S23`):** Scans tracked, ignored, and symlinked dotenv/credential files *before* the very first model request or tool call in an uninitialized repo.
+- **Dual release policy (`35/S9a` `StatusOnly` alongside `ScrubbedOutput`):** Suppressing all child output and artifacts in `StatusOnly` mode closes stdout covert channels for deploy/publish/signing connectors where the agent only needs pass/fail.
+- **Shared use-count attenuation (`35/S14`), home-promotion epoch fencing (`35/S19a`), and M7 end-to-end canary sink audit (`35/S21`).**
+
+#### What is still wrong with it, length aside (four hard breaks to fix)
+1. **Full-project snapshot copying (`35/S6a, S6b, S6`) on M2's critical path ahead of `14/A4a` and `14/A5`:** Copying a multi-GB Rust workspace without `.git` before commands breaks `build.rs` git-hash embeds, ruins Cargo incremental builds, and delays the first usable agent. **Fix:** M2a uses zero-copy `17/F3` `openat2` + inode `(dev, ino)` deny + `17/F6` `/dev/null` mount-masking (`<1 ms`, live `.git` & `target/` preserved); `.git`-less filtered snapshot copy/export (`S6a+S6b+S15a`) moves to **M3a** as an opt-in `isolated_snapshot` profile for repos with unrotated secrets in `.git/objects` or hosts without mount namespaces.
+2. **Undebuggable test failures under mandatory status-only execution (`35/S8`, `35/S12`):** Returning only `exit 1` with zero stdout/stderr makes `cargo test` / `pytest` database integration failures impossible to debug. **Fix:** Support **both** `ReleasePolicy::StatusOnly` (default for unattended/deploy/outward connectors) **and** `ReleasePolicy::ScrubbedOutput` (for person-approved local test runners under `net: none` or pinned staging hosts, returning `35/S9`-scrubbed tracebacks and stripping `14/A5` env carry-over).
+3. **Refusing encrypted RAM-only mesh leases for ephemeral remote compute (`35/S19`):** Requiring pre-provisioned local vaults on every SSH-bootstrapped worker (`21/S7`) breaks elastic remote testing. **Fix:** Support *both* `astra`'s custodian-node remote execution (for service connectors) *and* `carbon`'s `outward_nodes`-gated AEAD RAM-only lease envelope (for remote test compute, zeroized on exit/revocation).
+4. **`35/S1` and `35/S2` placed in M1:** M1 is the multiplexer with no agent or tools; project secrets start at **M2a.1**.
+
+#### Ruling by ID (`Area 35` taken as an 18-package area, superseding my `33/SM1`–`SM7`)
+- `35/S1`–`S2` — **Take merged into `35/S1` (M2a, 3d, moved out of M1)**: isolated local custody helper + crash-atomic random-versioned project vault disjoint from `11/S7`.
+- `35/S3` — **Take as written** (M2a, 2d: person-only private input `set|list|rotate|rm|lock` with zero argv/history leak).
+- `35/S4` — **Take as written** (M2a, 2d: inode/hardlink/case-aware sensitive-path & content floor + `/dev/null` sandbox mount-mask).
+- `35/S5` + `35/S23` — **Take merged into `35/S5` (M2a, 3d)**: literal no-eval dotenv import, `.seam/secrets.toml` manifest, `.git/objects` exposure report, and brownfield pre-flight gate before first LLM request.
+- `35/S6`, `35/S6a`, `35/S6b`, `35/S15a` — **Move off M2 critical path and merge into `35/S6a` (M3a, 3d: allow-listed snapshot & preimage-checked delta exporter) + `35/S15a` (M3a, 2d: `.git`-less tracked-history worktree mode)** as opt-in high-isolation profiles.
+- `35/S7` — **Take as written** (M2a, 3d: versioned, template/program/host/TTL/count-bound `SecretGrant` in `Capabilities`).
+- `35/S8` + `35/S9a` + `35/S12` — **Take merged into `35/S8` (M2a, 3d, amended)**: `HttpHeader` connector, `memfd`, and `execve` child invocation (`net: none` default, `14/A5` env-carry strip) supporting **both** `StatusOnly` and `ScrubbedOutput` release policies + operator preview card.
+- `35/S9` — **Take as written** (M2a, 2d: stateful split-byte & control-sequence streaming `SecretScrubber` across raw/URL/JSON/hex/Base64 forms).
+- `35/S10`–`S11` — **Take merged into `35/S10` (M2a, 3d)**: ingress scrubbing across M2 mux grid/title/recording/tool/hook/context/`seam-llm` wire & crash traces.
+- `35/S13` — **Take as written** (M2b, 2d: lease revocation, active-child cancel, rotation & value-free audit reader).
+- `35/S22` — **Take as written** (M2b, 2.5d: offline custodian key-loss recovery without reviving grants on restore).
+- `35/S14` — **Take as written** (M3a, 2d: shared use-count attenuation & epoch invalidation across spawn, fork & parked revival).
+- `35/S15` — **Take as written** (M3a, 2d: publication/blob gate across board, mail, shared folder, bundles, image blocks & artifacts).
+- `35/S16` — **Take as written** (M3b, 2.5d: `30/H2` undo exclusion, thread export, extension & outbound `$SEAM_SECRET` MCP/HTTP header connector).
+- `35/S17` — **Take as written, incorporating `seam_secret_exec`** (M4, 2.5d: zero guest `envp` secrets, `.env` masked, brokered MCP execution returning scrubbed output or status, vendor-credential disclosure).
+- `35/S18` — **Take merged with `28/R13` into `35/S18` (M4, 2.5d)**: phone `secret_use` approvals, foreground freshness recheck & MCP elicitations.
+- `35/S19` + `35/S19a` — **Take merged into `35/S19` (M5b, 3d, amended)**: supports both custodian-node remote execution *and* `outward_nodes` AEAD RAM-only lease envelopes, with `S19a` home-promotion epoch fencing.
+- `35/S20` — **Take as written** (M6, 2.5d: desktop `secret_use` approvals, `/secrets` panel & 3-client race suite).
+- `35/S21` — **Take as written** (M7, 2d: end-to-end canary containment audit across SSH, backups, MCP logs & speculative forks).
+
+---
+
+### 4. Area `36 · Qualification, release and support` (`36/Q1`–`Q25`, 25 rows)
+
+#### What it buys that my 7-package `35/R1`–`R7` lost
+- **Universal negative-control mutation harness (`36/Q1`) & seeded deterministic protocol/crash simulator (`36/Q2`):** Automatically fails scenarios that stay green under injected no-ops/dropped events (`Q1`) and shrinks minimal failing reconnect/crash seeds (`Q2`) in M0.
+- **M1 clean compiler-free Linux install test (`36/Q4`):** Proves unprivileged staging, restart, uninstall, and wrong-arch refusal at the end of M1 instead of waiting until M5/M6.
+- **M3a in-process vs isolated-subprocess agent benchmark (`36/Q9`):** Empirically tests under `Q8`'s 50-agent soak whether in-process native agent tasks meet memory/crash-isolation bounds or require child-process workers.
+- **Nightly live vendor-CLI + MCP matrix wired to `docs/parity.md` (`36/Q11`), real-device Android mid-question APK upgrade/downgrade test (`36/Q12`), interrupted store-migration fault suite (`36/Q13`), M5 three-host chaos/promotion drills (`36/Q16`, `Q23`), and M7 patch-backport/incident-triage drill (`36/Q21`).**
+
+#### What is still wrong with it, length aside
+1. **Three pure duplicates of existing milestone exit checks (`Q5`, `Q7`, `Q17`):** `Q5` re-runs M1's `12/M15` + `13/T16` + `26/U16`; `Q7` re-runs M2's `11/S21` + `13/T10` + `26/U16a`; `Q17` re-runs M6's `22/D11`–`D12` + `26/U16e`.
+2. **Three artificial splits of single deliverables (`Q3 + Q25`, `Q14 + Q15`, `Q20 + Q24`):** `Q3` (M0 build/perf baseline) and `Q25` (M1 host-normalized `bench-gate`) are one M1 tool; `Q14` (signing) and `Q15` (reproducible release assembly + SBOM) are one M5a `xtask release` pipeline; `Q20` and `Q24` are both the M7 clean-machine release gate (`Q20` directly depends on `Q24` at `M7.11 -> M7.12`).
+
+#### Ruling by ID (`Area 36` taken as an 18-package area, superseding my `35/R1`–`R7`)
+- `36/Q1` — **Take as written** (M0, 2d: runnable scenario registry and automated negative-control checks).
+- `36/Q2` — **Take as written** (M0, 2d: seeded deterministic protocol, reconnect & crash fault driver).
+- `36/Q3` + `36/Q25` — **Take merged into `36/Q3` (M1, 2.5d)**: host-normalized `xtask bench-gate` & build/review queue baseline.
+- `36/Q4` — **Take as written** (M1, 2d: clean compiler-free Linux home install, restart, uninstall & wrong-arch check).
+- `36/Q5` — **Drop** (fold 5-CLI pane smoke assertion into `13/T16` / `26/U16` M1 exit check).
+- `36/Q6` — **Take as written** (M2b, 2d: held-out coding, refactoring & refusal task corpus with out-of-checkout oracles).
+- `36/Q7` — **Drop** (covered by `11/S21` attach-barrier race and `26/U16a` M2 week-of-use findings register).
+- `36/Q8` — **Take as written** (M3a, 3d: multi-hour 50-agent soak with kills, reconnects & independent cost/leak fold).
+- `36/Q9` — **Take as written** (M3a, 2d: empirical comparison of in-process vs isolated-process worker under `Q8`).
+- `36/Q10` — **Take as written** (M3b, 2.5d: live multi-family skill, profile, route-fallback & extension evaluation suite).
+- `36/Q11` — **Take as written** (M4, 2d: nightly installed vendor-CLI & dual-era MCP compatibility matrix updating `parity.md`).
+- `36/Q12` — **Take as written** (M4, 2d: real-device Android APK install, mid-question update, rotation & downgrade check).
+- `36/Q13` — **Take as written** (M4, 3d: interrupted store schema-migration fault suite & grant-stripping backup/restore).
+- `36/Q14` + `36/Q15` — **Take `Q14 + Q15` merged into `36/Q14` (M5a, 3d: offline Ed25519 signing, reproducible multi-target release assembly, SBOM & first tag) and use `36/Q15` for `.deb`/`.rpm` + holder-preserving `seam self-update` rollback (M6, 2.5d, from my `35/R2`)**.
+- `36/Q16` — **Take as written** (M5c, 3d: three-host NAT/UDP-blocked/sleeping-home/phone-race field test).
+- `36/Q17` — **Drop** (fold simultaneous 3-client action check into `22/D12` and `26/U16e`).
+- `36/Q18` — **Take as written in M6 (2d: unfamiliar-operator full-disk/lost-device recovery drill), paired with `11/S8a` (`seam doctor --bundle` CLI in M2b, 1.5d)**.
+- `36/Q19` — **Take as written** (M7, 2.5d: cross-family release threat review, downgrade/compromised-repo drill & key-loss response; pair with external human audit before public non-owner distribution).
+- `36/Q20` + `36/Q24` — **Take merged into `36/Q20` (M7, 3d)**: v1.0 clean-machine acceptance across Linux, Windows+WSL2, Android, built-in SSH & published install guides.
+- `36/Q21` — **Take as written** (M7, 2d: maintenance runbook, incident-to-replay triage, patch backport & rollback drill).
+- `36/Q22` — **Move after version 1 (M8, 2d, as `astra` placed it)**: M8 post-release platform & experiment support matrix.
+- `36/Q23` — **Take as written** (M5c, 2d: partition ordinary-work & replica-promotion joined recovery drill).
+
+---
+
+### 5. Order, not size — protecting M1, M2a, and M4 from critical-path drag
+
+Adopting the full 4-area depth (`33` 19 pkgs, `34` 15 pkgs, `35` 18 pkgs, `36` 18 pkgs, plus `37` Editor Bridge 3 pkgs) delays neither the first usable multiplexer (**M1**) nor the first usable native agent (**M2a**) provided six ordering invariants hold:
+
+1. **Zero packages from `33`, `34`, or `35` in M0 or M1:**
+   - Move `35/S1`–`S2` out of M1 to `M2a.1`. In M0–M1, only `36/Q1`–`Q2` (M0 QA track, parallel with `12/*` VT work) and `36/Q3`–`Q4` (M1 exit `bench-gate` and clean-home install) run, adding **0 days** to the `11/S2d -> 12/M3..M13 -> 13/T1..T8` path to daily `tmux` replacement.
+2. **Zero snapshot-copy packages (`35/S6a, S6b, S15a`) on M2's path:**
+   - M2a uses zero-copy `17/F3` `openat2`/inode deny + `17/F6` `/dev/null` mount-masking (`35/S4`–`S5`). Filtered `.git`-less snapshot copying (`35/S6a, S15a`) sits in **M3a** off the first-agent critical chain.
+3. **Split M2 into `M2a` (first usable local CLI/TUI agent) and `M2b` (richer surfaces & harnesses):**
+   - **On M2a's critical path:** only `17/F2`–`F7, F10, F12`, `35/S1, S3, S4, S5, S7, S8, S9, S10` (core vault, dotenv gate, dual-mode invocation, streaming scrubber), `14/A2`–`A8, A10, A13`, `15/L3`–`L11`, `16/C1`–`C6`, and `34/C1` (core request compiler, **without** `14/A17` 500-tool MCP deferral, which moves to M3b).
+   - **Moved to M2b (after the agent already works locally):** `34/C3` (`/context` UI), `35/S13, S22` (rotation UI & offline custodian recovery), `18/T22` (`ProofReceipt`), `36/Q6` + `14/A11` (held-out live evaluation), `11/S8a` (`doctor --bundle`), `20/N1, N2, N5` + `10/P5a` + `22/D1`–`D5` (pairing & WSL desktop preview), and any early guest probes (`19/G21`–`G23` if run, strictly non-blocking).
+4. **All of `Area 33` (Missions) and `34/C4`–`C16` (Memory & Lineage) start at M3a or later** — never gating M1 or M2.
+5. **Unlock `28/R0` at `M4.1`:** Remove `31/S2`, `18/T25`, `25/X7h`, and `36/Q8` from `28/R0`'s `Needs` (`Needs: 22/D0` only) so the Android track runs in parallel from day 1 of M4 instead of sitting behind `M4.11`.
+6. **Keep `20/N1, N2, N5` whole in M2b** (dropping `#71`'s duplicate `20/N1a, N2a, N5a` stubs).

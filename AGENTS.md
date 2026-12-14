@@ -15,11 +15,14 @@ One work package is one issue and one pull request.
    is knowingly left out.
 4. The checks are green, locally and on GitHub, before any review is asked for.
 5. Two reviews in parallel, one by a GLM model and one by a GPT model. Neither sees the other first.
-   Each reads the diff, the issue and the plan section, runs the tests, and writes its findings on
-   the pull request as review comments.
+   Each gets the diff, the issue, the plan section and the record of the checks, and no summary or
+   suggested verdict from anyone. Each runs the tests in its own checkout of the same head and
+   writes its findings on the pull request as review comments.
 6. The author fixes or answers each finding.
-7. Final review by Opus (Fable only if the owner names it): the diff as it now stands, both reviews,
-   how each finding was closed, and the package's own "done" test. It approves or sends it back.
+7. Final review by Opus (Fable only if the owner names it), of one pull request at a time: the diff
+   as it now stands, both reviews, how each finding was closed, and the package's own "done" test.
+   It approves or sends it back. A branch is rebased before this review, never after it: the
+   approval names one head, and a head that changes afterwards is not approved.
 8. Only after that approval the track's lead squash-merges. Never the author, and never in a
    checkout that running agents use.
 
@@ -47,6 +50,10 @@ Rules that keep it honest:
   is written into the plan in the same pull request.
 - A pull request that closes a gate is reviewed adversarially by both reviewers, and the owner is told.
 - Something found while building becomes a new issue, not a silent fix in an unrelated pull request.
+- A check that was skipped, or ran no test, has not passed. Nobody waives a stub or an unmet "done"
+  test as scaffolding: narrowing a package is the lead's ruling, written into the plan in the same
+  pull request.
+- A pull request that fixes a bug or a failed gate adds a test that fails before the fix.
 - A pull request that adds a command, a setting or a protocol method without its page and its
   generated reference does not pass the checks.
 

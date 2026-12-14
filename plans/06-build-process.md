@@ -60,6 +60,14 @@ Authors per track (proposed as owner question N5 and accepted on 2026-12-06). Re
 
 "Strong" and "fast" are tiers, not names, so the table survives new models. The leads' profiles name the models; the owner's word on a model overrides the table.
 
+The owner's word of 2026-12-14 ([05](05-decisions.md#answered-on-2026-12-14), N44) names the models for three kinds of work. It adds to the table and changes none of the review rules: an author's family never reviews its own work, Opus does not write what it finally reviews, and the final review is Opus until the owner answers N45.
+
+| Work | Models the owner named |
+|---|---|
+| Small and mechanical: fixtures, tables, corpus tests, moving text, one clear change in one file | GLM 5.3 flash, GPT 6 luna, GPT 6.1 and 6.2 terra, Claude Sonnet |
+| Harder pieces, and reviews of work | Opus, Gemini neon |
+| Bigger plans, diagnosis, and reviews of plans | Gemini carbon, GPT 6.3 astra, Fable |
+
 ## Machines
 
 | Machine | Role | State on 2026-12-06 |

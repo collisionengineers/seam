@@ -43,6 +43,7 @@ Today these are five separate tools held together from the outside: an agent CLI
 9. **Guests stay welcome.** Other vendors' CLIs keep working in panes and in teams. Our own agent is the best citizen, not the only one.
 10. **Each milestone is usable by itself**, and we use it ourselves from the first one.
 11. **Questions are data, and answers are not grants.** A question is a typed object that every client draws and answers itself. A page an agent made is a document that is only shown. What counts as the person's answer is shown to them by Seam and kept in Seam, and it informs the agent: it never approves, grants or runs anything.
+12. **A worker never shapes the evidence that judges it.** What counts as done is agreed before the work, checked by the node from a definition the worker cannot edit, and recorded with what actually ran. A check that was skipped has not passed, and what a worker says about its own work is a claim. This is what the owner's earlier systems taught ([05](05-decisions.md#what-scafforge-and-mcode-taught)).
 
 ## What becomes possible when the layers are one
 
@@ -92,7 +93,7 @@ These are the reasons to build this instead of improving the five tools. Each is
 27. **Network rules per agent.** An agent's commands run in their own network namespace whose only way out is the node, so "this agent may reach the package registry and the test database on node B, nothing else" is one rule the node can enforce.
 28. **Resource accounting per agent.** Each agent's processes run in their own control group: their memory and CPU are measured, limited and killed as a tree. The node's own use is shared and shown as one line.
 29. **Memory.** Today an agent costs roughly 0.75 GB. An idle agent of ours costs its transcript.
-30. **Secrets stay in the node.** The node uses a key on an agent's behalf; the agent's processes cannot read the user's key files.
+30. **Secrets stay in the node.** The node uses a key on an agent's behalf; the agent's processes cannot read the user's key files. A project's own secrets are kept the same way: an agent cannot read `.env` in any mode, a stored value never enters a model request, a transcript or a recording, and the node uses it for the agent, or hands a value a person has declared disposable to one approved command ([areas/35](areas/35-project-secrets.md)).
 
 ## What we are not building
 

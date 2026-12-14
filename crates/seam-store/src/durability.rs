@@ -850,7 +850,10 @@ fn repair_ends_the_journal_at_the_verified_prefix_and_keeps_the_rest() {
         // All of it is durable when repair returns.
         disk.power_cut(false);
         let repaired = repaired.unwrap();
-        assert_eq!(repaired.report.last_verified, prefix.len() as u64);
+        assert_eq!(
+            repaired.report.as_ref().unwrap().last_verified,
+            prefix.len() as u64
+        );
         assert_eq!(home.records(), prefix, "{harm:?}");
         assert_nothing_destroyed(&home, &before, "repair");
         assert_eq!(
@@ -1526,8 +1529,8 @@ fn simulated_disk_models_short_writes_reordered_writes_and_partial_renames() {
         repaired = Some(repair(&home.journal()).unwrap().unwrap());
     });
     let repaired = repaired.unwrap();
-    assert_eq!(repaired.report.last_verified, 1);
-    assert_eq!(repaired.report.stranded, [5]);
+    assert_eq!(repaired.report.as_ref().unwrap().last_verified, 1);
+    assert_eq!(repaired.report.as_ref().unwrap().stranded, [5]);
     disk.power_cut(false);
     assert!(matches!(
         open(&home.journal(), 3).unwrap(),
@@ -1587,7 +1590,7 @@ fn run_repair_and_read_only_notices_print_every_operator_outcome() {
     let repaired = run_repair(&home.journal(), true, &mut applied)
         .unwrap()
         .unwrap();
-    assert_eq!(repaired.report.last_verified, 1);
+    assert_eq!(repaired.report.as_ref().unwrap().last_verified, 1);
     assert!(
         applied.contains("repaired: the journal now holds records through sequence 1; set aside:")
     );

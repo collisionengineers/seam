@@ -337,7 +337,7 @@ fn every_reason_the_journal_gives_survives_an_interrupted_repair() {
         run_repair(&home.journal(), false, &mut out).unwrap();
         assert!(out.contains(reason), "{reason}: {out}");
         let retried = repair(&home.journal()).unwrap().unwrap();
-        assert_eq!(retried.report.damage.reason, reason);
+        assert_eq!(retried.report.as_ref().unwrap().damage.reason, reason);
     }
     // Every reason has an input: a new one cannot be added without a test.
     let mut expected: Vec<_> = journal::REASONS
@@ -883,11 +883,26 @@ fn reports_foreign(set_aside: &[PathBuf]) -> bool {
         .any(|path| fs::read(path).is_ok_and(|bytes| bytes == FOREIGN))
 }
 
-/// GPT P1 and GLM 1 of the first review of #96: the file set aside from under
-/// the staging name survives a failed step, a retry, a node and a power cut,
-/// and is reported by the attempt that finishes the repair.
-#[test]
-fn a_set_aside_staging_file_survives_every_fault_a_retry_a_node_and_a_power_cut() {
+/// GPT P1 and GLM 1 of the first review of #96, and GPT P1b and GLM 3 of the
+/// second: the file set aside from under the staging name survives a failed
+/// step, a second fault in the retry, every ending, a node and a power cut, and
+/// is reported by the attempt that finishes the repair.
+fn set_aside_matrix(whole: bool) {
+    let firsts: &[Fault] = if whole {
+        &[Fault::Fail, Fault::Kill]
+    } else {
+        &[Fault::Fail]
+    };
+    let endings: &[Ending] = if whole {
+        &ENDINGS
+    } else {
+        &[Ending::Restart, Ending::ReorderedPowerCut]
+    };
+    let seconds: &[Fault] = if whole {
+        &[Fault::Tear, Fault::Kill]
+    } else {
+        &[Fault::Kill]
+    };
     let steps = {
         let (home, mut disk, ..) = foreign_staging();
         disk.run(None, || {
@@ -896,44 +911,80 @@ fn a_set_aside_staging_file_survives_every_fault_a_retry_a_node_and_a_power_cut(
         .len()
     };
     for at in 0..steps {
-        for fault in FAULTS {
-            let context = format!("foreign staging: step {at} {fault:?}");
-            let (home, mut disk, prefix, before) = foreign_staging();
-            disk.run(Some((at, fault)), || {
-                let _ = repair(&home.journal());
-            });
-            let mut finished = None;
-            disk.run(None, || finished = repair(&home.journal()).unwrap());
-            if let Some(finished) = &finished {
-                assert!(
-                    reports_foreign(&finished.set_aside),
-                    "{context}: not reported"
-                );
-            }
-            let mut ledger = Ledger::default();
-            node(&home, &mut disk, &mut ledger);
-            disk.power_cut(false);
-            for _ in 0..2 {
-                let mut again = None;
-                disk.run(None, || again = repair(&home.journal()).unwrap());
-                if let Some(again) = again {
-                    assert!(reports_foreign(&again.set_aside), "{context}: not reported");
+        for &fault in firsts {
+            for &ending in endings {
+                let retry = {
+                    let (home, mut disk, ..) = foreign_staging();
+                    disk.run(Some((at, fault)), || {
+                        let _ = repair(&home.journal());
+                    });
+                    end(&mut disk, ending);
+                    disk.run(None, || {
+                        let _ = repair(&home.journal());
+                    })
+                    .len()
+                };
+                for later in 0..retry {
+                    for &second in seconds {
+                        foreign_staging_run((at, fault), ending, (later, second));
+                    }
                 }
-                disk.power_cut(false);
             }
-            assert!(holds_foreign(&home), "{context}: the foreign file is gone");
-            assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
-            let records = home.records();
-            assert_eq!(records[..prefix.len()], *prefix, "{context}");
-            ledger.check(&home, &records);
-            assert_nothing_destroyed_after_commits(&home, &before, &context);
         }
     }
 }
 
-/// Flips a byte in the first record of segment 1 on a fresh disk and runs
-/// `--apply`: whatever an earlier repair left must not make this one report
-/// success while the journal is still damaged.
+#[test]
+fn a_set_aside_staging_file_survives_every_fault_a_retry_a_node_and_a_power_cut() {
+    set_aside_matrix(false);
+}
+
+#[test]
+#[ignore = "the whole set-aside matrix, about a minute and a half; run by the author and the final review; #97"]
+fn a_set_aside_staging_file_survives_every_fault_a_retry_a_node_and_a_power_cut_whole() {
+    set_aside_matrix(true);
+}
+
+fn foreign_staging_run(first: (usize, Fault), ending: Ending, second: (usize, Fault)) {
+    let context = format!("foreign staging: {first:?} {ending:?} then {second:?}");
+    let (home, mut disk, prefix, before) = foreign_staging();
+    disk.run(Some(first), || {
+        let _ = repair(&home.journal());
+    });
+    end(&mut disk, ending);
+    disk.run(Some(second), || {
+        let _ = repair(&home.journal());
+    });
+    let mut finished = None;
+    disk.run(None, || finished = repair(&home.journal()).unwrap());
+    if let Some(finished) = &finished {
+        assert!(
+            reports_foreign(&finished.set_aside),
+            "{context}: not reported"
+        );
+    }
+    let mut ledger = Ledger::default();
+    node(&home, &mut disk, &mut ledger);
+    disk.power_cut(false);
+    for _ in 0..2 {
+        let mut again = None;
+        disk.run(None, || again = repair(&home.journal()).unwrap());
+        if let Some(again) = again {
+            assert!(reports_foreign(&again.set_aside), "{context}: not reported");
+        }
+        disk.power_cut(false);
+    }
+    assert!(holds_foreign(&home), "{context}: the foreign file is gone");
+    assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
+    let records = home.records();
+    assert_eq!(records[..prefix.len()], *prefix, "{context}");
+    ledger.check(&home, &records);
+    assert_nothing_destroyed_after_commits(&home, &before, &context);
+}
+
+/// Flips a byte at the end of segment 1 on a fresh disk and runs `--apply`
+/// once: whatever an earlier repair left must not make this one report success
+/// while the journal is still damaged.
 fn a_later_harm_is_repaired(home: &Home, context: &str) {
     // The store opens writable and commits, then a new harm comes.
     home.disk().run(None, || {
@@ -943,23 +994,17 @@ fn a_later_harm_is_repaired(home: &Home, context: &str) {
         );
     });
     let path = home.segment(1);
-    let Ok(mut content) = fs::read(&path) else {
-        return;
-    };
-    if content.len() < 20 {
-        return;
-    }
+    let mut content = fs::read(&path).unwrap();
     let at = content.len() - 3;
     content[at] ^= 1;
     fs::write(&path, content).unwrap();
     let mut disk = home.disk();
-    for _ in 0..2 {
-        disk.run(None, || {
-            run_repair(&home.journal(), true, &mut String::new())
-                .unwrap_or_else(|error| panic!("{context}: later harm: {error}"));
-        });
-        disk.power_cut(false);
-    }
+    assert!(examine(&home.journal()).unwrap().is_some(), "{context}");
+    disk.run(None, || {
+        run_repair(&home.journal(), true, &mut String::new())
+            .unwrap_or_else(|error| panic!("{context}: later harm: {error}"));
+    });
+    disk.power_cut(false);
     assert!(
         examine(&home.journal()).unwrap().is_none(),
         "{context}: a repair reported success and the journal is damaged"
@@ -972,22 +1017,10 @@ fn a_later_harm_is_repaired(home: &Home, context: &str) {
 /// harm is repaired too.
 #[test]
 fn an_unsynced_repair_pending_is_renewed_before_anything_depends_on_it() {
-    unsynced_pending(
-        &[Fault::Fail, Fault::Kill],
-        &[Fault::Tear, Fault::Kill],
-        true,
-    );
+    unsynced_pending(&[Fault::Fail, Fault::Kill], &[Fault::Tear, Fault::Kill]);
 }
 
-/// GLM 2 (c) alone: whatever an earlier attempt left, a later repair of a new
-/// harm in the same segment ends with a journal that verifies. The verified
-/// prefix is not asserted here: (a) and (b) are the test above.
-#[test]
-fn a_leftover_moving_name_does_not_hide_a_later_harm() {
-    unsynced_pending(&[Fault::Kill], &[Fault::Tear], false);
-}
-
-fn unsynced_pending(seconds: &[Fault], thirds: &[Fault], prefix_kept: bool) {
+fn unsynced_pending(seconds: &[Fault], thirds: &[Fault]) {
     let first_sync = last_sync(Harm::BadChecksum).1;
     // The steps of a retry from the state the first fault leaves.
     let steps = |seed: &[(usize, Fault)]| {
@@ -1044,9 +1077,7 @@ fn unsynced_pending(seconds: &[Fault], thirds: &[Fault], prefix_kept: bool) {
                         }
                     }
                     assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
-                    if prefix_kept {
-                        assert_eq!(home.records(), prefix, "{context}: the verified prefix");
-                    }
+                    assert_eq!(home.records(), prefix, "{context}: the verified prefix");
                     assert_nothing_destroyed(&home, &before, &context);
                     a_later_harm_is_repaired(&home, &context);
                 }
@@ -1097,4 +1128,474 @@ fn a_forgotten_placement_rename_leaves_no_orphan_staging_name() {
     assert!(result.unwrap().unwrap().is_none());
     assert!(trace.is_empty(), "a healthy journal did I/O: {trace:?}");
     ledger.check(&home, &home.records());
+}
+
+/// The second round's GLM 2c input, as its reviewer wrote it, with the
+/// assertion directly after the first fault-free repair and power cut.
+#[test]
+fn a_leftover_moving_name_does_not_hide_a_later_harm() {
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    let (_, stored) = last_sync(Harm::BadChecksum);
+    let mut disk = home.disk();
+    disk.run(Some((stored, Fault::Fail)), || {
+        assert!(repair(&home.journal()).is_err());
+    });
+    let probe = |faults: &[(usize, Fault)]| {
+        let (h2, _) = harmed(Harm::BadChecksum);
+        let mut d2 = h2.disk();
+        let mut last = Vec::new();
+        for (i, fault) in faults.iter().enumerate() {
+            let t = d2.run(Some(*fault), || {
+                let _ = repair(&h2.journal());
+            });
+            if i + 1 == faults.len() {
+                last = t;
+            }
+        }
+        let _ = last;
+        d2.run(None, || {
+            repair(&h2.journal()).unwrap();
+        })
+    };
+    let t2 = probe(&[(stored, Fault::Fail)]);
+    let position = |t: &[(Operation, PathBuf)], op: Operation, name: &str| {
+        t.iter()
+            .position(|(o, path)| *o == op && path.file_name().unwrap() == name)
+    };
+    let move_seg2 = position(&t2, Operation::Rename, "00000002.tmcj").unwrap();
+    disk.run(Some((move_seg2, Fault::Kill)), || {
+        assert!(repair(&home.journal()).is_err());
+    });
+    let t3 = probe(&[(stored, Fault::Fail), (move_seg2, Fault::Kill)]);
+    // A torn third attempt at every one of its steps.
+    for at in 0..t3.len() {
+        let (home, prefix) = harmed(Harm::BadChecksum);
+        let mut disk = home.disk();
+        disk.run(Some((stored, Fault::Fail)), || {
+            let _ = repair(&home.journal());
+        });
+        disk.run(Some((move_seg2, Fault::Kill)), || {
+            let _ = repair(&home.journal());
+        });
+        disk.run(Some((at, Fault::Tear)), || {
+            let _ = repair(&home.journal());
+        });
+        disk.power_cut(false);
+        disk.run(None, || {
+            run_repair(&home.journal(), true, &mut String::new())
+                .unwrap_or_else(|error| panic!("step {at}: {error}"));
+        });
+        disk.power_cut(false);
+        assert!(
+            examine(&home.journal()).unwrap().is_none(),
+            "step {at}: not repaired by the first fault-free apply"
+        );
+        assert_eq!(home.records(), prefix, "step {at}");
+        a_later_harm_is_repaired(&home, &format!("step {at}"));
+    }
+    let _ = (prefix, disk);
+}
+
+fn find(trace: &[(Operation, PathBuf)], op: Operation, suffix: &str) -> usize {
+    trace
+        .iter()
+        .position(|(o, path)| *o == op && path.to_string_lossy().ends_with(suffix))
+        .unwrap()
+}
+
+/// One step of a history: an attempt with a fault at the first operation of a
+/// kind on a file whose name ends in `suffix`, and how it ends.
+struct Step {
+    operation: Operation,
+    suffix: &'static str,
+    fault: Fault,
+    cut: Option<Cut>,
+}
+
+/// Runs a history on a fresh harmed home. The index of each step's fault is
+/// found by running the same history so far on a scratch home and one more
+/// attempt without a fault there.
+fn history(steps: &[Step]) -> (Home, Disk, Vec<Record>, BTreeMap<String, Vec<u8>>) {
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    let before = contents(&home);
+    let mut disk = home.disk();
+    for (k, step) in steps.iter().enumerate() {
+        let probe = {
+            let (scratch, mut scratch_disk, ..) = history(&steps[..k]);
+            scratch_disk.run(None, || {
+                let _ = repair(&scratch.journal());
+            })
+        };
+        let at = find(&probe, step.operation, step.suffix);
+        disk.run(Some((at, step.fault)), || {
+            let _ = repair(&home.journal());
+        });
+        if let Some(cut) = step.cut {
+            disk.cut(cut);
+        }
+    }
+    (home, disk, prefix, before)
+}
+
+/// GLM 1 (second round): repair's own torn staging write, with the reordering
+/// the simulated disk models, is not a foreign file, and no sequence of such
+/// writes stops `--apply` for good.
+#[test]
+fn a_reordered_torn_staging_write_never_stops_repair() {
+    let step = |operation, fault, cut| Step {
+        operation,
+        suffix: ".1.repair",
+        fault,
+        cut,
+    };
+    let steps = [
+        step(Operation::Append, Fault::Fail, None),
+        step(Operation::SyncFile, Fault::Kill, Some(Cut::Reordered)),
+        step(Operation::Append, Fault::Fail, None),
+        step(Operation::SyncFile, Fault::Kill, Some(Cut::Reordered)),
+    ];
+    let (home, mut disk, prefix, before) = history(&steps);
+    for _ in 0..2 {
+        apply(&home, &mut disk).unwrap_or_else(|error| panic!("{error}"));
+        disk.power_cut(false);
+    }
+    assert!(examine(&home.journal()).unwrap().is_none());
+    assert_eq!(home.records(), prefix);
+    assert_nothing_destroyed(&home, &before, "reordered staging");
+}
+
+/// K4, the middle case: the segment itself under its staging name (a placement
+/// that was not durable and was then written to) is never set aside or
+/// rebuilt: it is placed.
+#[test]
+fn the_segment_itself_under_its_staging_name_is_placed_and_never_set_aside() {
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    let (last, _) = last_sync(Harm::BadChecksum);
+    let mut disk = home.disk();
+    disk.run(Some((last - 1, Fault::Kill)), || {
+        let _ = repair(&home.journal());
+    });
+    assert!(pending_exists(&home));
+    let damaged = fs::read(home.journal().join("00000001.tmcj.1.damaged")).unwrap();
+    let mut repaired_record = damaged[prefix_len(&prefix)..].to_vec();
+    let flip = repaired_record.len() - 3;
+    repaired_record[flip] ^= 1;
+    let mut staged = fs::read(home.segment(1)).unwrap();
+    staged.extend_from_slice(&repaired_record);
+    fs::remove_file(home.segment(1)).unwrap();
+    fs::write(home.journal().join("00000001.tmcj.1.repair"), &staged).unwrap();
+    let mut disk = home.disk();
+    let mut finished = None;
+    disk.run(None, || finished = repair(&home.journal()).unwrap());
+    disk.power_cut(false);
+    let finished = finished.unwrap();
+    assert!(
+        finished
+            .set_aside
+            .iter()
+            .all(|path| !path.to_string_lossy().ends_with(".unknown"))
+    );
+    assert_eq!(fs::read(home.segment(1)).unwrap(), staged);
+    assert!(!home.journal().join("00000001.tmcj.1.repair").exists());
+    assert!(examine(&home.journal()).unwrap().is_none());
+}
+
+fn prefix_len(prefix: &[Record]) -> usize {
+    prefix
+        .iter()
+        .map(|record| journal::encode(record).unwrap().len())
+        .sum()
+}
+
+fn names(home: &Home) -> Vec<String> {
+    contents(home).into_keys().collect()
+}
+
+/// K2: a base name and its `.moving` are never both present, unless a foreign
+/// file was put there.
+fn assert_no_both_present(home: &Home, context: &str) {
+    let names = names(home);
+    for name in &names {
+        if let Some(base) = name.strip_suffix(".moving") {
+            assert!(
+                !names.iter().any(|other| other == base),
+                "{context}: {base} and {name} are both present"
+            );
+        }
+    }
+}
+
+/// A file under a name reserved for repair, put there before repair starts.
+type Foreign = (&'static str, &'static [u8]);
+
+const FOREIGN_FILES: [Foreign; 5] = [
+    ("00000001.tmcj.1.repair", b"foreign one\n"),
+    ("00000001.tmcj.moving", b"foreign two\n"),
+    ("00000001.tmcj.1.damaged", b"foreign three\n"),
+    ("00000001.tmcj.1.unknown", b"foreign four\n"),
+    ("repair.pending", b"foreign five\n"),
+];
+
+fn k1_start(foreign: Option<Foreign>) -> (Home, Disk, Vec<Record>, BTreeMap<String, Vec<u8>>) {
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    let before = contents(&home);
+    let mut disk = home.disk();
+    if let Some((name, bytes)) = foreign {
+        disk.run(None, || {
+            let mut file = files::AppendFile::create(&home.journal().join(name)).unwrap();
+            file.append(bytes).unwrap();
+            file.sync().unwrap();
+            files::sync_directory(&home.journal()).unwrap();
+        });
+    }
+    (home, disk, prefix, before)
+}
+
+fn apply(home: &Home, disk: &mut Disk) -> Result<Option<crate::Repaired>, Error> {
+    let mut result = None;
+    disk.run(None, || {
+        result = Some(run_repair(&home.journal(), true, &mut String::new()));
+    });
+    result.unwrap()
+}
+
+/// One run of the K1 matrix: a fault in an attempt, how it ends, a second
+/// fault in the retry, then a fault-free `--apply`, a node that acknowledges
+/// commits, a power cut and `--apply` again.
+fn k1_run(
+    foreign: Option<Foreign>,
+    first: (usize, Fault),
+    ending: Ending,
+    second: Option<(usize, Fault)>,
+) {
+    let context = format!("foreign {foreign:?}: {first:?} {ending:?} then {second:?}");
+    let (home, mut disk, prefix, before) = k1_start(foreign);
+    disk.run(Some(first), || {
+        let _ = repair(&home.journal());
+    });
+    end(&mut disk, ending);
+    if foreign.is_none() {
+        assert_no_both_present(&home, &context);
+    }
+    if let Some(second) = second {
+        disk.run(Some(second), || {
+            let _ = repair(&home.journal());
+        });
+        if foreign.is_none() {
+            assert_no_both_present(&home, &context);
+        }
+    }
+    let finished = apply(&home, &mut disk);
+    match (&finished, foreign) {
+        (Err(error), None) => panic!("{context}: a fault-free repair failed: {error}"),
+        (Err(error), Some((name, _))) => {
+            assert!(error.to_string().contains(name), "{context}: {error}");
+        }
+        (Ok(Some(report)), _) => {
+            assert!(
+                examine(&home.journal()).unwrap().is_none(),
+                "{context}: reported a repair while the journal shows harm"
+            );
+            // Whoever finishes reports every set-aside file.
+            for name in names(&home) {
+                if name.ends_with(".unknown") && report.report.is_some() {
+                    assert!(
+                        report
+                            .set_aside
+                            .iter()
+                            .any(|path| file_name_of(path) == name),
+                        "{context}: {name} is not reported"
+                    );
+                }
+            }
+        }
+        (Ok(None), _) => {}
+    }
+    let mut ledger = Ledger::default();
+    node(&home, &mut disk, &mut ledger);
+    disk.power_cut(false);
+    let again = apply(&home, &mut disk);
+    if foreign.is_none() {
+        again.unwrap_or_else(|error| panic!("{context}: second apply: {error}"));
+        disk.power_cut(false);
+        let again = apply(&home, &mut disk);
+        again.unwrap_or_else(|error| panic!("{context}: third apply: {error}"));
+        disk.power_cut(false);
+        assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
+        let records = home.records();
+        assert_eq!(records[..prefix.len()], *prefix, "{context}");
+        ledger.check(&home, &records);
+        assert_nothing_destroyed_after_commits(&home, &before, &context);
+        let mut result = None;
+        let trace = files::capture(|| result = Some(repair(&home.journal())));
+        assert!(result.unwrap().unwrap().is_none(), "{context}");
+        assert!(trace.is_empty(), "{context}: a healthy journal did I/O");
+    } else if let Some((name, bytes)) = foreign {
+        let _ = again;
+        let after = contents(&home);
+        assert!(
+            after.values().any(|found| found == bytes),
+            "{context}: the foreign bytes of {name} are gone"
+        );
+        let records = home.records();
+        ledger.check(&home, &records);
+    }
+}
+
+fn file_name_of(path: &std::path::Path) -> String {
+    path.file_name().unwrap().to_string_lossy().into_owned()
+}
+
+/// The steps of one fault-free attempt, and of a retry after a first fault.
+fn k1_steps(foreign: Option<Foreign>, first: Option<(usize, Fault)>, ending: Ending) -> usize {
+    let (home, mut disk, ..) = k1_start(foreign);
+    if let Some(first) = first {
+        disk.run(Some(first), || {
+            let _ = repair(&home.journal());
+        });
+        end(&mut disk, ending);
+    }
+    disk.run(None, || {
+        let _ = repair(&home.journal());
+    })
+    .len()
+}
+
+/// K1 without a foreign file: every step of an attempt with each fault and each
+/// ending; a second fault at every step of the retry. The default run is a
+/// fixed sample (a failed first step, a killed retry); the whole matrix is the
+/// ignored test below. Counted and timed.
+fn k1_matrix(whole: bool) {
+    let started = std::time::Instant::now();
+    let mut runs = 0;
+    let steps = k1_steps(None, None, Ending::Restart);
+    let firsts: &[Fault] = if whole {
+        &[Fault::Fail, Fault::Tear]
+    } else {
+        &[Fault::Fail]
+    };
+    let seconds: &[Fault] = if whole {
+        &[Fault::Fail, Fault::Tear, Fault::Kill]
+    } else {
+        &[Fault::Kill]
+    };
+    for at in 0..steps {
+        for fault in FAULTS {
+            for ending in ENDINGS {
+                k1_run(None, (at, fault), ending, None);
+                runs += 1;
+            }
+            if firsts.contains(&fault) {
+                let retry = k1_steps(None, Some((at, fault)), Ending::Restart);
+                for later in 0..retry {
+                    for &second in seconds {
+                        k1_run(None, (at, fault), Ending::Restart, Some((later, second)));
+                        runs += 1;
+                    }
+                }
+            }
+        }
+    }
+    eprintln!(
+        "K1 matrix (whole: {whole}): {runs} runs in {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn faults_alone_never_stop_lose_or_misreport_a_repair() {
+    k1_matrix(false);
+}
+
+#[test]
+#[ignore = "the whole K1 matrix, about a minute; run by the author and the final review; #97"]
+fn faults_alone_never_stop_lose_or_misreport_a_repair_whole() {
+    k1_matrix(true);
+}
+
+/// K1 with one foreign file under each reserved name in turn: repair succeeds
+/// or stops naming the file; the foreign bytes are intact; no false report.
+fn foreign_matrix(whole: bool) {
+    let started = std::time::Instant::now();
+    let mut runs = 0;
+    let endings: &[Ending] = if whole {
+        &[Ending::Restart, Ending::PowerCut, Ending::ReorderedPowerCut]
+    } else {
+        &[Ending::Restart, Ending::ReorderedPowerCut]
+    };
+    let seconds: &[Fault] = if whole {
+        &[Fault::Tear, Fault::Kill]
+    } else {
+        &[Fault::Kill]
+    };
+    for foreign in FOREIGN_FILES {
+        let steps = k1_steps(Some(foreign), None, Ending::Restart);
+        for at in 0..steps {
+            for fault in FAULTS {
+                for &ending in endings {
+                    k1_run(Some(foreign), (at, fault), ending, None);
+                    runs += 1;
+                }
+                if fault == Fault::Fail {
+                    let retry = k1_steps(Some(foreign), Some((at, fault)), Ending::Restart);
+                    for later in 0..retry {
+                        for &second in seconds {
+                            k1_run(
+                                Some(foreign),
+                                (at, fault),
+                                Ending::Restart,
+                                Some((later, second)),
+                            );
+                            runs += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    eprintln!(
+        "foreign matrix (whole: {whole}): {runs} runs in {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn a_foreign_file_under_a_reserved_name_is_never_destroyed_or_reported_as_a_repair() {
+    foreign_matrix(false);
+}
+
+#[test]
+#[ignore = "the whole foreign-file matrix, about half a minute; run by the author and the final review; #97"]
+fn a_foreign_file_under_a_reserved_name_is_never_destroyed_or_reported_as_a_repair_whole() {
+    foreign_matrix(true);
+}
+
+/// GPT P1a (second round): a file already at `<segment>.moving` while a stale
+/// plan's renewal of the live segment is interrupted. Repair stops naming both
+/// files, renames nothing, and no acknowledged commit is lost.
+#[test]
+fn a_file_at_the_moving_name_of_the_live_segment_stops_repair_naming_both() {
+    let (home, mut disk, _ledger, _before, _prefix) = stale_pending(Harm::BadChecksum);
+    disk.run(None, || {
+        let mut file =
+            files::AppendFile::create(&home.journal().join("00000001.tmcj.moving")).unwrap();
+        file.append(b"unrelated file\n").unwrap();
+        file.sync().unwrap();
+        files::sync_directory(&home.journal()).unwrap();
+    });
+    let held = contents(&home);
+    for _ in 0..2 {
+        let trace = files::capture(|| {
+            let error = repair(&home.journal()).unwrap_err().to_string();
+            assert!(error.contains("00000001.tmcj"), "{error}");
+            assert!(error.contains("00000001.tmcj.moving"), "{error}");
+        });
+        assert!(
+            trace
+                .iter()
+                .all(|(op, _)| !matches!(op, Operation::Rename | Operation::Remove)),
+            "{trace:?}"
+        );
+    }
+    assert_eq!(contents(&home), held);
 }

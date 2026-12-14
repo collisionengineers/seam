@@ -79,7 +79,7 @@ Modes are shipped rule sets with sandbox defaults:
 | `ask` | read; writes ask | read-only run; others ask | ask | often |
 | `edit` | read; write inside its folders | read-only run; others ask | ask | sometimes |
 | `auto` | read; write inside its folders | all run inside the sandbox; risky ones ask | allow-list | rarely |
-| `bypass` | all | all, no sandbox | all | never |
+| `bypass` | all | all, no general sandbox (the sensitive-file masks of [35](35-project-secrets.md) stay) | all | never |
 
 Today's tmc has six modes (`manual`, `acceptEdits`, `auto`, `bypass`, `plan`, `dontAsk`, with `ask` and `default` as aliases of `manual`: `../src/core/permissions.ts`). The names above are ours; old names are accepted and mapped, so profiles carry over:
 

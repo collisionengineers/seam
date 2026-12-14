@@ -25,9 +25,9 @@ test is kept and named individually.
 6. The author fixes or answers each finding.
 7. Final review by Opus (Fable only if the owner names it), of one pull request at a time: the diff
    as it now stands, both reviews, how each finding was closed, and the package's own "done" test.
-   It approves or sends it back. A branch is rebased in isolation and rechecked before this review,
-   never after approval: the first-round reviews keep the head they read, and a head that changes
-   after the final approval voids it.
+   It approves or sends it back. The branch contains the current `main` (by a rebase or by merging
+   `main`) and is checked again before this review, never after approval: the first-round reviews
+   keep the head they read, and a head that changes after the final approval voids it.
 8. Only after that approval the track's lead squash-merges. Never the author, and never in a
    checkout that running agents use.
 
@@ -35,9 +35,10 @@ The state of review is a label: `review:glm`, `review:gpt`, `review:final`.
 
 Rules that keep it honest:
 
-- The author's model family is never one of its own first-round reviewers: a third family stands
-  in. The final reviewer is never the model that wrote the work (Opus does not write what it
-  finally reviews, nor Fable what it finally reviews).
+- The author's model family is never one of its own first-round reviewers: a third family stands in,
+  which the lead names (a Gemini model first, as for a blocked slot) when the author's family is one
+  of the two named reviewer families. The final reviewer is never the model that wrote the work
+  (Opus does not write what it finally reviews, nor Fable what it finally reviews).
 - A blocked reviewer is replaced by a Gemini model. A GLM or GPT reviewer is blocked when its slot
   was started on the pull request twice and both attempts failed for a reason on the provider's
   side: a refusal by its safety filter, an outage or a usage limit. A slot that was never started,
@@ -48,14 +49,16 @@ Rules that keep it honest:
   model never stands in on a pull request, or a part of one, that a Gemini model wrote, and never
   fills both slots. When no such pair can be formed (a Gemini author with a blocked reviewer, or both
   reviewers blocked), the pull request waits and the owner is told.
-- A pull request with authors of several families is reviewed part by part: each part gets two
-  reviews by two different families other than its author's. A Gemini model may fill one of those
-  slots when it did not write that part, never both. When no such pair exists for a part, the pull
-  request waits and the owner is told. The final review reads the whole.
+- A pull request with authors of several families is reviewed part by part, and its description
+  names the parts, who wrote each and who reviews each. Each part gets two reviews by two different
+  families other than its author's. A Gemini model may fill one of those slots when it did not write
+  that part, never both. When no such pair exists for a part, the pull request waits and the owner
+  is told. The final review reads the whole.
 - A reviewer reports and does not fix. A finding names a file and line and, if it claims a bug, the
-  input that shows it. Reviewers reject assertion-weak tests (`is_ok()`, `!is_empty()`, mock-only
-  node servers used to close a package) and check that a runtime feature is driven through its
-  public entry point.
+  input that shows it. Reviewers check that a state-changing test would fail on a canned success and
+  that a read-only test asserts output against stored state. They reject assertion-weak tests
+  (`is_ok()`, `!is_empty()`, mock-only node servers used to close a package) and check that a
+  runtime feature is driven through its public entry point.
 - A finding is closed by a change, by a test that shows it does not apply, or by the lead's ruling
   with the reason written down. "Won't fix" without a reason is not an answer.
 - At most two rounds between author and reviewer, then the lead rules. A ruling that changes a plan

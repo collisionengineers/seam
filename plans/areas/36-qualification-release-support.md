@@ -8,7 +8,7 @@ This area exists because both `mcode` (`../research/mcode-glm.md` §4, `../resea
 
 | In version 1 | Later (M8) | Never |
 |---|---|---|
-| Scenario registry with negative controls and independent protocol/crash fault driver (`Q1`, `Q2`) | Post-release M8 qualification inventory covering the Windows node, macOS feasibility, IP/code-mode/vector trials and enabled depth features (`Q22`) | A second parallel verdict owner that contradicts a milestone exit in [04](../04-roadmap.md) |
+| Scenario registry with negative controls and independent protocol/crash fault driver (`Q1`, `Q2`) | Post-release M8 qualification inventory covering the Windows node, macOS feasibility, IP-mode and vector trials (code mode and mesh-wide budgets are not scheduled until the owner answers N52) and enabled depth features (`Q22`) | A second parallel verdict owner that contradicts a milestone exit in [04](../04-roadmap.md) |
 | Per-host build/review capacity baseline (`Q3`), repeatable fixed-machine performance comparisons (`Q25`, `Q28`) | Public app-store distribution or hosted auto-update infrastructure (owner decides under O16) | Publishing releases or rotating production signing keys by an agent without owner authorization (`06` outward actions) |
 | External-oracle coding task corpus (`Q6`), profile/extension regression suite (`Q10`), nightly dated vendor & MCP compatibility matrix (`Q11`) | | Counting a `Skipped` or zero-test required check, or a mock-node package-closure run, as `Pass` |
 | 50-agent fault soak (`Q8`) and isolated-worker-process comparison spike (`Q9`) | | Automatic upload of crash logs, journals, recordings, or support bundles |

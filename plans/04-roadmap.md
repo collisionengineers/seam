@@ -111,7 +111,7 @@ The worktree lifecycle of [18](areas/18-orchestration.md#worktrees-review-checko
 
 **With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
 
-92 packages. After N24, run a native team on boards and leased worktrees, share an artifact, prepare an optional checked outcome and retrieve scoped decisions. Verify the three team shapes, seven roles, independent blind verdicts, review cleanup with preserved commits, real-board day, restart and artifact scenario. Check revocation on the next prompt, the 50-agent soak against an independent reconstruction and the hosting comparison. A missing quota is shown honestly. Workflow files follow in M4.
+93 packages. After N24, run a native team on boards and leased worktrees, share an artifact, prepare an optional checked outcome and retrieve scoped decisions. Verify the three team shapes, seven roles, independent blind verdicts, review cleanup with preserved commits, real-board day, restart and artifact scenario. Check revocation on the next prompt, the 50-agent soak against an independent reconstruction and the hosting comparison. A missing quota is shown honestly. Workflow files follow in M4.
 
 ### M3b · The agent's reach: MCP, logins, extensions, undo
 
@@ -173,7 +173,7 @@ M5a static peers and direct links, remote panes and agents, reattach; M5b coordi
 
 **With the completion plan** (2026-12-14; the order inside the milestone is in [07](07-completion.md)):
 
-*M5a, 10 packages.* Connect known peers directly over reachable addresses. Reattach after loss without duplicate changes or lost committed events, reject an expired stream and exercise the paired MCP forward. Stage two signed Linux builds under O10, check both directions of version compatibility and interrupt a local update through rollback. Keep unsigned builds outside remote update.
+*M5a, 11 packages.* Connect known peers directly over reachable addresses. Reattach after loss without duplicate changes or lost committed events, reject an expired stream and exercise the paired MCP forward. Stage two signed Linux builds under O10, check both directions of version compatibility and interrupt a local update through rollback. Keep unsigned builds outside remote update.
 
 *M5b, 20 packages.* Pair mesh members, reach a named service through a relay and mix panes on different machines. Exercise the M2 identity upgrade, blocked UDP, coordinator loss, receipt recovery, expiry during path change, named-port and share revocation, a signed remote update and the enabled external MCP paths. No stale answer crosses hosts. G2 must have passed.
 
@@ -214,7 +214,7 @@ The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, 
 
 ### M8 · Depth (after version 1)
 
-The session and team timeline (`23/V10`), search and digest (`23/V11`); per-agent rules for the mesh itself (which nodes, forwards and named ports an agent may use); moving an idle agent between nodes (`18/T16`); automatic placement; mesh-wide budgets; IP mode of the mesh; code mode; the Windows node ([areas/24](areas/24-windows.md)); macOS; rooms for group conversations between agents (`27/K12`); the phone's attachments (`28/R11a`; push moved to M5); **our own ssh packet layer** in place of the library (owner, O6: started when the library cannot do what our server needs, when a measurement shows it and not the cipher limiting speed, or when it stops being maintained).
+The session and team timeline (`23/V10`), search and digest (`23/V11`); per-agent rules for the mesh itself (which nodes, forwards and named ports an agent may use); moving an idle agent between nodes (`18/T16`); automatic placement; mesh-wide budgets and code mode (not scheduled: no package exists, and they stay outside "complete" until the owner answers N52); IP mode of the mesh; the Windows node ([areas/24](areas/24-windows.md)); macOS; rooms for group conversations between agents (`27/K12`); the phone's attachments (`28/R11a`; push moved to M5); **our own ssh packet layer** in place of the library (owner, O6: started when the library cannot do what our server needs, when a measurement shows it and not the cipher limiting speed, or when it stops being maintained).
 
 - `15/L21` adds Bedrock Converse only when a missing model, feature or entitled quota needs it. The binary stream and tool round trip are its exit checks.
 - `19/G17` is an optional read-only opencode SDK probe when there is a real consumer. Its exit evidence, if started, is the pinned-client loss map and cost estimate.

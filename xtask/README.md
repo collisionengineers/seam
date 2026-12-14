@@ -1,7 +1,7 @@
 # xtask
 
-What it is for: the developer tasks, `cargo xtask doctor | setup | check | fuzz` (`--help` lists them). Make,
-`just` and shell scripts are not used in this repository.
+What it is for: the developer tasks, `cargo xtask doctor | setup | check | docs | fuzz` (`--help` lists them).
+Make, `just` and shell scripts are not used in this repository.
 
 `cargo xtask fuzz [--target NAME] [--seconds N] [--seed N]` runs each fuzz target for N seconds,
 600 if not told, in a release build that keeps overflow checks and debug assertions. The targets

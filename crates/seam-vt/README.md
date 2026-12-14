@@ -92,7 +92,7 @@ most 286,720 bytes, including extensions and 31-byte cluster text.
 
 | Workload | Uncompressed floor | Paged | Difference from 4,000,000 bytes |
 |---|---:|---:|---:|
-| Styled shell fixture | 10,416,608 B | 559,712 B | 3,440,288 B under |
+| Styled shell fixture | 9,909,728 B | 554,441 B | 3,445,559 B under |
 | Dense ASCII | 7,216,752 B | 1,145,825 B | 2,854,175 B under |
 | Dense ASCII with varying indexed foreground | 7,216,752 B | 2,738,812 B | 1,261,188 B under |
 | Dense ASCII with constant RGB background | 39,290,352 B | 1,403,534 B | 2,596,466 B under |

@@ -23,6 +23,40 @@ Plans for one Rust system that is an agent harness, a terminal multiplexer, a pr
 | [05-decisions.md](05-decisions.md) | The owner's answers (2026-12-05, 2026-12-06 and 2026-12-07) and the decisions that come back with a result; decisions taken and who argued what; what spikes will decide. |
 | [06-build-process.md](06-build-process.md) | How the build is run: one issue and one pull request per work package, GLM and GPT reviews, Opus as the final reviewer, the machines. |
 
+## Package tables and milestone lists
+
+`cargo xtask check` reads the five-column tables under `## Work packages` in
+`plans/areas/*.md`. Keep each row on one line. The first cell is `ID (M2)`, or
+`ID1, ID2 (M2)` for packages that share a row and a milestone. The fourth
+column is headed `Needs`. Use a Markdown separator row and escape a literal
+pipe in cell text as `\|`.
+
+| ID | Package | Crates | Needs | Done when |
+|---|---|---|---|---|
+| T1 (M1) | Local client | client | `10/P5` | A scripted client attaches over a Unix socket. |
+
+An ID is two area digits, a slash and a name such as `13/T1`, `29/MC8a` or
+`22/D-b1`. IDs may be in backticks. An ID without an area is local to the
+area file. For a mirror, the row in its own area defines the package. The
+mirror repeats the milestone and needs. When there is no area row, use one
+definition with the full ID, as area 18 does for `02/B1`.
+
+Write each package needed as an ID in a comma-separated list. Use `—` for an
+empty list. Spell out each ID in a range. Put conditions, owner decisions and
+fixture descriptions in the package or done-test text. If a package builds
+against a later package's interface, append the literal suffix ` (interface)`
+after that ID, for example `18/T12` (interface). Name the contract and how it
+is tested in the package text. The check prints these interface dependencies
+and still checks them for undefined IDs and cycles.
+
+List every package once under `## Package index` in the [roadmap](04-roadmap.md#package-index).
+Use a `### M2`-style heading and one or more Markdown bullets of comma-separated,
+fully qualified IDs. Both places must use the same milestone label. The check
+orders M0, M1, M2, M3a, M3b, M4, M5a, M5b, M5c, M5, M6, M7 and M8. Use M5
+for work scheduled anywhere in M5 and due by its end. Describe an unscheduled
+proposal outside the package tables and add its row and index entry when it
+receives a milestone.
+
 ## Feature areas
 
 Each file has the same sections: scope (version 1, later, never), design, what is better because the layers are one, work packages with a check for each, tests, documentation, risks. Work packages are referred to as `area/ID`, for example `11/S2`. IDs are local to an area: `12/M7` is package M7 of area 12, not milestone M7, and `19/G1` is not gate G1.

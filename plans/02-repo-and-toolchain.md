@@ -186,7 +186,7 @@ These are **targets to be measured, not facts**. No Rust has been built or timed
 
 ## Continuous integration
 
-On every pull request: format, lints, `cargo-deny`, build for Linux glibc and musl, build of the client crates for Windows, unit + snapshot + property + corpus + end-to-end tests, schema and generated docs are up to date (`xtask check-generated`), docs build. Nightly: fuzzing for a fixed time, interop tests on a machine with the programs and logins, the network suite, performance run, Windows desktop build on the Windows machine.
+On every pull request: package tables and roadmap milestone lists ([plan format](README.md#package-tables-and-milestone-lists)), format, lints, `cargo-deny`, build for Linux glibc and musl, build of the client crates for Windows, unit + snapshot + property + corpus + end-to-end tests, schema and generated docs are up to date (`xtask check-generated`), docs build. Nightly: fuzzing for a fixed time, interop tests on a machine with the programs and logins, the network suite, performance run, Windows desktop build on the Windows machine.
 
 Releases are built by `xtask dist`: static musl node binary, Windows desktop installer, checksums, changelog. How a new binary reaches every node is the mesh's job once it exists (`seam node update`), and until then it is a copy.
 

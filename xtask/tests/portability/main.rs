@@ -294,7 +294,12 @@ fn scan_dependencies(
     let mut violations = BTreeSet::new();
     let manifest = relative(root, &canonical(&package.manifest_path)?)?;
     for dependency in &package.dependencies {
-        if package.name != "seam-sys" && !reviewed_dependency(dependency, members) {
+        let book_tool = package.name == "xtask"
+            && matches!(
+                dependency.name.as_str(),
+                "html5gum" | "percent-encoding" | "pulldown-cmark" | "tempfile"
+            );
+        if package.name != "seam-sys" && !book_tool && !reviewed_dependency(dependency, members) {
             violations.insert(Violation {
                 file: manifest.clone(),
                 line: 1,

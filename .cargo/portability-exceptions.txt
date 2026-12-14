@@ -54,3 +54,24 @@
 2026-12-07 #78 os-api std::fs::read_to_string@3 xtask/src/system.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::process::Command@4 xtask/src/system.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::process::Command::new xtask/src/system.rs Developer task reads the build host or reports its results.
+2026-12-14 #78 native-path std::path::Component xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::Component::CurDir xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::Component::Normal xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::Component::ParentDir xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::Path@26 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::Path::new@12 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::Path::parent xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::PathBuf@10 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::PathBuf::new xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::env::vars_os@2 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs::copy xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs::create_dir_all xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs::read@4 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs::read_dir@4 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs::read_to_string@6 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs::symlink_metadata xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs::write xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::io::stderr xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::io::stdout@3 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api tempfile::tempdir xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.

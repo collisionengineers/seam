@@ -243,11 +243,11 @@ fn check_book_config(root: &Path) -> Result<(), String> {
             ("book", "language") => "en",
             ("book", "src") => "docs/src",
             ("build", "build-dir") => "target/book",
-            ("build", "create-missing") => "false",
+            ("build", "create-missing")
+            | ("output.html.search", "enable")
+            | ("output.html.playground", "runnable") => "false",
             ("build", "use-default-preprocessors") => "true",
             ("output.html", "input-404") => "",
-            ("output.html.search", "enable") => "false",
-            ("output.html.playground", "runnable") => "false",
             _ => {
                 return Err(format!(
                     "{}:{}: unsupported book setting {table}.{key}",

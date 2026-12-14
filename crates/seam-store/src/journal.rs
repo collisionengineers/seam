@@ -13,10 +13,50 @@ use crate::{
 };
 
 pub(crate) const UNSUPPORTED_VERSION: &str = "unsupported format version";
+pub(crate) const INVALID_JSON: &str = "invalid record JSON";
+pub(crate) const VERSION_CALL_MISMATCH: &str = "record version does not match call metadata";
+pub(crate) const EMPTY_CALL_IDENTITY: &str = "keyed call identity must be nonempty";
+pub(crate) const MISSING_LENGTH: &str = "missing length";
+pub(crate) const INVALID_LENGTH: &str = "invalid length";
+pub(crate) const MISSING_CHECKSUM: &str = "missing checksum";
+pub(crate) const INVALID_CHECKSUM: &str = "invalid checksum";
+pub(crate) const MISSING_JSON: &str = "missing JSON";
+pub(crate) const LENGTH_MISMATCH: &str = "record length mismatch";
+pub(crate) const CHECKSUM_MISMATCH: &str = "record checksum mismatch";
+pub(crate) const NONCONSECUTIVE: &str = "nonconsecutive journal sequence";
+pub(crate) const NO_EVENTS: &str = "commit contains no events";
+pub(crate) const EMPTY_EVENT_FIELD: &str = "event object and kind must be nonempty";
+pub(crate) const EVENT_MISMATCH: &str = "event position or time differs from its commit";
+pub(crate) const SEGMENT_MISSING: &str = "segment missing";
+pub(crate) const REPAIR_PENDING: &str = "repair pending";
 pub(crate) const INVALID_VERSION: &str = "invalid format version";
-pub(crate) const MISSING_VERSION: &str = "missing format version";
-const INCOMPLETE_LINE: &str = "incomplete line";
-const UNEXPECTED_NUL: &str = "unexpected NUL bytes";
+pub(crate) const INCOMPLETE_LINE: &str = "incomplete line";
+pub(crate) const UNEXPECTED_NUL: &str = "unexpected NUL bytes";
+/// Every reason the journal can give for a failed record, and the two that
+/// recovery adds. The reasons a `repair.pending` file can carry are exactly
+/// these constants.
+pub(crate) const REASONS: &[&str] = &[
+    UNSUPPORTED_VERSION,
+    INVALID_VERSION,
+    INCOMPLETE_LINE,
+    UNEXPECTED_NUL,
+    SEGMENT_MISSING,
+    REPAIR_PENDING,
+    INVALID_JSON,
+    VERSION_CALL_MISMATCH,
+    EMPTY_CALL_IDENTITY,
+    MISSING_LENGTH,
+    INVALID_LENGTH,
+    MISSING_CHECKSUM,
+    INVALID_CHECKSUM,
+    MISSING_JSON,
+    LENGTH_MISMATCH,
+    CHECKSUM_MISMATCH,
+    NONCONSECUTIVE,
+    NO_EVENTS,
+    EMPTY_EVENT_FIELD,
+    EVENT_MISMATCH,
+];
 const CHECKSUM: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 const MAX_JSON_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_LINE_BYTES: usize = 20 + MAX_JSON_BYTES + 1;
@@ -39,9 +79,9 @@ fn checksum_v1(_version: &str, json: &[u8]) -> u32 {
 }
 
 fn decode_v1(json: &[u8]) -> Result<Record, &'static str> {
-    let record: Record = serde_json::from_slice(json).map_err(|_| "invalid record JSON")?;
+    let record: Record = serde_json::from_slice(json).map_err(|_| INVALID_JSON)?;
     if record.call.is_some() {
-        return Err("record version does not match call metadata");
+        return Err(VERSION_CALL_MISMATCH);
     }
     Ok(record)
 }
@@ -55,12 +95,12 @@ fn checksum_versioned(version: &str, json: &[u8]) -> u32 {
 }
 
 fn decode_v2(json: &[u8]) -> Result<Record, &'static str> {
-    let record: Record = serde_json::from_slice(json).map_err(|_| "invalid record JSON")?;
+    let record: Record = serde_json::from_slice(json).map_err(|_| INVALID_JSON)?;
     let Some(call) = &record.call else {
-        return Err("record version does not match call metadata");
+        return Err(VERSION_CALL_MISMATCH);
     };
     if !call.has_identity() {
-        return Err("keyed call identity must be nonempty");
+        return Err(EMPTY_CALL_IDENTITY);
     }
     Ok(record)
 }
@@ -164,7 +204,7 @@ pub(crate) fn decode(line: &[u8]) -> Result<Record, &'static str> {
         return Err(UNEXPECTED_NUL);
     }
     let mut parts = line.splitn(4, |byte| *byte == b' ');
-    let version = parts.next().ok_or(MISSING_VERSION)?;
+    let version = parts.next().unwrap_or_default();
     let Some(format) = find_format(version) else {
         return if is_unsupported_version_token(version) {
             Err(UNSUPPORTED_VERSION)
@@ -172,16 +212,16 @@ pub(crate) fn decode(line: &[u8]) -> Result<Record, &'static str> {
             Err(INVALID_VERSION)
         };
     };
-    let len = parse_hex(parts.next().ok_or("missing length")?).ok_or("invalid length")?;
+    let len = parse_hex(parts.next().ok_or(MISSING_LENGTH)?).ok_or(INVALID_LENGTH)?;
     let expected_checksum =
-        parse_hex(parts.next().ok_or("missing checksum")?).ok_or("invalid checksum")?;
-    let json = parts.next().ok_or("missing JSON")?;
+        parse_hex(parts.next().ok_or(MISSING_CHECKSUM)?).ok_or(INVALID_CHECKSUM)?;
+    let json = parts.next().ok_or(MISSING_JSON)?;
 
     if json.len() != len as usize || json.len() > MAX_JSON_BYTES {
-        return Err("record length mismatch");
+        return Err(LENGTH_MISMATCH);
     }
     if (format.checksum)(format.version, json) != expected_checksum {
-        return Err("record checksum mismatch");
+        return Err(CHECKSUM_MISMATCH);
     }
     (format.decode)(json)
 }
@@ -198,7 +238,7 @@ fn parse_hex(bytes: &[u8]) -> Option<u32> {
 /// Anything else is damage or an unsupported version, which is never cut off.
 fn check_torn_prefix(line: &[u8], prev_seq: Option<u64>) -> Result<(), &'static str> {
     if line.ends_with(b"\n") {
-        return Err("record length mismatch");
+        return Err(LENGTH_MISMATCH);
     }
     let raw_len = line.len();
     let trimmed_end = line
@@ -208,7 +248,7 @@ fn check_torn_prefix(line: &[u8], prev_seq: Option<u64>) -> Result<(), &'static 
     let line = &line[..trimmed_end];
     if line.is_empty() {
         if raw_len > MAX_LINE_BYTES {
-            return Err("record length mismatch");
+            return Err(LENGTH_MISMATCH);
         }
         return Ok(());
     }
@@ -240,7 +280,7 @@ fn check_torn_prefix(line: &[u8], prev_seq: Option<u64>) -> Result<(), &'static 
     };
 
     if raw_len > MAX_LINE_BYTES {
-        return Err("record length mismatch");
+        return Err(LENGTH_MISMATCH);
     }
     if line.contains(&0) {
         return Err(UNEXPECTED_NUL);
@@ -256,9 +296,9 @@ fn check_torn_prefix(line: &[u8], prev_seq: Option<u64>) -> Result<(), &'static 
     };
 
     let len_bytes = &rest[..second_space];
-    let len = parse_hex(len_bytes).ok_or("invalid length")? as usize;
+    let len = parse_hex(len_bytes).ok_or(INVALID_LENGTH)? as usize;
     if !(2..=MAX_JSON_BYTES).contains(&len) {
-        return Err("record length mismatch");
+        return Err(LENGTH_MISMATCH);
     }
 
     let rest = &rest[second_space + 1..];
@@ -270,31 +310,31 @@ fn check_torn_prefix(line: &[u8], prev_seq: Option<u64>) -> Result<(), &'static 
         if rest.len() <= 8 && rest.iter().all(u8::is_ascii_hexdigit) {
             return Ok(());
         }
-        return Err("invalid checksum");
+        return Err(INVALID_CHECKSUM);
     };
 
     let crc_bytes = &rest[..third_space];
-    let checksum = parse_hex(crc_bytes).ok_or("invalid checksum")?;
+    let checksum = parse_hex(crc_bytes).ok_or(INVALID_CHECKSUM)?;
     let json = &rest[third_space + 1..];
     if json.is_empty() {
         return Ok(());
     }
     if !json.starts_with(b"{") {
-        return Err("invalid record JSON");
+        return Err(INVALID_JSON);
     }
     if let Err(error) = std::str::from_utf8(json)
         && error.error_len().is_some()
     {
-        return Err("invalid record JSON");
+        return Err(INVALID_JSON);
     }
     if json.len() < len {
         return Ok(());
     }
     if json.len() > len {
-        return Err("record length mismatch");
+        return Err(LENGTH_MISMATCH);
     }
     if (format.checksum)(format.version, json) != checksum {
-        return Err("record checksum mismatch");
+        return Err(CHECKSUM_MISMATCH);
     }
     let record = (format.decode)(json)?;
     if let Some(previous) = prev_seq {
@@ -305,13 +345,13 @@ fn check_torn_prefix(line: &[u8], prev_seq: Option<u64>) -> Result<(), &'static 
 
 fn check_hex_len_prefix(bytes: &[u8]) -> Result<(), &'static str> {
     if bytes.len() > 8 || !bytes.iter().all(u8::is_ascii_hexdigit) {
-        return Err("invalid length");
+        return Err(INVALID_LENGTH);
     }
     let mut padded = [b'0'; 8];
     padded[..bytes.len()].copy_from_slice(bytes);
-    let min_len = parse_hex(&padded).ok_or("invalid length")? as usize;
+    let min_len = parse_hex(&padded).ok_or(INVALID_LENGTH)? as usize;
     if min_len > MAX_JSON_BYTES || (bytes.len() == 8 && min_len < 2) {
-        return Err("record length mismatch");
+        return Err(LENGTH_MISMATCH);
     }
     Ok(())
 }
@@ -440,24 +480,24 @@ pub(crate) fn inspect(
 
 pub(crate) fn verify(record: &Record, previous: u64) -> Result<(), &'static str> {
     if previous.checked_add(1) != Some(record.seq) {
-        return Err("nonconsecutive journal sequence");
+        return Err(NONCONSECUTIVE);
     }
     if record.events.is_empty() {
-        return Err("commit contains no events");
+        return Err(NO_EVENTS);
     }
     if record
         .events
         .iter()
         .any(|event| event.object.is_empty() || event.kind.is_empty())
     {
-        return Err("event object and kind must be nonempty");
+        return Err(EMPTY_EVENT_FIELD);
     }
     if record
         .events
         .iter()
         .any(|event| event.seq != record.seq || event.time != record.time)
     {
-        return Err("event position or time differs from its commit");
+        return Err(EVENT_MISMATCH);
     }
     Ok(())
 }

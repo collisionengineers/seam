@@ -19,7 +19,7 @@ use crate::{
     journal,
 };
 
-const MISSING: &str = "segment missing";
+const MISSING: &str = journal::SEGMENT_MISSING;
 const PENDING_FILE: &str = "repair.pending";
 const PENDING_TMP_FILE: &str = "repair.pending.tmp";
 
@@ -27,36 +27,11 @@ const PENDING_TMP_FILE: &str = "repair.pending.tmp";
 /// one, or a malformed or missing one. This build cannot tell a damaged version
 /// header from a newer format, so it never truncates at one.
 fn is_version_reason(reason: &str) -> bool {
-    [
-        journal::UNSUPPORTED_VERSION,
-        journal::INVALID_VERSION,
-        journal::MISSING_VERSION,
-    ]
-    .contains(&reason)
+    [journal::UNSUPPORTED_VERSION, journal::INVALID_VERSION].contains(&reason)
 }
 
-const KNOWN_REASONS: &[&str] = &[
-    MISSING,
-    journal::UNSUPPORTED_VERSION,
-    "incomplete line",
-    "missing format version",
-    "invalid format version",
-    "missing length",
-    "invalid length",
-    "missing checksum",
-    "invalid checksum",
-    "missing JSON",
-    "record length mismatch",
-    "record checksum mismatch",
-    "invalid record JSON",
-    "nonconsecutive journal sequence",
-    "commit contains no events",
-    "event object and kind must be nonempty",
-    "event position or time differs from its commit",
-];
-
 fn intern_reason(reason: &str) -> &'static str {
-    KNOWN_REASONS
+    journal::REASONS
         .iter()
         .copied()
         .find(|known| *known == reason)
@@ -76,7 +51,7 @@ pub struct Damage {
 }
 
 impl Damage {
-    fn into_error(self) -> Error {
+    pub(crate) fn into_error(self) -> Error {
         if self.reason == journal::UNSUPPORTED_VERSION {
             Error::UnsupportedVersion {
                 segment: self.segment,
@@ -128,10 +103,13 @@ impl fmt::Display for Damage {
 }
 
 /// How a store came up.
-// One value exists per process, at start, so the size of the writable variant
-// (the committer with its retained keys) costs nothing; boxing it would only
-// change how callers match.
-#[allow(clippy::large_enum_variant)]
+// One value exists per process, at start: the size of the writable variant (the
+// committer with its retained keys) costs nothing, and boxing it would only
+// change how callers match. `expect` fails the build when this stops applying.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one value per process, made at start; boxing would only change how callers match"
+)]
 pub enum Opened {
     /// The journal verified, after cutting off a torn last record if there was
     /// one.
@@ -179,6 +157,9 @@ impl ReadOnly {
             Ok(()) => Ok(()),
             Err(error) => match Damage::of(error)? {
                 damage if damage == self.damage => Ok(()),
+                // Half through a repair the files are moved: what was delivered
+                // is the verified prefix, and the repair is what is to be done.
+                _ if self.damage.reason == journal::REPAIR_PENDING => Ok(()),
                 damage => Err(damage.into_error()),
             },
         }
@@ -187,7 +168,15 @@ impl ReadOnly {
 
 impl fmt::Display for ReadOnly {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if is_version_reason(self.damage.reason) {
+        if self.damage.reason == journal::REPAIR_PENDING {
+            write!(
+                formatter,
+                "store started read-only: a repair that was started did not finish (journal \
+                 stopped at segment {:08}, byte {}) — stop the node and run \
+                 'seam store repair --apply' to finish it before anything is written.",
+                self.damage.segment, self.damage.offset
+            )
+        } else if is_version_reason(self.damage.reason) {
             write!(
                 formatter,
                 "store started read-only: journal stopped at {} — this build cannot tell a \
@@ -366,6 +355,12 @@ impl fmt::Display for Report {
 /// Returns an error if the journal cannot be read or a segment has an invalid
 /// name.
 pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
+    // A repair that was started shows as the report it was started with, as
+    // `run_repair` without `--apply` prints it.
+    let pending_path = directory.join(PENDING_FILE);
+    if files::exists(&pending_path)? {
+        return Ok(Some(read_pending(&pending_path)?.report.into_report()));
+    }
     let mut last_verified = 0;
     let Err(error) = journal::inspect(directory, |record| last_verified = record.seq) else {
         return Ok(None);
@@ -757,20 +752,7 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
         later,
     };
     let pending_bytes = serde_json::to_vec(&pending)?;
-    let staged_pending = AppendFile::create(&pending_tmp).and_then(|mut file| {
-        file.append(&pending_bytes)?;
-        file.sync()
-    });
-    if let Err(error) = staged_pending {
-        let _ = files::remove(&pending_tmp);
-        if let Some(target) = &pending.damaged {
-            let _ = files::remove(&target.staging_path);
-        }
-        return Err(error.into());
-    }
-    if let Err(error) =
-        files::rename(&pending_tmp, &pending_path).and_then(|()| files::sync_directory(directory))
-    {
+    if let Err(error) = store_pending(directory, &pending_tmp, &pending_path, &pending_bytes) {
         let _ = files::remove(&pending_tmp);
         let _ = files::remove(&pending_path);
         if let Some(target) = &pending.damaged {
@@ -780,6 +762,39 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
     }
 
     finish_repair(directory, &pending_path, pending, false)
+}
+
+/// The stopping point of a repair that was started and not finished, if there
+/// is one. Until it is finished nothing may be written: the journal on disk is
+/// half moved.
+pub(crate) fn pending_damage(directory: &Path) -> Result<Option<Damage>, Error> {
+    let pending_path = directory.join(PENDING_FILE);
+    if !files::exists(&pending_path)? {
+        return Ok(None);
+    }
+    let stored = read_pending(&pending_path)?.report.into_report();
+    Ok(Some(Damage {
+        segment: stored.damage.segment,
+        offset: stored.damage.offset,
+        reason: journal::REPAIR_PENDING,
+    }))
+}
+
+/// Writes `repair.pending` whole or not at all: a temporary name, synced, then
+/// renamed, then the folder synced. Every write of the file goes through here.
+fn store_pending(
+    directory: &Path,
+    pending_tmp: &Path,
+    pending_path: &Path,
+    bytes: &[u8],
+) -> io::Result<()> {
+    AppendFile::create(pending_tmp)
+        .and_then(|mut file| {
+            file.append(bytes)?;
+            file.sync()
+        })
+        .and_then(|()| files::rename(pending_tmp, pending_path))
+        .and_then(|()| files::sync_directory(directory))
 }
 
 fn finish_repair(
@@ -886,11 +901,12 @@ fn finish_repair(
                 let _ = files::rename(final_path, staging);
             }
         }
-        if !files::exists(pending_path).unwrap_or(false)
-            && let Ok(mut restored) = AppendFile::create(pending_path)
-        {
-            let _ = restored.append(&pending_bytes);
-            let _ = restored.sync();
+        if !files::exists(pending_path).unwrap_or(false) {
+            // Whole, as the first write was: never `repair.pending` in place.
+            let pending_tmp = directory.join(PENDING_TMP_FILE);
+            if store_pending(directory, &pending_tmp, pending_path, &pending_bytes).is_err() {
+                let _ = files::remove(&pending_tmp);
+            }
         }
         return Err(error.into());
     }

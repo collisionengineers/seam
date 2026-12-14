@@ -141,7 +141,7 @@ pub(crate) struct Disk {
 struct Session {
     trace: Trace,
     disk: Option<Disk>,
-    fault: Option<(usize, Fault)>,
+    faults: Vec<(usize, Fault)>,
     dead: bool,
 }
 
@@ -178,9 +178,15 @@ impl Disk {
     /// Runs one life of the process, with at most one fault at the operation
     /// numbered from zero, and returns what it did.
     pub(crate) fn run(&mut self, fault: Option<(usize, Fault)>, run: impl FnOnce()) -> Trace {
+        self.run_faults(&fault.into_iter().collect::<Vec<_>>(), run)
+    }
+
+    /// Like [`Disk::run`] with several faults, each at its own operation number:
+    /// a second one can hit what the process does after surviving the first.
+    pub(crate) fn run_faults(&mut self, faults: &[(usize, Fault)], run: impl FnOnce()) -> Trace {
         SESSION.set(Some(Session {
             disk: Some(std::mem::take(self)),
-            fault,
+            faults: faults.to_vec(),
             ..Session::default()
         }));
         run();
@@ -355,7 +361,7 @@ fn gate(operation: Operation, path: &Path) -> Option<Fault> {
         }
         let number = session.trace.len();
         session.trace.push((operation, path.to_owned()));
-        let (_, fault) = session.fault.filter(|(at, _)| *at == number)?;
+        let (_, fault) = *session.faults.iter().find(|(at, _)| *at == number)?;
         session.dead = matches!(fault, Fault::Kill | Fault::Crash);
         Some(fault)
     })

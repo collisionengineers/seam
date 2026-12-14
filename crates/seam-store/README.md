@@ -99,6 +99,12 @@ yet; limiting it to the published sequence is left to `11/S5`.
   the verified prefix (whose `ReadOnly::proposer` answers mutations and keyed
   retries with `store_fault`), with `ReadOnly::notice` naming the stopping point
   and next step.
+- **A repair that was started is finished first.** While `repair.pending`
+  exists, `open` and `Committer::open` start read-only (`ReadOnly::notice` names
+  `seam store repair --apply`) and `examine` reports the pending repair as
+  `run_repair` without `--apply` does. `repair.pending` is only written whole
+  (temporary name, sync, rename, directory sync), also when a failed repair puts
+  it back. The reasons in it are the journal's own constants (`journal::REASONS`).
 - **Blobs.** `Committer::blobs` stores content under its `SHA-256`: temporary
   name, sync, rename, folder sync, and only then returns the name (provided no
   store fault occurred concurrently), so a record can only name a durable blob.

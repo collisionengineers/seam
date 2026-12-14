@@ -25,6 +25,7 @@ use crate::{
 };
 
 mod cross_version;
+mod repair_pending;
 
 const FAULTS: [Fault; 4] = [Fault::Fail, Fault::Tear, Fault::Kill, Fault::Crash];
 /// Room for two of these records and not three.
@@ -912,7 +913,12 @@ fn repair_survives_a_fault_at_every_one_of_its_writes_and_syncs() {
                         });
                         end(&mut probe_disk, ending);
                         probe_disk.power_cut(false);
-                        examine(&probe_home.journal()).unwrap().is_some()
+                        // A `repair.pending` left on the platter beside files that
+                        // already verify is not damage to the journal: `open`
+                        // starts read-only and `repair` finishes it (see
+                        // `repair_pending.rs`).
+                        let pending_left = probe_home.journal().join("repair.pending").exists();
+                        !pending_left && examine(&probe_home.journal()).unwrap().is_some()
                     };
 
                     let mut retried = None;
@@ -930,6 +936,19 @@ fn repair_survives_a_fault_at_every_one_of_its_writes_and_syncs() {
                     // Power cut BEFORE opening any committer: the retried repair
                     // itself must already be durable.
                     disk.power_cut(false);
+                    if examine(&home.journal()).unwrap().is_some() {
+                        // Only a `repair.pending` whose removal was not yet
+                        // durable may show: the journal files verify and the
+                        // store starts read-only until `repair` finishes it.
+                        assert!(
+                            home.journal().join("repair.pending").exists(),
+                            "{context}: damage returned after power cut following retried repair"
+                        );
+                        disk.run(None, || {
+                            assert!(repair(&home.journal()).unwrap().is_some(), "{context}");
+                        });
+                        disk.power_cut(false);
+                    }
                     assert!(
                         examine(&home.journal()).unwrap().is_none(),
                         "{context}: damage returned after power cut following retried repair"
@@ -1091,12 +1110,16 @@ fn blob_sync_failure_blocks_staged_batch_publication_and_reply() {
     }
 }
 
+/// What a batch run through [`batch_with_fault_in_publication`] came to: the
+/// run's result, the sequences published, and the replies.
+type BatchOutcome = (Result<(), Error>, Vec<u64>, Vec<Result<u64, Error>>);
+
 /// Runs `count` proposals as one batch through the real journal, calling
 /// `during_publish` inside the publication of each record.
 fn batch_with_fault_in_publication(
     count: usize,
     mut during_publish: impl FnMut(u64, &Blobs),
-) -> (Result<(), Error>, Vec<u64>, Vec<Result<u64, Error>>) {
+) -> BatchOutcome {
     let home = Home::new();
     let (writer, proposer) = Committer::open(&home.journal(), 1).unwrap();
     // A folder that does not exist: the first write of a blob fails.

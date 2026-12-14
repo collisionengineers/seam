@@ -166,6 +166,10 @@ impl Committer {
         time: u64,
         key_retention_seconds: u64,
     ) -> Result<(Self, Proposer), Error> {
+        // A repair that was started is finished before anything is written.
+        if let Some(damage) = crate::recovery::pending_damage(directory)? {
+            return Err(damage.into_error());
+        }
         let fault = FaultGate::default();
         let mut state = State {
             incarnation,

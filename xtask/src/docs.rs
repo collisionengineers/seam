@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use css_tokenize::{Token as CssToken, tokenize as tokenize_css};
 use html5gum::{DefaultEmitter, Token, Tokenizer};
 use percent_encoding::percent_decode_str;
-use pulldown_cmark::{Event, Parser, Tag};
+use pulldown_cmark::{Event, HeadingLevel, Parser, Tag};
 
 use crate::{system, tools::MDBOOK};
 
@@ -40,7 +40,18 @@ pub fn run() -> Result<(), String> {
         check_includes(&root, &root.join("docs/src").join(chapter), &mut Vec::new())?;
     }
     let output = root.join("target/book");
-    let result = system::command(MDBOOK.name)
+    let mut command = system::command(MDBOOK.name);
+    for (name, _) in std::env::vars_os() {
+        if name
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("MDBOOK_")
+        {
+            command.env_remove(name);
+        }
+    }
+    let result = command
+        .env("MDBOOK_BOOK__SRC", "docs/src")
         .args(["build", "--dest-dir"])
         .arg(&output)
         .output()
@@ -70,8 +81,11 @@ fn check_summary(source: &Path, chapters: &[PathBuf]) -> Result<(), String> {
     let mut heading = false;
     for (event, range) in Parser::new(&text).into_offset_iter() {
         match event {
-            Event::Start(Tag::Heading { .. }) => heading = true,
-            Event::End(pulldown_cmark::TagEnd::Heading(_)) => heading = false,
+            Event::Start(Tag::Heading {
+                level: HeadingLevel::H1,
+                ..
+            }) => heading = true,
+            Event::End(pulldown_cmark::TagEnd::Heading(HeadingLevel::H1)) => heading = false,
             Event::Start(Tag::Link { dest_url, .. }) if !heading && !dest_url.is_empty() => {
                 let target = source.join(dest_url.as_ref());
                 let valid = target.extension().is_some_and(|ext| ext == "md")
@@ -589,8 +603,14 @@ fn check_link(
             .strip_prefix("https://")
             .or_else(|| link.strip_prefix("http://"))
         {
-            let host = address.split(['/', '?', '#']).next().unwrap_or_default();
-            return if host.is_empty() || host.chars().any(char::is_whitespace) {
+            let authority = address.split(['/', '?', '#']).next().unwrap_or_default();
+            let host_port = authority.rsplit('@').next().unwrap_or_default();
+            let host = if let Some(ipv6) = host_port.strip_prefix('[') {
+                ipv6.split_once(']').map_or("", |(host, _)| host)
+            } else {
+                host_port.split(':').next().unwrap_or_default()
+            };
+            return if host.is_empty() || authority.chars().any(char::is_whitespace) {
                 Err("external URL has no host".into())
             } else {
                 Ok(())
@@ -949,6 +969,17 @@ mod tests {
         for html in [
             "<a href='mailto:'>x</a>",
             "<a href='https://exa mple.invalid/x'>x</a>",
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            assert!(fixture(root.path(), html).is_err(), "accepted {html}");
+        }
+    }
+
+    #[test]
+    fn rejects_http_authorities_without_a_host() {
+        for html in [
+            "<a href='https://@/x'>x</a>",
+            "<a href='https://:443/x'>x</a>",
         ] {
             let root = tempfile::tempdir().unwrap();
             assert!(fixture(root.path(), html).is_err(), "accepted {html}");

@@ -104,6 +104,42 @@ fn v1_rejects_unchecked_summary_chapters_before_build() {
 }
 
 #[test]
+fn v1_rejects_a_non_h1_heading_used_as_a_chapter() {
+    let book = Book::new();
+    book.put("docs/src/notes.txt", "{{#include ../../../outside.txt}}");
+    fs::write(book.root.parent().unwrap().join("outside.txt"), "outside").unwrap();
+    book.put(
+        "docs/src/SUMMARY.md",
+        "# Summary\n## [Notes](notes.txt)\n- [Start](index.md)\n",
+    );
+    let result = book.run();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("SUMMARY.md"));
+    assert!(!book.root.join("target/book/html").exists());
+}
+
+#[test]
+fn v1_ignores_environment_overrides_to_the_book_source() {
+    let book = Book::new();
+    book.put("evil/SUMMARY.md", "# Summary\n- [Start](index.md)\n");
+    book.put("evil/index.md", "{{#include ../outside.txt}}\n");
+    book.put("outside.txt", "outside text");
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .arg("docs")
+        .env("CARGO_MANIFEST_DIR", book.root.join("xtask"))
+        .env("MDBOOK_BOOK__SRC", "evil")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let html = fs::read_to_string(book.root.join("target/book/html/index.html")).unwrap();
+    assert!(!html.contains("outside text"));
+}
+
+#[test]
 fn v1_rejects_markdown_outside_the_source_directory() {
     let book = Book::new();
     book.put("docs/outside.md", "# Outside");

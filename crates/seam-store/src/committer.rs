@@ -3,14 +3,17 @@ use std::{
     future::Future,
     io,
     path::Path,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, Receiver, Sender},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use futures_channel::oneshot;
 
 use crate::{
-    CallKey, CommitResult, Error, Event, KEY_RETENTION, Proposal, Record,
+    Blobs, CallKey, CommitResult, Error, Event, KEY_RETENTION, Proposal, Record,
     calls::{CallTable, RetainedCall},
     journal::{self, Journal},
 };
@@ -19,7 +22,53 @@ const BATCH_LIMIT: usize = 64;
 
 type Reply = oneshot::Sender<Result<CommitResult, Error>>;
 
-struct Submission {
+/// Coordinates the shared `store_fault` transition between the journal committer
+/// and concurrent blob writers. Never held across I/O or caller callbacks.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct FaultGate(Arc<Mutex<bool>>);
+
+impl FaultGate {
+    pub(crate) fn is_faulted(&self) -> bool {
+        match self.0.lock() {
+            Ok(guard) => *guard,
+            Err(poisoned) => *poisoned.into_inner(),
+        }
+    }
+
+    pub(crate) fn check(&self) -> Result<(), Error> {
+        if self.is_faulted() {
+            Err(Error::StoreFault)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Trips the fault flag. Returns `true` if this call was the first to trip it.
+    pub(crate) fn trip(&self) -> bool {
+        let mut guard = match self.0.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let first = !*guard;
+        *guard = true;
+        first
+    }
+
+    /// Runs `commit` atomically with verifying that the store has not faulted.
+    pub(crate) fn if_healthy<T>(&self, commit: impl FnOnce() -> T) -> Result<T, Error> {
+        let guard = match self.0.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if *guard {
+            Err(Error::StoreFault)
+        } else {
+            Ok(commit())
+        }
+    }
+}
+
+pub(crate) struct Submission {
     proposal: Proposal,
     reply: Reply,
 }
@@ -31,6 +80,11 @@ pub struct Proposer {
 }
 
 impl Proposer {
+    pub(crate) fn faulted() -> Self {
+        let (sender, _) = mpsc::channel();
+        Self { sender }
+    }
+
     /// Enqueues a proposal and returns its asynchronous reply.
     ///
     /// The future yields the original journal sequence and stored result after
@@ -55,9 +109,9 @@ impl Proposer {
 
 /// The exclusive owner of a node's journal writer and mutation queue.
 pub struct Committer {
-    journal: Journal,
-    state: State,
-    inbox: Receiver<Submission>,
+    pub(crate) journal: Journal,
+    pub(crate) state: State,
+    pub(crate) inbox: Receiver<Submission>,
 }
 
 impl Committer {
@@ -65,8 +119,10 @@ impl Committer {
     ///
     /// The caller must keep the node's exclusive home lock for this committer's
     /// entire lifetime. The supplied incarnation is written to every new record.
-    /// The active segment and directory are synced before proposals are accepted.
-    /// This method performs blocking I/O.
+    /// A torn record at the end of the journal is cut off, and the active
+    /// segment and directory are synced before proposals are accepted. Damage
+    /// anywhere else is an error that changes nothing; [`crate::open`] turns it
+    /// into a read-only store. This method performs blocking I/O.
     ///
     /// # Errors
     ///
@@ -81,7 +137,11 @@ impl Committer {
     /// Use the same value for `hello.key_retention_seconds`. It applies both to
     /// keys recovered at open and to new commits. As with [`Self::open`], keep
     /// the node's exclusive home lock while this committer owns the journal.
-    /// This method performs blocking I/O.
+    /// A torn record of a supported format at the end of the journal is cut off,
+    /// and the active segment and directory are synced before proposals are
+    /// accepted. Damage or an unsupported or malformed version anywhere else is
+    /// an error that changes nothing; [`crate::open_with_key_retention`] turns
+    /// it into a read-only store. This method performs blocking I/O.
     ///
     /// # Errors
     ///
@@ -100,20 +160,26 @@ impl Committer {
         )
     }
 
-    fn open_at(
+    pub(crate) fn open_at(
         directory: &Path,
         incarnation: u64,
         time: u64,
         key_retention_seconds: u64,
     ) -> Result<(Self, Proposer), Error> {
+        // A repair that was started is finished before anything is written.
+        if let Some(damage) = crate::recovery::pending_damage(directory)? {
+            return Err(damage.into_error());
+        }
+        let fault = FaultGate::default();
         let mut state = State {
             incarnation,
             seq: 0,
             time,
             revisions: HashMap::new(),
             calls: CallTable::new(key_retention_seconds),
+            fault: fault.clone(),
         };
-        let journal = Journal::open(directory, |record| state.replay(record))?;
+        let journal = Journal::open_with_fault(directory, fault, |record| state.replay(record))?;
         let (sender, inbox) = mpsc::channel();
         Ok((
             Self {
@@ -125,6 +191,13 @@ impl Committer {
         ))
     }
 
+    /// A writer of blobs into the existing folder `directory`, sharing this
+    /// committer's `store_fault` stop.
+    #[must_use]
+    pub fn blobs(&self, directory: &Path) -> Blobs {
+        Blobs::new(directory, self.state.fault.clone())
+    }
+
     /// Runs the single committer loop. Run this on a dedicated blocking thread.
     ///
     /// For each successful batch, `publish` receives records in order before any
@@ -133,8 +206,10 @@ impl Committer {
     ///
     /// # Errors
     ///
-    /// Returns on the first write or sync error. Pending and future proposals
-    /// receive `store_fault`. Any writes before the error have an uncertain outcome.
+    /// Returns on the first write or sync error, here or in [`Blobs::put`].
+    /// Pending and future proposals receive `store_fault`, and only a new
+    /// [`Committer::open`] writes again. Any writes before the error have an
+    /// uncertain outcome.
     pub fn run(self, publish: impl FnMut(&Record)) -> Result<(), Error> {
         let Self {
             mut journal,
@@ -151,12 +226,14 @@ impl Committer {
     }
 }
 
-struct State {
+pub(crate) struct State {
     incarnation: u64,
     seq: u64,
     time: u64,
     revisions: HashMap<String, u64>,
     calls: CallTable,
+    /// Coordinated fault gate set by the first failed write or sync.
+    pub(crate) fault: FaultGate,
 }
 
 impl State {
@@ -269,7 +346,7 @@ impl State {
     }
 }
 
-fn unix_millis() -> Option<u64> {
+pub(crate) fn unix_millis() -> Option<u64> {
     let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
     u64::try_from(elapsed.as_millis()).ok()
 }
@@ -282,9 +359,9 @@ fn changed_objects(record: &Record) -> HashSet<&str> {
         .collect()
 }
 
-struct StagedRecord {
-    record: Record,
-    line: Vec<u8>,
+pub(crate) struct StagedRecord {
+    pub(crate) record: Record,
+    pub(crate) line: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -295,7 +372,7 @@ struct Batch {
     records: Vec<StagedRecord>,
 }
 
-fn run_batches(
+pub(crate) fn run_batches(
     mut state: State,
     inbox: Receiver<Submission>,
     mut clock: impl FnMut() -> Option<u64>,
@@ -303,6 +380,10 @@ fn run_batches(
     mut publish: impl FnMut(&Record),
 ) -> Result<(), Error> {
     while let Ok(first) = inbox.recv() {
+        if state.fault.is_faulted() {
+            drop(inbox);
+            return Err(Error::StoreFault);
+        }
         let time = clock();
         if let Some(time) = time {
             state.advance_time(time);
@@ -320,25 +401,60 @@ fn run_batches(
                 .and_then(|_| state.stage(&mut batch, proposal));
             replies.push((reply, result));
         }
+        if state.fault.is_faulted() {
+            drop(inbox);
+            return Err(Error::StoreFault);
+        }
 
         if !batch.records.is_empty() {
             // Failure drops the batch's replies and the inbox, closing every reply
             // as store_fault without making any tentative state visible.
             if let Err(error) = append_and_sync(&batch.records) {
+                let first_fault = state.fault.trip();
                 drop(inbox);
-                return Err(error.into());
+                return if first_fault {
+                    Err(error.into())
+                } else {
+                    Err(Error::StoreFault)
+                };
             }
-            state.seq = batch.seq;
-            state.revisions.extend(batch.revisions);
-            for (key, call) in batch.calls {
-                state.calls.insert(key, call);
+            let fault = state.fault.clone();
+            let seq = batch.seq;
+            let revisions = batch.revisions;
+            let calls = batch.calls;
+            if let Err(error) = fault.if_healthy(|| {
+                state.seq = seq;
+                state.revisions.extend(revisions);
+                for (key, call) in calls {
+                    state.calls.insert(key, call);
+                }
+            }) {
+                drop(inbox);
+                return Err(error);
             }
             for entry in &batch.records {
+                // A fault recorded while an earlier record was published (a
+                // blob write failing in a callback or on another thread) stops
+                // the rest. Records already synced are "not known" to callers.
+                if let Err(error) = state.fault.check() {
+                    drop(inbox);
+                    return Err(error);
+                }
                 publish(&entry.record);
             }
+        } else if state.fault.is_faulted() {
+            drop(inbox);
+            return Err(Error::StoreFault);
         }
         for (reply, result) in replies {
-            let _ = reply.send(result);
+            // Checked before each reply, atomically with sending it. On a fault
+            // the remaining replies are dropped, which answers `store_fault`.
+            if let Err(error) = state.fault.if_healthy(|| {
+                let _ = reply.send(result);
+            }) {
+                drop(inbox);
+                return Err(error);
+            }
         }
     }
     Ok(())
@@ -613,25 +729,8 @@ mod tests {
         file.write_all(&torn[..torn.len() - 10]).unwrap();
         drop(file);
 
-        let (committer, proposer) = match Committer::open(directory.path(), 2) {
-            Ok(opened) => opened,
-            Err(Error::InvalidRecord {
-                segment: 1,
-                offset: end,
-                reason: "incomplete line",
-            }) if end == offset => {
-                // S2a owns truncation. Simulate its tail cut only after open
-                // identifies the torn record, then use the normal append path.
-                OpenOptions::new()
-                    .write(true)
-                    .open(path)
-                    .unwrap()
-                    .set_len(end)
-                    .unwrap();
-                Committer::open(directory.path(), 2).unwrap()
-            }
-            Err(error) => panic!("wrong error from opening a torn journal: {error}"),
-        };
+        let (committer, proposer) = Committer::open(directory.path(), 2).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), offset);
         let next = proposer.submit(proposal("task", 1, 3));
         drop(proposer);
         committer

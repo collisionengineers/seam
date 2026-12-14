@@ -1,9 +1,13 @@
 //! The node's append-only journal and single committer.
 
+mod blobs;
 mod calls;
 mod committer;
+#[cfg(test)]
+mod durability;
 mod files;
 mod journal;
+mod recovery;
 
 use std::{io, path::PathBuf};
 
@@ -12,9 +16,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+pub use blobs::{BlobId, Blobs};
 pub use calls::KEY_RETENTION;
 pub use committer::{Committer, Proposer};
 pub use journal::scan;
+pub use recovery::{
+    Damage, Opened, ReadOnly, Repaired, Report, Unreadable, examine, open, open_with_key_retention,
+    repair, run_repair,
+};
 
 /// A proposed change to one object.
 #[derive(Debug, Clone, PartialEq)]

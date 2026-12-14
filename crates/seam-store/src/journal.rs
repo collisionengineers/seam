@@ -94,6 +94,14 @@ fn format_for(record: &Record) -> &'static Format {
         .unwrap_or(&FORMATS[FORMATS.len() - 1])
 }
 
+/// The checksum a record of `version` carries over `json`, for tests that build
+/// lines by hand.
+#[cfg(test)]
+pub(crate) fn checksum_of(version: &str, json: &[u8]) -> u32 {
+    let format = find_format(version.as_bytes()).expect("supported version");
+    (format.checksum)(format.version, json)
+}
+
 fn find_format(version: &[u8]) -> Option<&'static Format> {
     FORMATS
         .iter()

@@ -24,6 +24,8 @@ use crate::{
     journal, open, repair, run_repair, scan,
 };
 
+mod cross_version;
+
 const FAULTS: [Fault; 4] = [Fault::Fail, Fault::Tear, Fault::Kill, Fault::Crash];
 /// Room for two of these records and not three.
 const SEGMENT_BYTES: u64 = 420;

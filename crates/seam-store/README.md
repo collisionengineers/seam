@@ -51,8 +51,8 @@ object, separated by single ASCII spaces and terminated by LF. Version 2 adds a
 keyed record's `call` metadata and covers the version byte `"2"` followed by the
 JSON in `CRC-32C`. A record has up to 4 MiB of JSON. The scanner checks the
 version before any other field: an unsupported or malformed version leaves the
-verified prefix readable in `Opened::ReadOnly` and blocks writes, recovery
-truncation, and offline repair.
+verified prefix readable in `Opened::ReadOnly` and blocks writes and recovery
+truncation; offline repair also refuses an unsupported version.
 
 Each record gets the next sequence, starting at one. Its events share that
 sequence and timestamp and keep their order within the record. Consumers advance
@@ -111,9 +111,10 @@ yet; limiting it to the published sequence is left to `11/S5`.
     report the repair until all segment cuts and directory updates are durable,
     sets removed data aside in `*.damaged` files, and prints the repaired
     sequence and set-aside filenames;
-  - unsupported or malformed format version anywhere at or after the stopping
-    point: prints guidance, returns `UnsupportedVersion` (or `InvalidRecord`
-    with `invalid format version`), and modifies nothing on disk.
+  - unsupported format version (a token such as `3` or `10`) anywhere at or
+    after the stopping point: prints upgrade guidance, returns
+    `Error::UnsupportedVersion` and modifies nothing on disk. A malformed version
+    token (`v2`, `02`) is damage like any other and is set aside by `--apply`.
 
 ## Boundaries
 
@@ -132,6 +133,13 @@ local while the base and protocol types are built.
 
 Tests live beside the code. `src/durability.rs` runs fault matrices and
 regressions on the simulated disk in `src/files/sim.rs`.
+`src/durability/cross_version.rs` is the cross-version proof of ruling N39:
+frozen version 1 and version 2 records in one segment, restart and rollover;
+every torn prefix of a version 1 and of a version 2 record; unknown and
+malformed versions; and a fault matrix over a keyed workload (every operation
+failed, torn, killed or crashed, each followed by a restart or a power cut, with
+the callers' replies delivered or lost) whose oracle is that an answered key
+replays its sequence and stored result, and that a key names one record.
 
 **What `files::sim` models:**
 - separate visible (OS cache) and durable (platter) contents and directory

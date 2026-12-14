@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "UnknownAttachmentKind": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "const": "file",
+      "description": "A file, as it was when attached.",
+      "type": "string"
+    },
+    {
+      "const": "folder",
+      "description": "A folder, as an archive with a listing.",
+      "type": "string"
+    },
+    {
+      "const": "pane_output",
+      "description": "A pane's output over a range of bytes.",
+      "type": "string"
+    },
+    {
+      "const": "items",
+      "description": "Items of another thread.",
+      "type": "string"
+    },
+    {
+      "const": "diff",
+      "description": "A change to files, as a diff.",
+      "type": "string"
+    },
+    {
+      "const": "branch",
+      "description": "A branch of a repository, at one commit.",
+      "type": "string"
+    },
+    {
+      "const": "image",
+      "description": "An image.",
+      "type": "string"
+    },
+    {
+      "const": "url",
+      "description": "A link, not fetched.",
+      "type": "string"
+    },
+    {
+      "$ref": "#/$defs/UnknownAttachmentKind",
+      "description": "A value this build does not know, kept as it was received."
+    }
+  ],
+  "description": "What an [`Attachment`] is.\n\nA value this build does not know is made with `from_wire` only.",
+  "title": "AttachmentKind"
+}

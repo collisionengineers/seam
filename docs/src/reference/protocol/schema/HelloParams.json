@@ -1,0 +1,243 @@
+{
+  "$defs": {
+    "Capability": {
+      "description": "The name of an optional feature. It is used only if both sides list it.",
+      "type": "string"
+    },
+    "ClientInfo": {
+      "description": "The client, as it describes itself.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ClientKind",
+          "description": "What kind of program it is."
+        },
+        "name": {
+          "description": "The program's name.",
+          "type": "string"
+        },
+        "version": {
+          "description": "The program's version.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ClientKind": {
+      "anyOf": [
+        {
+          "const": "tui",
+          "description": "The terminal client.",
+          "type": "string"
+        },
+        {
+          "const": "desktop",
+          "description": "The desktop app.",
+          "type": "string"
+        },
+        {
+          "const": "mobile",
+          "description": "The Android app.",
+          "type": "string"
+        },
+        {
+          "const": "cli",
+          "description": "A command run from a shell or a script.",
+          "type": "string"
+        },
+        {
+          "const": "extension",
+          "description": "An extension process.",
+          "type": "string"
+        },
+        {
+          "const": "guest",
+          "description": "A guest's bridge.",
+          "type": "string"
+        },
+        {
+          "const": "node",
+          "description": "Another node.",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/UnknownClientKind",
+          "description": "A value this build does not know, kept as it was received."
+        }
+      ],
+      "description": "What kind of program the client is.\n\nA value this build does not know is made with `from_wire` only."
+    },
+    "Identity": {
+      "description": "How the caller proves who it is. The node never trusts an identity a client\nmerely states: a uid or a key is read from the transport, not from here.",
+      "oneOf": [
+        {
+          "description": "The user id of the peer of the local socket.",
+          "properties": {
+            "kind": {
+              "const": "local",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The mesh key the link was authenticated with.",
+          "properties": {
+            "kind": {
+              "const": "mesh",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A token, for extensions and guests.",
+          "properties": {
+            "kind": {
+              "const": "token",
+              "type": "string"
+            },
+            "token": {
+              "$ref": "#/$defs/Token",
+              "description": "The secret."
+            }
+          },
+          "required": [
+            "kind",
+            "token"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Permission": {
+      "anyOf": [
+        {
+          "const": "observe",
+          "description": "See objects and their events.",
+          "type": "string"
+        },
+        {
+          "const": "input",
+          "description": "Type into panes and threads.",
+          "type": "string"
+        },
+        {
+          "const": "resize",
+          "description": "Change sizes.",
+          "type": "string"
+        },
+        {
+          "const": "approve",
+          "description": "Answer approvals.",
+          "type": "string"
+        },
+        {
+          "const": "spawn",
+          "description": "Start agents and panes.",
+          "type": "string"
+        },
+        {
+          "const": "manage",
+          "description": "Change and remove objects.",
+          "type": "string"
+        },
+        {
+          "const": "admin",
+          "description": "Administer the node.",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/UnknownPermission",
+          "description": "A value this build does not know, kept as it was received."
+        }
+      ],
+      "description": "Something a connection may do.\n\nA value this build does not know is made with `from_wire` only."
+    },
+    "ProtocolVersion": {
+      "description": "A protocol version. A different major version is refused; minor versions\nnever break.",
+      "properties": {
+        "major": {
+          "description": "Changes only when old and new cannot talk to each other.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minor": {
+          "description": "Grows with compatible additions.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "major",
+        "minor"
+      ],
+      "type": "object"
+    },
+    "Token": {
+      "description": "A secret that proves an extension's or a guest's identity. `Debug` does not\nshow it.",
+      "type": "string"
+    },
+    "UnknownClientKind": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    },
+    "UnknownPermission": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The parameters of `hello`.",
+  "properties": {
+    "capabilities": {
+      "description": "The optional features the client has.",
+      "items": {
+        "$ref": "#/$defs/Capability"
+      },
+      "type": "array"
+    },
+    "client": {
+      "$ref": "#/$defs/ClientInfo",
+      "description": "The client."
+    },
+    "identity": {
+      "$ref": "#/$defs/Identity",
+      "description": "How the client proves who it is."
+    },
+    "protocol": {
+      "$ref": "#/$defs/ProtocolVersion",
+      "description": "The protocol version the client speaks."
+    },
+    "want": {
+      "description": "What the client would like to be allowed to do.",
+      "items": {
+        "$ref": "#/$defs/Permission"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "protocol",
+    "client",
+    "identity",
+    "capabilities",
+    "want"
+  ],
+  "title": "HelloParams",
+  "type": "object"
+}

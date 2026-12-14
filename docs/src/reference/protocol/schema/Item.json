@@ -1,0 +1,731 @@
+{
+  "$defs": {
+    "Approval": {
+      "description": "The payload of an [`ItemKind::Approval`] item. The approval object, with\nits options, who may answer and the answer, is `plans/areas/17-safety.md`'s;\nthe thread shows that the call waits.",
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/CallId",
+          "description": "The call that waits."
+        }
+      },
+      "required": [
+        "call"
+      ],
+      "type": "object"
+    },
+    "Assistant": {
+      "description": "The payload of an [`ItemKind::Assistant`] item.",
+      "properties": {
+        "reasoning": {
+          "description": "A summary of the model's reasoning, if the model gives one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The answer's text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "Attachment": {
+      "description": "An attachment on a user's item: a reference to a snapshot the node holds,\nnever a path (`plans/areas/27-agent-collaboration.md`, \"Attachments\"). The\nsnapshot's hash, media type and maker arrive with that area.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/AttachmentKind",
+          "description": "What the attachment is."
+        },
+        "name": {
+          "description": "Its name, as shown.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "type": "object"
+    },
+    "AttachmentKind": {
+      "anyOf": [
+        {
+          "const": "file",
+          "description": "A file, as it was when attached.",
+          "type": "string"
+        },
+        {
+          "const": "folder",
+          "description": "A folder, as an archive with a listing.",
+          "type": "string"
+        },
+        {
+          "const": "pane_output",
+          "description": "A pane's output over a range of bytes.",
+          "type": "string"
+        },
+        {
+          "const": "items",
+          "description": "Items of another thread.",
+          "type": "string"
+        },
+        {
+          "const": "diff",
+          "description": "A change to files, as a diff.",
+          "type": "string"
+        },
+        {
+          "const": "branch",
+          "description": "A branch of a repository, at one commit.",
+          "type": "string"
+        },
+        {
+          "const": "image",
+          "description": "An image.",
+          "type": "string"
+        },
+        {
+          "const": "url",
+          "description": "A link, not fetched.",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/UnknownAttachmentKind",
+          "description": "A value this build does not know, kept as it was received."
+        }
+      ],
+      "description": "What an [`Attachment`] is.\n\nA value this build does not know is made with `from_wire` only."
+    },
+    "CallId": {
+      "description": "The ID of one tool call, shared by every record of that call: the intent\nand each outcome. The loop assigns it; a provider's own call ID may be\nreused for it.",
+      "type": "string"
+    },
+    "Compaction": {
+      "description": "The payload of a [`ItemKind::Compaction`] item. Its parts, one per origin\nclass, are compaction's to add (`plans/areas/14-agent-core.md`, \"Context\").",
+      "properties": {
+        "summary": {
+          "description": "The summary the model sees in place of the older items.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "type": "object"
+    },
+    "ErrorItem": {
+      "description": "The payload of an [`ItemKind::Error`] item.",
+      "properties": {
+        "code": {
+          "description": "A code a client classifies the error by, if the error has one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "What failed, for people.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "ItemId": {
+      "description": "An item's place: the ID of the thread that committed it, a dot, and the item's position there, from zero. An item keeps this ID whichever thread's history it is in.",
+      "pattern": "^thr_[0-9a-f]{16}_(0|[1-9][0-9]*)_(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "type": "string"
+    },
+    "ItemKind": {
+      "description": "What an [`Item`] is. The tag is `kind`. A kind this build does not know is kept as the JSON text it arrived as.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/User",
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Assistant",
+          "properties": {
+            "kind": {
+              "const": "assistant",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ToolCall",
+          "properties": {
+            "kind": {
+              "const": "tool_call",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Approval",
+          "properties": {
+            "kind": {
+              "const": "approval",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/SystemChange",
+          "properties": {
+            "kind": {
+              "const": "system_change",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ModelChange",
+          "properties": {
+            "kind": {
+              "const": "model_change",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Compaction",
+          "properties": {
+            "kind": {
+              "const": "compaction",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Usage",
+          "properties": {
+            "kind": {
+              "const": "usage",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Note",
+          "properties": {
+            "kind": {
+              "const": "note",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ErrorItem",
+          "properties": {
+            "kind": {
+              "const": "error",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A variant this build does not know, kept as received.",
+          "properties": {
+            "kind": {
+              "not": {
+                "enum": [
+                  "user",
+                  "assistant",
+                  "tool_call",
+                  "approval",
+                  "system_change",
+                  "model_change",
+                  "compaction",
+                  "usage",
+                  "note",
+                  "error"
+                ]
+              },
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ModelChange": {
+      "description": "The payload of an [`ItemKind::ModelChange`] item. The model is named as the\nmodel layer names it; its typed reference arrives with\n`plans/areas/15-models.md`.",
+      "properties": {
+        "model": {
+          "description": "The model the thread uses now.",
+          "type": "string"
+        },
+        "thinking": {
+          "description": "The thinking level asked for, if the model has one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "type": "object"
+    },
+    "Note": {
+      "description": "The payload of an [`ItemKind::Note`] item.",
+      "properties": {
+        "from": {
+          "description": "The extension that wrote the note.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The note.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Origin": {
+      "anyOf": [
+        {
+          "const": "person",
+          "description": "From the person the thread answers to.",
+          "type": "string"
+        },
+        {
+          "const": "project",
+          "description": "From the project's files: context files, skills, attachments.",
+          "type": "string"
+        },
+        {
+          "const": "tool",
+          "description": "From a tool's result.",
+          "type": "string"
+        },
+        {
+          "const": "agent",
+          "description": "From another agent.",
+          "type": "string"
+        },
+        {
+          "const": "node",
+          "description": "From the node itself: a notice, a wake, a held input.",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/UnknownOrigin",
+          "description": "A value this build does not know, kept as it was received."
+        }
+      ],
+      "description": "The origin class of an item: where its content came from. A fork keeps\nit on every item it shares, and compaction keeps the classes apart, so\nthat text that came from a tool result or another agent is never taken\nfor an instruction from the person.\n\nA value this build does not know is made with `from_wire` only."
+    },
+    "PaneId": {
+      "description": "The ID of a pane: `pane_`, the node's 16 hex digits, `_`, its incarnation, `_`, a counter. Both numbers are below 2^64.",
+      "pattern": "^pane_[0-9a-f]{16}_(0|[1-9][0-9]*)_(0|[1-9][0-9]*)$",
+      "type": "string"
+    },
+    "SystemChange": {
+      "description": "The payload of a system change item: a section of the system prompt or the list of tools changed. A variant this build does not know is kept as received.",
+      "oneOf": [
+        {
+          "properties": {
+            "change": {
+              "const": "section",
+              "type": "string"
+            },
+            "name": {
+              "description": "The section's name.",
+              "type": "string"
+            },
+            "text": {
+              "description": "Its new text.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "change",
+            "name",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "change": {
+              "const": "tools",
+              "type": "string"
+            },
+            "tools": {
+              "description": "The tools the thread sees now.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "change",
+            "tools"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A variant this build does not know, kept as received.",
+          "properties": {
+            "change": {
+              "not": {
+                "enum": [
+                  "section",
+                  "tools"
+                ]
+              },
+              "type": "string"
+            }
+          },
+          "required": [
+            "change"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ToolCall": {
+      "description": "The payload of a [`ItemKind::ToolCall`] item: one record of one call.\n\nItems are immutable, so a call is more than one record, all with the same\n`call`: one as `started` before the tool runs, and again as `completed` or\n`failed` once it has (`plans/areas/14-agent-core.md`, \"Commit rules\"). The\nlatest record of a call is its state.",
+      "properties": {
+        "arguments": {
+          "description": "The arguments as the broker checked them."
+        },
+        "call": {
+          "$ref": "#/$defs/CallId",
+          "description": "The call this is a record of."
+        },
+        "links": {
+          "description": "What the call shows beside its result: the pane it ran in, the diff it\nmade.",
+          "items": {
+            "$ref": "#/$defs/ToolLink"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "The tool's name.",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ToolState",
+          "description": "Where the call stands in this record."
+        }
+      },
+      "required": [
+        "call",
+        "name",
+        "arguments",
+        "state"
+      ],
+      "type": "object"
+    },
+    "ToolLink": {
+      "description": "What a tool call shows beside its result. A variant this build does not know is kept as received.",
+      "oneOf": [
+        {
+          "properties": {
+            "link": {
+              "const": "pane",
+              "type": "string"
+            },
+            "pane": {
+              "$ref": "#/$defs/PaneId",
+              "description": "The pane."
+            }
+          },
+          "required": [
+            "link",
+            "pane"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "link": {
+              "const": "diff",
+              "type": "string"
+            },
+            "path": {
+              "description": "The file, relative to the thread's folder.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "link",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A variant this build does not know, kept as received.",
+          "properties": {
+            "link": {
+              "not": {
+                "enum": [
+                  "pane",
+                  "diff"
+                ]
+              },
+              "type": "string"
+            }
+          },
+          "required": [
+            "link"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ToolState": {
+      "description": "Where a tool call stands in one record of it. A variant this build does not know is kept as received.",
+      "oneOf": [
+        {
+          "properties": {
+            "attempt": {
+              "description": "This run of the call, from one.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "state": {
+              "const": "started",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "attempt"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "result": {
+              "description": "What the tool returned."
+            },
+            "state": {
+              "const": "completed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "result"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "error": {
+              "description": "Why, for the model.",
+              "type": "string"
+            },
+            "state": {
+              "const": "failed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state",
+            "error"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A variant this build does not know, kept as received.",
+          "properties": {
+            "state": {
+              "not": {
+                "enum": [
+                  "started",
+                  "completed",
+                  "failed"
+                ]
+              },
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "UnknownAttachmentKind": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    },
+    "UnknownOrigin": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    },
+    "Usage": {
+      "description": "What a model request or a turn used, in tokens. Cost is the model layer's\nto compute from the registry; a thread keeps the counts.",
+      "properties": {
+        "cache_read": {
+          "description": "Tokens read from the provider's cache of an earlier request.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write": {
+          "description": "Tokens written to that cache.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "input": {
+          "description": "Tokens read that were not read from a cache.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "known": {
+          "description": "Whether the provider reported the counts. An estimate has this false.",
+          "type": "boolean"
+        },
+        "output": {
+          "description": "Tokens written.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reasoning": {
+          "description": "Tokens of reasoning.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "input",
+        "output",
+        "cache_read",
+        "cache_write",
+        "reasoning",
+        "known"
+      ],
+      "type": "object"
+    },
+    "User": {
+      "description": "The payload of a [`ItemKind::User`] item.",
+      "properties": {
+        "attachments": {
+          "description": "What came with it.",
+          "items": {
+            "$ref": "#/$defs/Attachment"
+          },
+          "type": "array"
+        },
+        "from": {
+          "description": "Who sent it, as a principal is written (`plans/areas/17-safety.md`,\n\"Principals and capabilities\"): `person:alex@desktop`, `agent:team/name`\nor `node`.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "from"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One typed entry of a thread.",
+  "properties": {
+    "body": {
+      "$ref": "#/$defs/ItemKind",
+      "description": "What kind of entry it is, and what it says. Its `kind` names the kind."
+    },
+    "id": {
+      "$ref": "#/$defs/ItemId",
+      "description": "Where the item lives: the thread that committed it and its position."
+    },
+    "origin": {
+      "$ref": "#/$defs/Origin",
+      "description": "Where the item's content came from."
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The item this one continues: `null` when the thread that committed it\nhad no history at all. The first item a fork commits itself has a\nparent, since the fork's history is its origin's up to the fork point."
+    }
+  },
+  "required": [
+    "id",
+    "origin",
+    "body"
+  ],
+  "title": "Item",
+  "type": "object"
+}

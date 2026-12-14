@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of an [`ItemKind::Note`] item.",
+  "properties": {
+    "from": {
+      "description": "The extension that wrote the note.",
+      "type": "string"
+    },
+    "text": {
+      "description": "The note.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "text"
+  ],
+  "title": "Note",
+  "type": "object"
+}

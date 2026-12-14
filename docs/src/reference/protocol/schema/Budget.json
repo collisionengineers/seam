@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "Limit": {
+      "description": "A ceiling: a whole number of units, or `\"unlimited\"`. Never assumed: a missing one is an error.",
+      "oneOf": [
+        {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "const": "unlimited",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The ceilings on what an agent and its subtree may use (\"Budgets\" in `plans/areas/17-safety.md`).\n\nEvery limit is cut to the smaller of the two. Nothing is assumed: each is stated, a number or\n`\"unlimited\"`, and a missing one is a decode error. Keeping the ledger and refusing a request\nthat does not fit is package 17/F9; this is only the ceiling.",
+  "properties": {
+    "cost": {
+      "$ref": "#/$defs/Limit",
+      "description": "Money, in millionths of the account's currency unit, so that prices per million convert\nexactly."
+    },
+    "memory": {
+      "$ref": "#/$defs/Limit",
+      "description": "Memory, in bytes."
+    },
+    "processes": {
+      "$ref": "#/$defs/Limit",
+      "description": "Processes at once."
+    },
+    "tokens": {
+      "$ref": "#/$defs/Limit",
+      "description": "Tokens, counted."
+    },
+    "wall_time": {
+      "$ref": "#/$defs/Limit",
+      "description": "Wall-clock time, in seconds."
+    }
+  },
+  "required": [
+    "tokens",
+    "cost",
+    "wall_time",
+    "processes",
+    "memory"
+  ],
+  "title": "Budget",
+  "type": "object"
+}

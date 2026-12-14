@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A name inside an address, a node's name included: not empty, without white space, control or format characters or any of `@ / : . #`.",
+  "pattern": "^[^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+$",
+  "title": "Name",
+  "type": "string"
+}

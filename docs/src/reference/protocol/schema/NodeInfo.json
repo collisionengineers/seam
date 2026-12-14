@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "Name": {
+      "description": "A name inside an address, a node's name included: not empty, without white space, control or format characters or any of `@ / : . #`.",
+      "pattern": "^[^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+$",
+      "type": "string"
+    },
+    "NodeId": {
+      "description": "The stable ID of a node: `node_` and 16 lower-case hex digits.",
+      "pattern": "^node_[0-9a-f]{16}$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The node, as it describes itself.",
+  "properties": {
+    "build": {
+      "description": "Which build of that version.",
+      "type": "string"
+    },
+    "id": {
+      "$ref": "#/$defs/NodeId",
+      "description": "The node's stable ID."
+    },
+    "name": {
+      "$ref": "#/$defs/Name",
+      "description": "The node's name, as in `@node/…`."
+    },
+    "version": {
+      "description": "The version of the program.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "build"
+  ],
+  "title": "NodeInfo",
+  "type": "object"
+}

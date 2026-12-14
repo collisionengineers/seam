@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The `data` of `conflict`.",
+  "properties": {
+    "rev": {
+      "description": "The object's current revision.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "rev"
+  ],
+  "title": "ConflictData",
+  "type": "object"
+}

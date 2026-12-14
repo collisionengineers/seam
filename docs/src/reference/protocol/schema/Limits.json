@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The limits of a connection. Exceeding one inside a well-formed frame is an\nerror; the connection stays.",
+  "properties": {
+    "key_retention_seconds": {
+      "description": "How long ordinary RPC idempotency keys are remembered, in seconds.\n\nAfter this window, a retry is evaluated as a new call and may commit\nagain or return a conflict. Re-read the affected state before retrying.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "max_frame_bytes": {
+      "description": "The largest frame, in bytes; at least [`MIN_FRAME_BYTES`].",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "max_json_depth": {
+      "description": "The deepest nesting of a JSON message.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "max_message_bytes": {
+      "description": "The largest JSON message, in bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "max_streams": {
+      "description": "The most streams open on one connection.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "max_subscriptions": {
+      "description": "The most subscriptions on one connection.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "max_frame_bytes",
+    "max_json_depth",
+    "max_message_bytes",
+    "max_streams",
+    "max_subscriptions",
+    "key_retention_seconds"
+  ],
+  "title": "Limits",
+  "type": "object"
+}

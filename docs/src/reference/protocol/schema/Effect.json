@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a match decides: allow, ask or deny. Ordered: deny beats ask beats allow.",
+  "oneOf": [
+    {
+      "const": "allow",
+      "description": "The call runs.",
+      "type": "string"
+    },
+    {
+      "const": "ask",
+      "description": "A person is asked first.",
+      "type": "string"
+    },
+    {
+      "const": "deny",
+      "description": "The call is refused.",
+      "type": "string"
+    }
+  ],
+  "title": "Effect"
+}

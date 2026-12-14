@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "An outward action an agent may take. Each is opt-in, exactly as in today's skills: not listed\nmeans no, in every mode.",
+  "oneOf": [
+    {
+      "const": "push",
+      "description": "`git push`.",
+      "type": "string"
+    },
+    {
+      "const": "merge",
+      "description": "Merge a pull request or a branch.",
+      "type": "string"
+    },
+    {
+      "const": "pull_request",
+      "description": "Open a pull request.",
+      "type": "string"
+    },
+    {
+      "const": "publish",
+      "description": "Publish a release or a package.",
+      "type": "string"
+    },
+    {
+      "const": "install",
+      "description": "Install software.",
+      "type": "string"
+    },
+    {
+      "const": "cloud",
+      "description": "Start a hosted job.",
+      "type": "string"
+    },
+    {
+      "const": "other_node",
+      "description": "Act on another node of the mesh.",
+      "type": "string"
+    }
+  ],
+  "title": "Outward"
+}

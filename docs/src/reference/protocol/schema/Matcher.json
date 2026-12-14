@@ -1,0 +1,139 @@
+{
+  "$defs": {
+    "McpTarget": {
+      "description": "An MCP server, or one tool of one: two explicit forms, with no default from one to the other.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The whole server: every tool it serves.",
+          "properties": {
+            "server": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "server"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One tool of one server.",
+          "properties": {
+            "tool": {
+              "additionalProperties": false,
+              "properties": {
+                "server": {
+                  "description": "The server's name as the agent's configuration lists it.",
+                  "type": "string"
+                },
+                "tool": {
+                  "description": "The tool's name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "server",
+                "tool"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "tool"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a rule matches: a tool, a command prefix, a path glob, a host, or an MCP server or tool.",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "A tool by name: `read`, `write`, `shell`...",
+      "properties": {
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A command by its parsed form: the program, then literal arguments. Never a raw string, and\nanything the parser cannot read that way is `ask`. The program is never empty: an empty\nprefix would match every command.",
+      "properties": {
+        "command_prefix": {
+          "additionalProperties": false,
+          "properties": {
+            "args": {
+              "description": "The literal arguments that follow it.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "program": {
+              "description": "The program, as the parser names it.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "program",
+            "args"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "command_prefix"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A glob over paths.",
+      "properties": {
+        "path_glob": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path_glob"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A host name.",
+      "properties": {
+        "host": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "An MCP server, or one tool of one.",
+      "properties": {
+        "mcp": {
+          "$ref": "#/$defs/McpTarget"
+        }
+      },
+      "required": [
+        "mcp"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Matcher"
+}

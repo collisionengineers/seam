@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of a system change item: a section of the system prompt or the list of tools changed. A variant this build does not know is kept as received.",
+  "oneOf": [
+    {
+      "properties": {
+        "change": {
+          "const": "section",
+          "type": "string"
+        },
+        "name": {
+          "description": "The section's name.",
+          "type": "string"
+        },
+        "text": {
+          "description": "Its new text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "change",
+        "name",
+        "text"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "change": {
+          "const": "tools",
+          "type": "string"
+        },
+        "tools": {
+          "description": "The tools the thread sees now.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "change",
+        "tools"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "A variant this build does not know, kept as received.",
+      "properties": {
+        "change": {
+          "not": {
+            "enum": [
+              "section",
+              "tools"
+            ]
+          },
+          "type": "string"
+        }
+      },
+      "required": [
+        "change"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "SystemChange"
+}

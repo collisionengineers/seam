@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The ID of a client connection: `cli_`, the node's 16 hex digits, `_`, its incarnation, `_`, a counter. Both numbers are below 2^64.",
+  "pattern": "^cli_[0-9a-f]{16}_(0|[1-9][0-9]*)_(0|[1-9][0-9]*)$",
+  "title": "ClientId",
+  "type": "string"
+}

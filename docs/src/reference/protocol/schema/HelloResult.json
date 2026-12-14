@@ -1,0 +1,726 @@
+{
+  "$defs": {
+    "Budget": {
+      "additionalProperties": false,
+      "description": "The ceilings on what an agent and its subtree may use (\"Budgets\" in `plans/areas/17-safety.md`).\n\nEvery limit is cut to the smaller of the two. Nothing is assumed: each is stated, a number or\n`\"unlimited\"`, and a missing one is a decode error. Keeping the ledger and refusing a request\nthat does not fit is package 17/F9; this is only the ceiling.",
+      "properties": {
+        "cost": {
+          "$ref": "#/$defs/Limit",
+          "description": "Money, in millionths of the account's currency unit, so that prices per million convert\nexactly."
+        },
+        "memory": {
+          "$ref": "#/$defs/Limit",
+          "description": "Memory, in bytes."
+        },
+        "processes": {
+          "$ref": "#/$defs/Limit",
+          "description": "Processes at once."
+        },
+        "tokens": {
+          "$ref": "#/$defs/Limit",
+          "description": "Tokens, counted."
+        },
+        "wall_time": {
+          "$ref": "#/$defs/Limit",
+          "description": "Wall-clock time, in seconds."
+        }
+      },
+      "required": [
+        "tokens",
+        "cost",
+        "wall_time",
+        "processes",
+        "memory"
+      ],
+      "type": "object"
+    },
+    "Capabilities": {
+      "additionalProperties": false,
+      "description": "What a principal may do: the capability set of \"Principals and capabilities\" in\n`plans/areas/17-safety.md`.\n\nA child's set is cut from its parent's field by field (`seam-safety`'s `CapabilityCut`), so\nthat an agent cannot give what it does not have. There is no `Default`: every value names\nevery field. Decoding one confers nothing: authority is an `EffectiveCapabilities`, which\nonly the cut makes.",
+      "properties": {
+        "answer_approvals_for": {
+          "description": "The principals it may answer approvals for.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "budget": {
+          "$ref": "#/$defs/Budget",
+          "description": "What it may spend."
+        },
+        "fs": {
+          "$ref": "#/$defs/Fs",
+          "description": "Files."
+        },
+        "mcp": {
+          "description": "The MCP servers and tools it may call; not listed means no.",
+          "items": {
+            "$ref": "#/$defs/McpTarget"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode",
+          "description": "The named rule set that sets the defaults."
+        },
+        "net": {
+          "$ref": "#/$defs/Net",
+          "description": "Network."
+        },
+        "outward": {
+          "description": "The outward actions it may take; each is opt-in and not listed means no, in every mode.",
+          "items": {
+            "$ref": "#/$defs/Outward"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "rules": {
+          "description": "Extra allow / ask / deny rules on top of the mode's.",
+          "items": {
+            "$ref": "#/$defs/Rule"
+          },
+          "type": "array"
+        },
+        "spawn": {
+          "$ref": "#/$defs/Spawn",
+          "description": "Spawning children."
+        },
+        "tools": {
+          "description": "The tools it may call, by name; not listed means no.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "mode",
+        "rules",
+        "fs",
+        "net",
+        "tools",
+        "mcp",
+        "spawn",
+        "outward",
+        "budget",
+        "answer_approvals_for"
+      ],
+      "type": "object"
+    },
+    "Capability": {
+      "description": "The name of an optional feature. It is used only if both sides list it.",
+      "type": "string"
+    },
+    "ClientId": {
+      "description": "The ID of a client connection: `cli_`, the node's 16 hex digits, `_`, its incarnation, `_`, a counter. Both numbers are below 2^64.",
+      "pattern": "^cli_[0-9a-f]{16}_(0|[1-9][0-9]*)_(0|[1-9][0-9]*)$",
+      "type": "string"
+    },
+    "Depth": {
+      "$ref": "#/$defs/Limit",
+      "description": "How many levels an agent may have below it, [`Limit`] with its own policy: a child's depth is\nthe smaller of what it asked for and one less than its parent's, so depth shrinks down the\ntree, and a set with depth zero may not spawn."
+    },
+    "Effect": {
+      "description": "What a match decides: allow, ask or deny. Ordered: deny beats ask beats allow.",
+      "oneOf": [
+        {
+          "const": "allow",
+          "description": "The call runs.",
+          "type": "string"
+        },
+        {
+          "const": "ask",
+          "description": "A person is asked first.",
+          "type": "string"
+        },
+        {
+          "const": "deny",
+          "description": "The call is refused.",
+          "type": "string"
+        }
+      ]
+    },
+    "Fs": {
+      "additionalProperties": false,
+      "description": "Files: the roots an agent may read and the roots it may write (`fs` in the capability set).",
+      "properties": {
+        "read": {
+          "$ref": "#/$defs/Roots",
+          "description": "The roots it may read."
+        },
+        "write": {
+          "$ref": "#/$defs/Roots",
+          "description": "The roots it may write."
+        }
+      },
+      "required": [
+        "read",
+        "write"
+      ],
+      "type": "object"
+    },
+    "Hosts": {
+      "description": "The hosts an agent may reach: all of them, none, or a list of names.\n\nNames are compared as written; one canonical host grammar for policy and enforcement is\n17/F8's. An empty list means `none`.",
+      "oneOf": [
+        {
+          "const": "all",
+          "description": "Every host.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "No host.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Only the hosts named.",
+          "properties": {
+            "list": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "list"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Limit": {
+      "description": "A ceiling: a whole number of units, or `\"unlimited\"`. Never assumed: a missing one is an error.",
+      "oneOf": [
+        {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "const": "unlimited",
+          "type": "string"
+        }
+      ]
+    },
+    "Limits": {
+      "description": "The limits of a connection. Exceeding one inside a well-formed frame is an\nerror; the connection stays.",
+      "properties": {
+        "key_retention_seconds": {
+          "description": "How long ordinary RPC idempotency keys are remembered, in seconds.\n\nAfter this window, a retry is evaluated as a new call and may commit\nagain or return a conflict. Re-read the affected state before retrying.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_frame_bytes": {
+          "description": "The largest frame, in bytes; at least [`MIN_FRAME_BYTES`].",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_json_depth": {
+          "description": "The deepest nesting of a JSON message.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_message_bytes": {
+          "description": "The largest JSON message, in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_streams": {
+          "description": "The most streams open on one connection.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_subscriptions": {
+          "description": "The most subscriptions on one connection.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_frame_bytes",
+        "max_json_depth",
+        "max_message_bytes",
+        "max_streams",
+        "max_subscriptions",
+        "key_retention_seconds"
+      ],
+      "type": "object"
+    },
+    "Matcher": {
+      "description": "What a rule matches: a tool, a command prefix, a path glob, a host, or an MCP server or tool.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A tool by name: `read`, `write`, `shell`...",
+          "properties": {
+            "tool": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A command by its parsed form: the program, then literal arguments. Never a raw string, and\nanything the parser cannot read that way is `ask`. The program is never empty: an empty\nprefix would match every command.",
+          "properties": {
+            "command_prefix": {
+              "additionalProperties": false,
+              "properties": {
+                "args": {
+                  "description": "The literal arguments that follow it.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "program": {
+                  "description": "The program, as the parser names it.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "program",
+                "args"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "command_prefix"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A glob over paths.",
+          "properties": {
+            "path_glob": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path_glob"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A host name.",
+          "properties": {
+            "host": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "host"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An MCP server, or one tool of one.",
+          "properties": {
+            "mcp": {
+              "$ref": "#/$defs/McpTarget"
+            }
+          },
+          "required": [
+            "mcp"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "McpTarget": {
+      "description": "An MCP server, or one tool of one: two explicit forms, with no default from one to the other.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The whole server: every tool it serves.",
+          "properties": {
+            "server": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "server"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One tool of one server.",
+          "properties": {
+            "tool": {
+              "additionalProperties": false,
+              "properties": {
+                "server": {
+                  "description": "The server's name as the agent's configuration lists it.",
+                  "type": "string"
+                },
+                "tool": {
+                  "description": "The tool's name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "server",
+                "tool"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "tool"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Mode": {
+      "description": "A named rule set that sets an agent's defaults (\"Rules and modes\" in `plans/areas/17-safety.md`).\n\nOrdered from the strictest to the most permissive, `plan < ask < edit < auto < bypass`, so the\ncut of two modes is the smaller.\n\nA mode never widens beyond the lists. Whatever the mode, `net.hosts` is a hard ceiling, and so\nare `fs`, `tools`, `mcp` and `outward`: a mode's \"ask\" only turns something the set lists into a\nquestion, it never makes an unlisted thing reachable. The rule sets themselves are package\n17/F4; `bypass` is only ever set by a person, per agent, and is recorded.",
+      "oneOf": [
+        {
+          "const": "plan",
+          "description": "Read only; read-only commands run, others are denied; no network; never asks.",
+          "type": "string"
+        },
+        {
+          "const": "ask",
+          "description": "Reads; writes ask; read-only commands run, others ask; listed hosts ask.",
+          "type": "string"
+        },
+        {
+          "const": "edit",
+          "description": "Like `Ask`, and writes inside its own folders are allowed.",
+          "type": "string"
+        },
+        {
+          "const": "auto",
+          "description": "Reads and writes inside its folders; all commands run inside the sandbox, risky ones ask;\nthe network allow-list applies.",
+          "type": "string"
+        },
+        {
+          "const": "bypass",
+          "description": "Everything, with no sandbox and no asks. A different and weaker guarantee.",
+          "type": "string"
+        }
+      ]
+    },
+    "Name": {
+      "description": "A name inside an address, a node's name included: not empty, without white space, control or format characters or any of `@ / : . #`.",
+      "pattern": "^[^@/:.#\\p{White_Space}\\p{Cc}\\p{Cf}]+$",
+      "type": "string"
+    },
+    "Net": {
+      "additionalProperties": false,
+      "description": "Network: `net` in the capability set.",
+      "properties": {
+        "hosts": {
+          "$ref": "#/$defs/Hosts",
+          "description": "The hosts the agent may reach. A hard ceiling in every mode: a mode's \"ask\" never makes an\nunlisted host reachable (17, \"Rules and modes\")."
+        }
+      },
+      "required": [
+        "hosts"
+      ],
+      "type": "object"
+    },
+    "NodeId": {
+      "description": "The stable ID of a node: `node_` and 16 lower-case hex digits.",
+      "pattern": "^node_[0-9a-f]{16}$",
+      "type": "string"
+    },
+    "NodeInfo": {
+      "description": "The node, as it describes itself.",
+      "properties": {
+        "build": {
+          "description": "Which build of that version.",
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/NodeId",
+          "description": "The node's stable ID."
+        },
+        "name": {
+          "$ref": "#/$defs/Name",
+          "description": "The node's name, as in `@node/…`."
+        },
+        "version": {
+          "description": "The version of the program.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "version",
+        "build"
+      ],
+      "type": "object"
+    },
+    "Outward": {
+      "description": "An outward action an agent may take. Each is opt-in, exactly as in today's skills: not listed\nmeans no, in every mode.",
+      "oneOf": [
+        {
+          "const": "push",
+          "description": "`git push`.",
+          "type": "string"
+        },
+        {
+          "const": "merge",
+          "description": "Merge a pull request or a branch.",
+          "type": "string"
+        },
+        {
+          "const": "pull_request",
+          "description": "Open a pull request.",
+          "type": "string"
+        },
+        {
+          "const": "publish",
+          "description": "Publish a release or a package.",
+          "type": "string"
+        },
+        {
+          "const": "install",
+          "description": "Install software.",
+          "type": "string"
+        },
+        {
+          "const": "cloud",
+          "description": "Start a hosted job.",
+          "type": "string"
+        },
+        {
+          "const": "other_node",
+          "description": "Act on another node of the mesh.",
+          "type": "string"
+        }
+      ]
+    },
+    "Permission": {
+      "anyOf": [
+        {
+          "const": "observe",
+          "description": "See objects and their events.",
+          "type": "string"
+        },
+        {
+          "const": "input",
+          "description": "Type into panes and threads.",
+          "type": "string"
+        },
+        {
+          "const": "resize",
+          "description": "Change sizes.",
+          "type": "string"
+        },
+        {
+          "const": "approve",
+          "description": "Answer approvals.",
+          "type": "string"
+        },
+        {
+          "const": "spawn",
+          "description": "Start agents and panes.",
+          "type": "string"
+        },
+        {
+          "const": "manage",
+          "description": "Change and remove objects.",
+          "type": "string"
+        },
+        {
+          "const": "admin",
+          "description": "Administer the node.",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/UnknownPermission",
+          "description": "A value this build does not know, kept as it was received."
+        }
+      ],
+      "description": "Something a connection may do.\n\nA value this build does not know is made with `from_wire` only."
+    },
+    "ProtocolVersion": {
+      "description": "A protocol version. A different major version is refused; minor versions\nnever break.",
+      "properties": {
+        "major": {
+          "description": "Changes only when old and new cannot talk to each other.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minor": {
+          "description": "Grows with compatible additions.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "major",
+        "minor"
+      ],
+      "type": "object"
+    },
+    "Root": {
+      "description": "A directory root on a node, in one defined spelling.\n\nThe spelling is ours, not the operating system's, so that equal roots are equal on every\nmachine and a client never has to guess what a path means. A client treats it as opaque: a\nnode's path means something only on that node.\n\nA root is anchored and lexically clean. It is one of:\n\n- `/a/b`: rooted at `/`, segments separated by `/`;\n- `C:\\a\\b`: a drive letter (upper case), a separator, segments separated by `\\`;\n- `\\\\server\\share\\a\\b`: a share, segments separated by `\\`.\n\nOn input, `/` and `\\` both separate the components of a drive or share root, and only `/`\nthose of a `/` root (there `\\` is a character of a name); `.` components and empty ones are\ndropped, so `/a/./b//` is `/a/b`, and `c:/a` is `C:\\a`; a trailing separator is dropped. The\nserver and the share are components like the rest: `..` is refused there too, and an empty or\n`.` one leaves no server or no share.\n\nRefused: empty; not anchored (`a`, `C:a`, `\\a`, `\\\\server`: these depend on where the process\nis); any `..` component (what it names depends on links: resolve it first); and device paths.\nThat last rule is applied to the normal form, so that a root encodes to what it decodes from:\n`\\\\?\\` and `\\\\.\\` are refused however they are spelled, since every spelling of them begins\nwith the server `?` or `.` (`\\\\?/C:` would be written `\\\\?\\C:\\`, which is no root).\n\nWindows rewrites some names when it opens them: `work.` and `work ` lose their last character,\n`CON` is the console, `file:stream` is an alternate data stream. Here they are spellings like\nany other, kept as written and distinct from what they would become, so a cut can only narrow\nthem. What they open is decided beneath the parent's handle, with no such rewriting (17/F3).\n\nA spelling is never a grant. Whether a root may be opened is decided by the broker, which\nholds a directory handle for each root of the parent and derives a child's root handles from\nthe parent's held handles, never by resolving the child's spelling on its own (17/F3); a\nsymlink inside the parent's root is the parent's to give, a link out of it is not a path.",
+      "type": "string"
+    },
+    "Roots": {
+      "description": "A set of directory roots. A path is allowed when it is under one of them.\n\nEvery root is comparable, since a [`Root`] is anchored and clean; so a cut of two sets keeps,\nfor every pair of roots with one under the other, the deeper one: a path is allowed only if\nboth allow it. A symlink is not resolved here; see [`Root`] for who opens what.",
+      "items": {
+        "$ref": "#/$defs/Root"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "description": "One extra rule: `{ effect, match, reason }` from \"Rules and modes\" in `plans/areas/17-safety.md`.\n\nThe plan's `scope` on a rule is deferred to 17/F2, which defines matching; until then a rule\napplies everywhere. Matching rules against a tool call is F2's; the capability set only carries\nthem. A restriction this build does not understand is refused, not dropped: unknown fields are\nan error.",
+      "properties": {
+        "effect": {
+          "$ref": "#/$defs/Effect",
+          "description": "What a match decides."
+        },
+        "match": {
+          "$ref": "#/$defs/Matcher",
+          "description": "What it applies to."
+        },
+        "reason": {
+          "description": "Why, shown to the person who is asked and to the agent who is refused.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect",
+        "match",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "Spawn": {
+      "additionalProperties": false,
+      "description": "`spawn` in the capability set: whether an agent may start children, how many, and which\nprofiles and nodes it may give them.",
+      "properties": {
+        "max_children": {
+          "$ref": "#/$defs/Limit",
+          "description": "The most children at once."
+        },
+        "max_depth": {
+          "$ref": "#/$defs/Depth",
+          "description": "The most levels below it, this one excluded; `Unlimited` or a finite number. A child's is\none less than its parent's."
+        },
+        "may": {
+          "description": "Whether it may spawn at all. A child gets it only if both say yes and the depth it gets is\nabove zero: a set with depth zero may not spawn.",
+          "type": "boolean"
+        },
+        "nodes": {
+          "description": "The nodes it may start a child on; not listed means none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "profiles": {
+          "description": "The profiles it may give a child; not listed means none.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "may",
+        "max_children",
+        "max_depth",
+        "profiles",
+        "nodes"
+      ],
+      "type": "object"
+    },
+    "UnknownPermission": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The result of `hello`.",
+  "properties": {
+    "capabilities": {
+      "description": "The optional features the node has.",
+      "items": {
+        "$ref": "#/$defs/Capability"
+      },
+      "type": "array"
+    },
+    "capability_set": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Capabilities"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "For agents and extensions, the effective capability set of the agent they\nact for ([`Capabilities`](crate::capabilities::Capabilities)); absent for\npeople's clients. A set that arrives here is data, not authority."
+    },
+    "client": {
+      "$ref": "#/$defs/ClientId",
+      "description": "The ID of this connection."
+    },
+    "granted": {
+      "description": "What this connection may do.",
+      "items": {
+        "$ref": "#/$defs/Permission"
+      },
+      "type": "array"
+    },
+    "limits": {
+      "$ref": "#/$defs/Limits",
+      "description": "The limits of this connection."
+    },
+    "node": {
+      "$ref": "#/$defs/NodeInfo",
+      "description": "The node."
+    },
+    "protocol": {
+      "$ref": "#/$defs/ProtocolVersion",
+      "description": "The protocol version the node speaks."
+    }
+  },
+  "required": [
+    "protocol",
+    "node",
+    "capabilities",
+    "granted",
+    "client",
+    "limits"
+  ],
+  "title": "HelloResult",
+  "type": "object"
+}

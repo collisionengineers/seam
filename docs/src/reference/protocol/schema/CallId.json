@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The ID of one tool call, shared by every record of that call: the intent\nand each outcome. The loop assigns it; a provider's own call ID may be\nreused for it.",
+  "title": "CallId",
+  "type": "string"
+}

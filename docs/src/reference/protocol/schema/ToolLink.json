@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "PaneId": {
+      "description": "The ID of a pane: `pane_`, the node's 16 hex digits, `_`, its incarnation, `_`, a counter. Both numbers are below 2^64.",
+      "pattern": "^pane_[0-9a-f]{16}_(0|[1-9][0-9]*)_(0|[1-9][0-9]*)$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a tool call shows beside its result. A variant this build does not know is kept as received.",
+  "oneOf": [
+    {
+      "properties": {
+        "link": {
+          "const": "pane",
+          "type": "string"
+        },
+        "pane": {
+          "$ref": "#/$defs/PaneId",
+          "description": "The pane."
+        }
+      },
+      "required": [
+        "link",
+        "pane"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "link": {
+          "const": "diff",
+          "type": "string"
+        },
+        "path": {
+          "description": "The file, relative to the thread's folder.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link",
+        "path"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "A variant this build does not know, kept as received.",
+      "properties": {
+        "link": {
+          "not": {
+            "enum": [
+              "pane",
+              "diff"
+            ]
+          },
+          "type": "string"
+        }
+      },
+      "required": [
+        "link"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "ToolLink"
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of an [`ItemKind::ModelChange`] item. The model is named as the\nmodel layer names it; its typed reference arrives with\n`plans/areas/15-models.md`.",
+  "properties": {
+    "model": {
+      "description": "The model the thread uses now.",
+      "type": "string"
+    },
+    "thinking": {
+      "description": "The thinking level asked for, if the model has one.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "model"
+  ],
+  "title": "ModelChange",
+  "type": "object"
+}

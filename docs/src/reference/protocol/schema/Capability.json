@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The name of an optional feature. It is used only if both sides list it.",
+  "title": "Capability",
+  "type": "string"
+}

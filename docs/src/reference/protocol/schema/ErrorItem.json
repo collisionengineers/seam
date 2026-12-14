@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of an [`ItemKind::Error`] item.",
+  "properties": {
+    "code": {
+      "description": "A code a client classifies the error by, if the error has one.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "message": {
+      "description": "What failed, for people.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "message"
+  ],
+  "title": "ErrorItem",
+  "type": "object"
+}

@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "Limit": {
+      "description": "A ceiling: a whole number of units, or `\"unlimited\"`. Never assumed: a missing one is an error.",
+      "oneOf": [
+        {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "const": "unlimited",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$ref": "#/$defs/Limit",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How many levels an agent may have below it, [`Limit`] with its own policy: a child's depth is\nthe smaller of what it asked for and one less than its parent's, so depth shrinks down the\ntree, and a set with depth zero may not spawn.",
+  "title": "Depth"
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "An MCP server, or one tool of one: two explicit forms, with no default from one to the other.",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "The whole server: every tool it serves.",
+      "properties": {
+        "server": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "server"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "One tool of one server.",
+      "properties": {
+        "tool": {
+          "additionalProperties": false,
+          "properties": {
+            "server": {
+              "description": "The server's name as the agent's configuration lists it.",
+              "type": "string"
+            },
+            "tool": {
+              "description": "The tool's name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "server",
+            "tool"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tool"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "McpTarget"
+}

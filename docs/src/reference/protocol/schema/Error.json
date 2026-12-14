@@ -1,0 +1,139 @@
+{
+  "$defs": {
+    "ErrorCode": {
+      "anyOf": [
+        {
+          "const": "protocol_error",
+          "description": "Malformed framing. The connection is closed.",
+          "type": "string"
+        },
+        {
+          "const": "stalled",
+          "description": "The peer's socket accepted nothing for too long while control frames\nwaited. The connection is closed.",
+          "type": "string"
+        },
+        {
+          "const": "version_mismatch",
+          "description": "The major protocol versions differ. The connection is refused.",
+          "type": "string"
+        },
+        {
+          "const": "invalid_params",
+          "description": "The parameters of a request cannot be read or make no sense.",
+          "type": "string"
+        },
+        {
+          "const": "method_not_found",
+          "description": "The receiver does not know the method.",
+          "type": "string"
+        },
+        {
+          "const": "unsupported",
+          "description": "The request requires a capability the receiver does not know.",
+          "type": "string"
+        },
+        {
+          "const": "permission_denied",
+          "description": "The caller may not do this.",
+          "type": "string"
+        },
+        {
+          "const": "not_found",
+          "description": "There is no such object.",
+          "type": "string"
+        },
+        {
+          "const": "conflict",
+          "description": "The object changed since the revision the caller expected.",
+          "type": "string"
+        },
+        {
+          "const": "key_reused",
+          "description": "The idempotency key was already used with other parameters.",
+          "type": "string"
+        },
+        {
+          "const": "dedupe_window_expired",
+          "description": "A mesh retry with a verifiable age arrived after the receiver's\ndeduplication window. The original outcome is unknown.",
+          "type": "string"
+        },
+        {
+          "const": "limit_exceeded",
+          "description": "A limit stated in `hello` was exceeded. The connection stays.",
+          "type": "string"
+        },
+        {
+          "const": "input_leased",
+          "description": "A person holds the pane's input lease.",
+          "type": "string"
+        },
+        {
+          "const": "budget_exceeded",
+          "description": "The budget does not allow the request.",
+          "type": "string"
+        },
+        {
+          "const": "rebuilding",
+          "description": "An index is being rebuilt and cannot answer yet.",
+          "type": "string"
+        },
+        {
+          "const": "store_fault",
+          "description": "Writing the journal failed: the node takes no changes until it has\nbeen restarted.",
+          "type": "string"
+        },
+        {
+          "const": "outcome_unknown",
+          "description": "Whether an effect outside the node happened is not known.",
+          "type": "string"
+        },
+        {
+          "const": "internal",
+          "description": "The node failed in a way that is not the caller's doing.",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/UnknownErrorCode",
+          "description": "A value this build does not know, kept as it was received."
+        }
+      ],
+      "description": "The stable code of a protocol error or of a reason to close a connection.\n\nA value this build does not know is made with `from_wire` only."
+    },
+    "RawJson": {
+      "description": "Any JSON value, carried as the text it arrived as: decoding and encoding it again gives the same bytes, so numbers keep their digits and objects their order."
+    },
+    "UnknownErrorCode": {
+      "description": "A value this build does not know. Read it with the enum's `as_str`.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A protocol error: the `error` of a response.\n\n`data` is typed by the code: see [`ErrorData`]. A code that has such a type\nis built only from it, with [`Error::with_data`]; every other code has a\nconstructor of its own name.\n\nDecoding takes whatever a peer sent, and encoding it again gives `data` byte\nfor byte, `null` and absence kept apart. Other fields this build does not\nknow are dropped. See [`RawJson`] for how it must be decoded.",
+  "properties": {
+    "code": {
+      "$ref": "#/$defs/ErrorCode",
+      "description": "The stable code."
+    },
+    "data": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RawJson"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "More about the error; its shape depends on the code."
+    },
+    "message": {
+      "description": "What happened, for people. Programs must not depend on its text.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "code",
+    "message"
+  ],
+  "title": "Error",
+  "type": "object"
+}

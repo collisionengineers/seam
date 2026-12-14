@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use proc_macro2::Span;
 use syn::ext::IdentExt;
-use syn::{Expr, Item, Pat, Stmt, Type, UseTree};
+use syn::{Item, Stmt, Type, UseTree};
 
 pub(super) type Module = Vec<String>;
 pub(super) type Dependencies = BTreeMap<String, BTreeSet<String>>;
@@ -37,23 +37,22 @@ impl Name {
     pub fn same_bare_name(&self, resolved: &[String]) -> bool {
         !self.absolute && self.parts.len() == 1 && self.parts == resolved
     }
+
+    pub fn last(&self) -> Option<&str> {
+        self.parts.last().map(String::as_str)
+    }
 }
 
 #[derive(Default)]
 pub(super) struct Scope {
     aliases: BTreeMap<String, BTreeSet<Name>>,
-    pub values: BTreeMap<String, Vec<Program>>,
-}
-
-pub(super) enum Program {
-    Literal(String),
-    Name(Name),
+    pub macros: BTreeSet<String>,
 }
 
 impl Scope {
     pub fn collect<'a>(items: impl Iterator<Item = &'a Item>) -> Self {
         let mut scope = Self::default();
-        for item in items.filter(|item| !super::source::test_only(super::source::attrs(item))) {
+        for item in items.filter(|item| !super::source::cfg_test_only(super::source::attrs(item))) {
             match item {
                 Item::Use(item) => {
                     use_paths(&item.tree, &mut Vec::new(), &mut |path, alias, _| {
@@ -62,23 +61,18 @@ impl Scope {
                         }
                     });
                 }
-                Item::ExternCrate(item) => {
-                    if let Some((_, alias)) = &item.rename {
-                        scope.alias(
-                            alias.unraw().to_string(),
-                            Name::new(&[item.ident.unraw().to_string()], true),
-                        );
-                    }
-                }
                 Item::Type(item) => {
-                    if let Type::Path(path) = item.ty.as_ref()
+                    if let Type::Path(path) = ungroup(&item.ty)
                         && path.qself.is_none()
                     {
                         scope.alias(item.ident.unraw().to_string(), Name::path(&path.path));
                     }
                 }
-                Item::Const(item) => scope.program(item.ident.unraw().to_string(), &item.expr),
-                Item::Static(item) => scope.program(item.ident.unraw().to_string(), &item.expr),
+                Item::Macro(item) if item.mac.path.is_ident("macro_rules") => {
+                    if let Some(ident) = &item.ident {
+                        scope.macros.insert(ident.unraw().to_string());
+                    }
+                }
                 _ => {}
             }
         }
@@ -86,31 +80,14 @@ impl Scope {
     }
 
     pub fn block(block: &syn::Block) -> Self {
-        let mut scope = Self::collect(block.stmts.iter().filter_map(|stmt| match stmt {
+        Self::collect(block.stmts.iter().filter_map(|stmt| match stmt {
             Stmt::Item(item) => Some(item),
             _ => None,
-        }));
-        for stmt in &block.stmts {
-            if let Stmt::Local(local) = stmt
-                && !super::source::test_only(&local.attrs)
-                && let Some(init) = &local.init
-            {
-                let pat = match &local.pat {
-                    Pat::Type(pat) => pat.pat.as_ref(),
-                    pat => pat,
-                };
-                if let Pat::Ident(pat) = pat {
-                    scope.program(pat.ident.unraw().to_string(), &init.expr);
-                }
-            }
-            if let Stmt::Expr(Expr::Assign(assignment), _) = stmt
-                && let Expr::Path(path) = assignment.left.as_ref()
-                && let Some(ident) = path.path.get_ident()
-            {
-                scope.program(ident.unraw().to_string(), &assignment.right);
-            }
-        }
-        scope
+        }))
+    }
+
+    pub fn has_alias(&self, name: &str) -> bool {
+        self.aliases.contains_key(name)
     }
 
     fn alias(&mut self, alias: String, name: Name) {
@@ -119,34 +96,11 @@ impl Scope {
         }
     }
 
-    fn program(&mut self, name: String, expression: &Expr) {
-        match expression {
-            Expr::Lit(lit) if let syn::Lit::Str(value) = &lit.lit => {
-                self.values
-                    .entry(name)
-                    .or_default()
-                    .push(Program::Literal(value.value()));
-            }
-            Expr::Path(path) if path.qself.is_none() => {
-                self.values
-                    .entry(name)
-                    .or_default()
-                    .push(Program::Name(Name::path(&path.path)));
-            }
-            Expr::Paren(expr) => self.program(name, &expr.expr),
-            Expr::Group(expr) => self.program(name, &expr.expr),
-            Expr::Reference(expr) => self.program(name, &expr.expr),
-            _ => {}
-        }
-    }
-
     pub fn merge(&mut self, other: Self) {
         for (name, aliases) in other.aliases {
             self.aliases.entry(name).or_default().extend(aliases);
         }
-        for (name, values) in other.values {
-            self.values.entry(name).or_default().extend(values);
-        }
+        self.macros.extend(other.macros);
     }
 }
 
@@ -155,7 +109,7 @@ pub(super) type Index = BTreeMap<Module, Scope>;
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Target {
     Module(Module),
-    Local(Module, String),
+    Macro,
     External(Vec<String>),
 }
 
@@ -240,8 +194,8 @@ impl Resolver<'_> {
                     .map(|(index, scope)| (index + 1, scope)),
             );
         for (level, scope) in scopes {
-            if tail.is_empty() && scope.values.contains_key(first) {
-                result.insert(Target::Local(module.to_vec(), first.clone()));
+            if tail.is_empty() && scope.macros.contains(first) {
+                result.insert(Target::Macro);
             }
             if let Some(aliases) = scope.aliases.get(first) {
                 let key = (module.to_vec(), first.clone(), level);
@@ -286,6 +240,16 @@ impl Resolver<'_> {
             targets.insert(Target::External(parts.to_vec()));
         }
         targets
+    }
+}
+
+fn ungroup(mut ty: &Type) -> &Type {
+    loop {
+        ty = match ty {
+            Type::Paren(ty) => &ty.elem,
+            Type::Group(ty) => &ty.elem,
+            _ => return ty,
+        };
     }
 }
 

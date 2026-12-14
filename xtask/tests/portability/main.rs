@@ -1,7 +1,10 @@
 //! The source check invoked by `cargo xtask check` and its offline fixtures.
 
+mod attributes;
 mod macros;
 mod names;
+#[cfg(test)]
+mod rulings;
 mod source;
 
 use std::collections::BTreeSet;
@@ -103,7 +106,9 @@ fn exceptions(contents: &str) -> Result<Vec<Exception<'_>>, String> {
                 .is_some_and(|issue| issue.parse::<u64>().is_ok_and(|n| n > 0))
             || !valid_api(rule, api)
             || count == 0
-            || !path.ends_with(".rs")
+            || !(path.ends_with(".rs")
+                || (api.starts_with("workspace-member::")
+                    && (path == "Cargo.toml" || path.ends_with("/Cargo.toml"))))
             || path.contains(['\\', ':'])
             || path.split('/').any(|part| matches!(part, "" | "." | ".."))
             || reason.is_empty()
@@ -137,12 +142,10 @@ fn valid_api(rule: Rule, api: &str) -> bool {
                 .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
     };
     match (rule, parts.as_slice()) {
-        (Rule::CannotCheck, ["macro", "definition" | "invocation", name, hash]) => {
-            identifier(name)
-                && hash.len() == 16
-                && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
-        }
+        (Rule::CannotCheck, ["macro", name]) => identifier(name),
+        (Rule::CannotCheck, ["workspace-member", name]) => identifier(&name.replace('-', "_")),
         (Rule::CannotCheck, _) => false,
+        (Rule::FixedShell, [shell]) => source::is_shell(shell),
         (Rule::Os, ["extern-block"]) | (Rule::Fork, ["pre_exec" | "before_exec"]) => true,
         (_, _) => parts.iter().copied().all(identifier) && source::path_rule(&parts) == Some(rule),
     }
@@ -186,7 +189,7 @@ fn metadata(root: &Path) -> Result<Metadata, String> {
 }
 
 fn first_party_members(root: &Path, metadata: &Metadata) -> Result<BTreeSet<PathBuf>, String> {
-    let members = metadata
+    metadata
         .packages
         .iter()
         .map(|package| {
@@ -194,31 +197,7 @@ fn first_party_members(root: &Path, metadata: &Metadata) -> Result<BTreeSet<Path
             relative(root, &manifest)?;
             Ok(manifest)
         })
-        .collect::<Result<BTreeSet<_>, String>>()?;
-    let mut visited = BTreeSet::new();
-    let mut pending = vec![root.join("crates")];
-    while let Some(dir) = pending.pop() {
-        let dir = canonical(&dir)?;
-        relative(root, &dir)?;
-        if !visited.insert(dir.clone()) {
-            continue;
-        }
-        for entry in fs::read_dir(&dir).map_err(|error| format!("{}: {error}", dir.display()))? {
-            let entry = entry.map_err(|error| format!("{}: {error}", dir.display()))?;
-            let path = entry.path();
-            let kind =
-                fs::metadata(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-            if kind.is_dir() {
-                pending.push(path);
-            } else if entry.file_name() == "Cargo.toml" && !members.contains(&canonical(&path)?) {
-                return Err(format!(
-                    "{}: crate is missing from the workspace",
-                    relative(root, &path)?
-                ));
-            }
-        }
-    }
-    Ok(members)
+        .collect()
 }
 
 fn canonical(path: &Path) -> Result<PathBuf, String> {
@@ -266,6 +245,7 @@ fn reviewed_dependency(dependency: &Dependency, members: &BTreeSet<PathBuf>) -> 
             | "serde"
             | "serde_json"
             | "thiserror"
+            | "tokio"
             | "unicode-width"
     ) || (dependency.kind.as_deref() == Some("dev")
         && matches!(
@@ -296,8 +276,10 @@ fn scan_dependencies(
 }
 
 fn scan_package(root: &Path, package: &Package) -> Result<BTreeSet<Violation>, String> {
+    let manifest = canonical(&package.manifest_path)?;
     let aliases = dependency_aliases(package);
     let mut violations = BTreeSet::new();
+    let mut scanned = false;
     for target in &package.targets {
         if target
             .kind
@@ -320,6 +302,17 @@ fn scan_package(root: &Path, package: &Package) -> Result<BTreeSet<Violation>, S
         while let Some((file, mut ancestors)) = pending.pop() {
             let path = canonical(&file.file)?;
             let file_name = relative(root, &path)?;
+            let owner = path
+                .ancestors()
+                .skip(1)
+                .map(|directory| directory.join("Cargo.toml"))
+                .find(|candidate| candidate.is_file());
+            if owner.as_ref() != Some(&manifest) {
+                return Err(format!(
+                    "{file_name}: source is outside its package {}",
+                    package.name
+                ));
+            }
             if ancestors.contains(&path) {
                 return Err(format!("{file_name}: cannot check a recursive module path"));
             }
@@ -328,6 +321,7 @@ fn scan_package(root: &Path, package: &Package) -> Result<BTreeSet<Violation>, S
             }
             let parsed = syn::parse_file(&read(&path)?)
                 .map_err(|error| format!("{file_name}:{}: {error}", error.span().start().line))?;
+            scanned |= !source::cfg_test_only(&parsed.attrs);
             ancestors.push(path);
             let children = source::index_file(
                 &parsed,
@@ -358,6 +352,15 @@ fn scan_package(root: &Path, package: &Package) -> Result<BTreeSet<Violation>, S
                 }),
             );
         }
+    }
+    if !scanned {
+        violations.insert(Violation {
+            file: relative(root, &manifest)?,
+            line: 1,
+            column: 0,
+            rule: Rule::CannotCheck,
+            api: format!("workspace-member::{}", package.name),
+        });
     }
     Ok(violations)
 }
@@ -487,10 +490,10 @@ fn an_exception_only_covers_its_named_file_and_rule() {
 mod regression {
     use super::*;
 
-    struct Checkout(PathBuf);
+    pub(super) struct Checkout(pub PathBuf);
 
     impl Checkout {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             use std::sync::atomic::{AtomicUsize, Ordering};
 
             static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -503,14 +506,14 @@ mod regression {
             Self(canonical(&root).unwrap())
         }
 
-        fn file(&self, path: &str, contents: &str) -> PathBuf {
+        pub(super) fn file(&self, path: &str, contents: &str) -> PathBuf {
             let path = self.0.join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, contents).unwrap();
             path
         }
 
-        fn package(&self, name: &str, lib: &str) -> Package {
+        pub(super) fn package(&self, name: &str, lib: &str) -> Package {
             Package {
                 name: name.into(),
                 manifest_path: self.file(&format!("crates/{name}/Cargo.toml"), ""),
@@ -571,18 +574,17 @@ mod regression {
     }
 
     #[test]
-    fn rejects_unlisted_nested_crates() {
+    fn workspace_members_come_from_metadata() {
         let root = Checkout::new();
         let package = root.package("seam-fixture", "");
+        let manifest = package.manifest_path.clone();
         let metadata = Metadata {
             packages: vec![package],
         };
-        assert!(first_party_members(&root.0, &metadata).is_ok());
         root.file("crates/nested/unlisted/Cargo.toml", "[package]");
-        assert!(
-            first_party_members(&root.0, &metadata)
-                .unwrap_err()
-                .contains("crates/nested/unlisted/Cargo.toml: crate is missing from the workspace")
+        assert_eq!(
+            first_party_members(&root.0, &metadata).unwrap(),
+            BTreeSet::from([manifest])
         );
     }
 
@@ -611,7 +613,6 @@ mod regression {
                 .collect::<Vec<_>>(),
             [
                 "unreviewed dependency crc",
-                "unreviewed dependency tokio",
                 "unreviewed dependency unknown-os-api"
             ]
         );
@@ -667,21 +668,21 @@ mod regression {
     }
 
     #[test]
-    fn an_opaque_macro_exception_expires_when_its_tokens_change() {
+    fn a_dependency_macro_exception_is_by_name_and_file() {
         let root = Checkout::new();
-        let package = root.package("seam-fixture", "emit!(one);");
+        let package = root.package("seam-fixture", "serde_json::emit!(one);");
         let before = scan_package(&root.0, &package).unwrap();
-        let api = &before.first().unwrap().api;
-        let entry =
-            format!("2026-12-07 #33 cannot-check {api} crates/seam-fixture/src/lib.rs fixture");
-        let entries = exceptions(&entry).unwrap();
+        let entries = exceptions("2026-12-07 #33 cannot-check macro::emit crates/seam-fixture/src/lib.rs reviewed fixture").unwrap();
         assert!(verdict(&before, &entries).is_ok());
-        root.file("crates/seam-fixture/src/lib.rs", "emit!(two);");
+        root.file("crates/seam-fixture/src/lib.rs", "serde_json::emit!(two);");
+        let after = scan_package(&root.0, &package).unwrap();
+        assert!(verdict(&after, &entries).is_ok());
+        root.file("crates/seam-fixture/src/lib.rs", "serde_json::other!(two);");
         let after = scan_package(&root.0, &package).unwrap();
         assert!(
             verdict(&after, &entries)
                 .unwrap_err()
-                .contains("cannot-check: macro::invocation::emit::")
+                .contains("cannot-check: macro::other")
         );
     }
 

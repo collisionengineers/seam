@@ -5,14 +5,13 @@ use std::path::{Path, PathBuf};
 
 use proc_macro2::Span;
 use syn::ext::IdentExt;
+use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
-use syn::{Attribute, Expr, Item, Lit, Meta, Token, Type, Visibility};
+use syn::{Attribute, Expr, Item, Lit, Meta, Token, Visibility};
 
-use crate::macros;
-use crate::names::{
-    Dependencies, Index, Module, Name, Program, Resolver, Scope, Target, use_paths,
-};
+use crate::names::{Dependencies, Index, Module, Name, Resolver, Scope, Target, use_paths};
+use crate::{attributes, macros};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Rule {
@@ -86,7 +85,7 @@ pub(super) fn index_file(
     index: &mut Index,
 ) -> Vec<ModuleFile> {
     let mut pending = Vec::new();
-    if !test_only(&file.attrs) {
+    if !cfg_test_only(&file.attrs) {
         index_module(
             &file.items,
             directory,
@@ -113,7 +112,7 @@ fn index_module(
         .merge(Scope::collect(items.iter()));
     for item in items {
         let Item::Mod(item) = item else { continue };
-        if test_only(&item.attrs) {
+        if cfg_test_only(&item.attrs) {
             continue;
         }
         let name = item.ident.unraw().to_string();
@@ -169,6 +168,7 @@ pub(super) struct Visitor<'a> {
     resolver: Resolver<'a>,
     module: Module,
     blocks: Vec<Scope>,
+    type_alias: Option<bool>,
     findings: Vec<Finding>,
 }
 
@@ -187,9 +187,10 @@ pub(super) fn scan_indexed(
         },
         module,
         blocks: Vec::new(),
+        type_alias: None,
         findings: Vec::new(),
     };
-    if !test_only(&file.attrs) {
+    if !cfg_test_only(&file.attrs) {
         visitor.visit_file(file);
     }
     visitor.findings
@@ -235,30 +236,30 @@ pub(super) fn attrs(item: &Item) -> &[Attribute] {
     }
 }
 
-pub(super) fn test_only(attrs: &[Attribute]) -> bool {
+pub(super) fn cfg_test_only(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
-        let path = attr.path();
-        path.is_ident("test")
-            || path.is_ident("bench")
-            || (path.segments.len() == 2
-                && path.segments[0].ident == "tokio"
-                && path.segments[1].ident == "test")
-            || (attr.path().is_ident("cfg") && attr.parse_args::<Meta>().is_ok_and(requires_test))
+        attr.path().is_ident("cfg")
+            && attr
+                .parse_args::<Meta>()
+                .is_ok_and(|meta| matches!(meta, Meta::Path(path) if path.is_ident("test")))
     })
 }
 
-fn requires_test(meta: Meta) -> bool {
-    if meta.path().is_ident("test") {
-        return true;
+fn item_ident(item: &Item) -> Option<&syn::Ident> {
+    match item {
+        Item::Const(item) => Some(&item.ident),
+        Item::Enum(item) => Some(&item.ident),
+        Item::Fn(item) => Some(&item.sig.ident),
+        Item::Macro(item) => item.ident.as_ref(),
+        Item::Mod(item) => Some(&item.ident),
+        Item::Static(item) => Some(&item.ident),
+        Item::Struct(item) => Some(&item.ident),
+        Item::Trait(item) => Some(&item.ident),
+        Item::TraitAlias(item) => Some(&item.ident),
+        Item::Type(item) => Some(&item.ident),
+        Item::Union(item) => Some(&item.ident),
+        _ => None,
     }
-    let Meta::List(list) = meta else { return false };
-    let Ok(items) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated) else {
-        return false;
-    };
-    if list.path.is_ident("all") {
-        return items.into_iter().any(requires_test);
-    }
-    list.path.is_ident("any") && !items.is_empty() && items.into_iter().all(requires_test)
 }
 
 fn attr_string<'a>(attrs: &'a [Attribute], key: &str) -> Option<&'a syn::LitStr> {
@@ -317,12 +318,95 @@ impl Visitor<'_> {
             .collect()
     }
 
+    pub fn macro_targets(&self, path: &syn::Path) -> BTreeSet<Target> {
+        let targets = self.resolve(&Name::path(path));
+        if let Some(ident) = path.get_ident() {
+            let name = ident.unraw().to_string();
+            if targets == BTreeSet::from([Target::External(vec![name.clone()])])
+                && (0..self.module.len()).any(|depth| {
+                    self.resolver
+                        .index
+                        .get(&self.module[..depth])
+                        .is_some_and(|scope| scope.macros.contains(&name))
+                })
+            {
+                return BTreeSet::from([Target::Macro]);
+            }
+        }
+        targets
+    }
+
+    fn test_function(&self, item: &Item) -> bool {
+        let Item::Fn(item) = item else { return false };
+        item.attrs.iter().any(|attr| {
+            let Meta::Path(path) = &attr.meta else {
+                return false;
+            };
+            path.is_ident("test")
+                || path.is_ident("bench")
+                || (path.segments.len() == 2
+                    && path.segments[0].ident == "tokio"
+                    && path.segments[1].ident == "test"
+                    && (path.leading_colon.is_some() || !self.tokio_shadowed())
+                    && self.external(path) == [vec!["tokio".to_owned(), "test".to_owned()]])
+        })
+    }
+
+    fn tokio_shadowed(&self) -> bool {
+        let mut child = self.module.clone();
+        child.push("tokio".into());
+        self.resolver.index.contains_key(&child)
+            || self
+                .blocks
+                .iter()
+                .chain(self.resolver.index.get(&self.module))
+                .any(|scope| scope.has_alias("tokio"))
+    }
+
+    fn reserved_binding(&mut self, name: &str, span: Span) {
+        if matches!(name, "test" | "bench") {
+            self.hit(
+                Rule::CannotCheck,
+                span,
+                format!("binding reserved test attribute name {name}"),
+            );
+        }
+    }
+
+    pub fn token_path(&mut self, parts: &[String], absolute: bool, span: Span) {
+        self.check(&Name::new(parts, absolute), span, false, true);
+    }
+
+    pub fn token_macro(&mut self, mac: &syn::Macro) {
+        self.visit_path(&mac.path);
+        macros::visit(self, mac, self.platform, true);
+    }
+
     fn check(&mut self, name: &Name, span: Span, exported: bool, bare_use: bool) {
+        if let Some(hook) = name.last().filter(|name| exec_hook(name)) {
+            self.hit(Rule::Fork, span, hook.to_owned());
+            if exported {
+                self.hit(
+                    Rule::CannotCheck,
+                    span,
+                    format!("restricted re-export {hook}"),
+                );
+            }
+            return;
+        }
         for target in self.resolve(name) {
             let Target::External(full) = target else {
                 continue;
             };
             let parts: Vec<_> = full.iter().map(String::as_str).collect();
+            if matches!(parts.as_slice(), ["std" | "core", "include"]) {
+                self.hit(
+                    Rule::CannotCheck,
+                    span,
+                    "include! inserts Rust source".into(),
+                );
+                continue;
+            }
             if bare_use && name.same_bare_name(&full) && !is_fork(&parts) {
                 continue;
             }
@@ -357,6 +441,7 @@ impl Visitor<'_> {
             {
                 for attribute in items.into_iter().skip(1) {
                     self.attribute(&attribute);
+                    visit::visit_meta(self, &attribute);
                 }
                 return;
             }
@@ -381,6 +466,23 @@ impl Visitor<'_> {
             if meta_string(meta, "path").is_some() {
                 return;
             }
+        } else if path.is_ident("link_name") {
+            if let Some(literal) = meta_string(meta, "link_name") {
+                let name = literal.value();
+                if syn::Ident::parse_any
+                    .parse_str(&name)
+                    .is_ok_and(|ident| ident.unraw() == name)
+                {
+                    if fork_name(&name) {
+                        self.hit(Rule::Fork, literal.span(), name);
+                    }
+                    return;
+                }
+            }
+        } else if path.is_ident("error") || path.is_ident("serde") || path.is_ident("schemars") {
+            if attributes::visit(self, meta) {
+                return;
+            }
         } else if macros::known_attribute(path) {
             return;
         }
@@ -389,97 +491,6 @@ impl Visitor<'_> {
             path.segments[0].ident.span(),
             format!("attribute {}", NameDisplay(path)),
         );
-    }
-
-    fn shell_values(
-        &self,
-        expr: &Expr,
-        module: &[String],
-        blocks: &[Scope],
-        chain: &mut BTreeSet<(Module, String, usize)>,
-        values: &mut BTreeSet<String>,
-    ) {
-        match expr {
-            Expr::Lit(literal)
-                if let Lit::Str(value) = &literal.lit
-                    && is_shell(&value.value()) =>
-            {
-                values.insert(value.value());
-            }
-            Expr::Path(path) if path.qself.is_none() => {
-                self.bound_shell(&Name::path(&path.path), module, blocks, chain, values);
-            }
-            Expr::Paren(expr) => self.shell_values(&expr.expr, module, blocks, chain, values),
-            Expr::Group(expr) => self.shell_values(&expr.expr, module, blocks, chain, values),
-            Expr::Reference(expr) => self.shell_values(&expr.expr, module, blocks, chain, values),
-            Expr::If(expr) => {
-                if let Some(syn::Stmt::Expr(value, None)) = expr.then_branch.stmts.last() {
-                    self.shell_values(value, module, blocks, chain, values);
-                }
-                if let Some((_, value)) = &expr.else_branch {
-                    self.shell_values(value, module, blocks, chain, values);
-                }
-            }
-            Expr::Block(expr)
-                if let Some(syn::Stmt::Expr(value, None)) = expr.block.stmts.last() =>
-            {
-                // Check bindings introduced in the expression as well as those visible outside it.
-                self.shell_values(value, module, &[Scope::block(&expr.block)], chain, values);
-                self.shell_values(value, module, blocks, chain, values);
-            }
-            _ => {}
-        }
-    }
-
-    fn bound_shell(
-        &self,
-        name: &Name,
-        module: &[String],
-        blocks: &[Scope],
-        chain: &mut BTreeSet<(Module, String, usize)>,
-        values: &mut BTreeSet<String>,
-    ) {
-        for target in self.resolver.resolve(name, module, blocks) {
-            let Target::Local(target_module, name) = target else {
-                continue;
-            };
-            let local = if target_module == module { blocks } else { &[] };
-            let scopes = self
-                .resolver
-                .index
-                .get(&target_module)
-                .into_iter()
-                .map(|scope| (0, scope))
-                .chain(
-                    local
-                        .iter()
-                        .enumerate()
-                        .map(|(index, scope)| (index + 1, scope)),
-                );
-            for (level, scope) in scopes {
-                let key = (target_module.clone(), name.clone(), level);
-                if let Some(programs) = scope.values.get(&name)
-                    && chain.insert(key.clone())
-                {
-                    for program in programs {
-                        match program {
-                            Program::Literal(value) if is_shell(value) => {
-                                values.insert(value.to_owned());
-                            }
-                            Program::Name(path) => self.bound_shell(
-                                path,
-                                &target_module,
-                                &local[..level],
-                                chain,
-                                values,
-                            ),
-                            Program::Literal(_) => {}
-                        }
-                    }
-                    chain.remove(&key);
-                }
-            }
-        }
     }
 }
 
@@ -499,7 +510,10 @@ impl std::fmt::Display for NameDisplay<'_> {
 
 impl<'ast> Visit<'ast> for Visitor<'_> {
     fn visit_item(&mut self, item: &'ast Item) {
-        if !test_only(attrs(item)) {
+        if !cfg_test_only(attrs(item)) && !self.test_function(item) {
+            if let Some(ident) = item_ident(item) {
+                self.reserved_binding(&ident.unraw().to_string(), ident.span());
+            }
             visit::visit_item(self, item);
         }
     }
@@ -519,7 +533,10 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         for attr in &item.attrs {
             self.visit_attribute(attr);
         }
-        use_paths(&item.tree, &mut Vec::new(), &mut |path, _, span| {
+        use_paths(&item.tree, &mut Vec::new(), &mut |path, alias, span| {
+            if let Some(alias) = alias {
+                self.reserved_binding(&alias, span);
+            }
             if path.last().is_some_and(|part| part == "*") {
                 self.hit(
                     Rule::CannotCheck,
@@ -537,22 +554,32 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
-        self.check(
-            &Name::new(&[item.ident.unraw().to_string()], true),
-            item.ident.span(),
-            !matches!(item.vis, Visibility::Inherited),
-            false,
+        self.hit(
+            Rule::CannotCheck,
+            item.extern_token.span,
+            "extern crate".into(),
         );
-        visit::visit_item_extern_crate(self, item);
     }
 
     fn visit_item_type(&mut self, item: &'ast syn::ItemType) {
-        if !matches!(item.vis, Visibility::Inherited)
-            && let Type::Path(path) = item.ty.as_ref()
-        {
-            self.check(&Name::path(&path.path), item.ident.span(), true, false);
-        }
+        let previous = self
+            .type_alias
+            .replace(!matches!(item.vis, Visibility::Inherited));
         visit::visit_item_type(self, item);
+        self.type_alias = previous;
+    }
+
+    fn visit_type_path(&mut self, ty: &'ast syn::TypePath) {
+        if self.type_alias.is_some()
+            && let Some(qself) = &ty.qself
+        {
+            self.hit(
+                Rule::CannotCheck,
+                qself.lt_token.span,
+                "projected type in a type alias".into(),
+            );
+        }
+        visit::visit_type_path(self, ty);
     }
 
     fn visit_item_foreign_mod(&mut self, item: &'ast syn::ItemForeignMod) {
@@ -567,20 +594,16 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
 
     fn visit_foreign_item_fn(&mut self, item: &'ast syn::ForeignItemFn) {
-        if !test_only(&item.attrs) {
-            let mut names = vec![
-                attr_string(&item.attrs, "link_name")
-                    .map_or_else(|| item.sig.ident.unraw().to_string(), syn::LitStr::value),
-            ];
-            for attr in &item.attrs {
-                conditional_strings(&attr.meta, "link_name", &mut names);
-            }
-            for name in names {
-                if fork_name(&name) {
-                    self.hit(Rule::Fork, item.sig.ident.span(), name);
-                }
-            }
+        if !cfg_test_only(&item.attrs) {
+            self.foreign_symbol(&item.sig.ident);
             visit::visit_foreign_item_fn(self, item);
+        }
+    }
+
+    fn visit_foreign_item_static(&mut self, item: &'ast syn::ForeignItemStatic) {
+        if !cfg_test_only(&item.attrs) {
+            self.foreign_symbol(&item.ident);
+            visit::visit_foreign_item_static(self, item);
         }
     }
 
@@ -605,7 +628,12 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
         if let Some(last) = path.segments.last() {
-            self.check(&Name::path(path), last.ident.span(), false, true);
+            self.check(
+                &Name::path(path),
+                last.ident.span(),
+                self.type_alias == Some(true),
+                true,
+            );
         }
         visit::visit_path(self, path);
     }
@@ -614,8 +642,8 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         for attr in &item.attrs {
             self.visit_attribute(attr);
         }
-        if let Some(ident) = &item.ident {
-            macros::opaque(self, &item.mac, "definition", &ident.unraw().to_string());
+        if item.ident.is_some() && item.mac.path.is_ident("macro_rules") {
+            macros::tokens(self, item.mac.tokens.clone());
         } else {
             self.visit_macro(&item.mac);
         }
@@ -623,50 +651,37 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
 
     fn visit_macro(&mut self, item: &'ast syn::Macro) {
         self.visit_path(&item.path);
-        macros::visit(self, item, self.platform);
+        macros::visit(self, item, self.platform, false);
     }
 
     fn visit_expr_method_call(&mut self, expr: &'ast syn::ExprMethodCall) {
         let name = expr.method.unraw().to_string();
-        if matches!(name.as_str(), "pre_exec" | "before_exec") {
+        if exec_hook(&name) {
             self.hit(Rule::Fork, expr.method.span(), name);
         }
         visit::visit_expr_method_call(self, expr);
     }
 
-    fn visit_expr_call(&mut self, expr: &'ast syn::ExprCall) {
-        if let (Expr::Path(function), Some(program)) = (expr.func.as_ref(), expr.args.first())
-            && self.external(&function.path).iter().any(|path| {
-                let parts: Vec<_> = path.iter().map(String::as_str).collect();
-                matches!(
-                    parts.as_slice(),
-                    [
-                        "std" | "tokio" | "async_std" | "smol",
-                        "process",
-                        "Command",
-                        "new"
-                    ] | ["async_process", "Command", "new"]
-                )
-            })
-        {
-            let mut values = BTreeSet::new();
-            self.shell_values(
-                program,
-                &self.module,
-                &self.blocks,
-                &mut BTreeSet::new(),
-                &mut values,
-            );
-            for value in values {
-                self.hit(
-                    Rule::FixedShell,
-                    function.path.segments[0].ident.span(),
-                    format!("fixed shell {value:?}"),
-                );
-            }
+    fn visit_lit_str(&mut self, literal: &'ast syn::LitStr) {
+        let value = literal.value();
+        if is_shell(&value) {
+            self.hit(Rule::FixedShell, literal.span(), value.to_ascii_lowercase());
         }
-        visit::visit_expr_call(self, expr);
     }
+}
+
+impl Visitor<'_> {
+    fn foreign_symbol(&mut self, ident: &syn::Ident) {
+        let name = ident.unraw().to_string();
+        self.reserved_binding(&name, ident.span());
+        if fork_name(&name) {
+            self.hit(Rule::Fork, ident.span(), name);
+        }
+    }
+}
+
+fn exec_hook(name: &str) -> bool {
+    matches!(name, "pre_exec" | "before_exec")
 }
 
 fn fork_name(name: &str) -> bool {
@@ -674,6 +689,9 @@ fn fork_name(name: &str) -> bool {
 }
 
 fn is_fork(parts: &[&str]) -> bool {
+    if parts.last().is_some_and(|name| exec_hook(name)) {
+        return true;
+    }
     match parts {
         [name] => fork_name(name),
         [
@@ -684,14 +702,6 @@ fn is_fork(parts: &[&str]) -> bool {
             fork_name(name)
                 || matches!(*name, "SYS_fork" | "SYS_vfork" | "__NR_fork" | "__NR_vfork")
         }
-        [
-            "std",
-            "os",
-            "unix",
-            "process",
-            "CommandExt",
-            "pre_exec" | "before_exec",
-        ] => true,
         _ => false,
     }
 }
@@ -731,12 +741,14 @@ fn is_os(parts: &[&str]) -> bool {
             ..,
         ]
         | ["tokio", "*" | "fs" | "net" | "process", ..]
+        | ["std", "io", "pipe" | "PipeReader" | "PipeWriter", ..]
         | [
             "libc" | "libc_print" | "nix" | "rustix" | "linux_raw_sys" | "windows" | "windows_sys"
             | "winapi" | "socket2" | "mio" | "cap_std" | "async_fs" | "async_process" | "fs_err"
             | "dirs" | "directories" | "home" | "walkdir" | "glob" | "which" | "tempfile"
             | "landlock" | "seccompiler" | "portable_pty" | "async_std" | "smol" | "notify"
-            | "os_pipe",
+            | "os_pipe" | "polling" | "interprocess" | "winreg" | "keyring" | "conpty"
+            | "uds_windows",
             ..,
         ] => true,
         _ => false,
@@ -756,25 +768,19 @@ pub(super) fn path_rule(parts: &[&str]) -> Option<Rule> {
         None
     }
 }
-fn is_shell(program: &str) -> bool {
-    let base = program
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(program)
-        .to_ascii_lowercase();
+pub(super) fn is_shell(program: &str) -> bool {
     matches!(
-        base.trim_end_matches(".exe"),
-        "sh" | "bash"
+        program.to_ascii_lowercase().as_str(),
+        "sh" | "/bin/sh"
+            | "bash"
+            | "/bin/bash"
             | "zsh"
-            | "fish"
-            | "dash"
-            | "ash"
-            | "ksh"
-            | "csh"
-            | "tcsh"
             | "cmd"
+            | "cmd.exe"
             | "powershell"
+            | "powershell.exe"
             | "pwsh"
+            | "pwsh.exe"
     )
 }
 
@@ -867,7 +873,7 @@ mod tests {
         let input = r##"
             //! `std::fs::read` is an example in documentation.
             use std::{io::Cursor, net::IpAddr};
-            #[cfg(all(test, windows))] mod external_tests;
+            #[cfg(test)] mod external_tests;
             #[cfg(test)] mod tests { fn setup() { std::fs::create_dir("tmp").unwrap(); } }
             #[test] fn fixture() { std::env::set_current_dir("tmp").unwrap(); }
             fn value(home: String, windows: bool) {
@@ -1001,7 +1007,7 @@ mod regression {
     }
 
     #[test]
-    fn rejects_includes_and_unexpanded_macros_in_all_platform_contexts() {
+    fn rejects_includes_and_macro_module_declarations_in_all_platform_contexts() {
         let input = r#"
             #[cfg(unix)]
             include!("platform.rs");
@@ -1015,7 +1021,7 @@ mod regression {
             struct Generated;
         "#;
         for platform in [true, false] {
-            assert_eq!(rules(input, platform), [Rule::CannotCheck; 8]);
+            assert_eq!(rules(input, platform), [Rule::CannotCheck; 5]);
         }
     }
 

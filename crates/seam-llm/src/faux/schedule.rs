@@ -32,14 +32,10 @@ pub(crate) struct Planned {
 /// request among those this provider answers, from 1; it numbers the request
 /// id and the tool call ids.
 ///
-/// A turn that is an `error` alone refuses the request: no event is streamed.
-pub(crate) fn plan(turn: &Turn, request: &Request, ordinal: u64) -> Result<Planned, ApiError> {
+/// A turn that is an `error` alone refuses the request instead: see
+/// [`refusal`], which the provider asks first.
+pub(crate) fn plan(turn: &Turn, request: &Request, ordinal: u64) -> Planned {
     let request_id = format!("faux-req-{ordinal}");
-    if let Some(scripted) = &turn.error
-        && !turn.has_content()
-    {
-        return Err(api_error(scripted, &request_id));
-    }
     let interval = turn.deltas.interval();
     let mut now = Duration::ZERO;
     let mut index: u32 = 0;
@@ -132,7 +128,7 @@ pub(crate) fn plan(turn: &Turn, request: &Request, ordinal: u64) -> Result<Plann
     if let Some(scripted) = &turn.error {
         let error = api_error(scripted, &request_id);
         events.push((now, StreamEvent::Error(error)));
-        return Ok(cut(events, turn, &request_id, Done::default()));
+        return cut(events, turn, &request_id, Done::default());
     }
 
     let usage = turn
@@ -151,7 +147,16 @@ pub(crate) fn plan(turn: &Turn, request: &Request, ordinal: u64) -> Result<Plann
         raw_usage: RawJson::encode(&usage).ok(),
         stop_raw: Some(reason.to_string()),
     };
-    Ok(cut(events, turn, &request_id, done))
+    cut(events, turn, &request_id, done)
+}
+
+/// The error a turn that is an `error` alone refuses the request with, before
+/// any event is streamed; `None` for a turn that streams.
+pub(crate) fn refusal(turn: &Turn, request_id: &str) -> Option<ApiError> {
+    turn.error
+        .as_ref()
+        .filter(|_| !turn.has_content())
+        .map(|scripted| api_error(scripted, request_id))
 }
 /// Applies `cut_after`: a stream cut after `n` events keeps the first `n`,
 /// ends with a transport error in place of the rest, due when the last kept

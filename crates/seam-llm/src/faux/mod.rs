@@ -86,18 +86,13 @@
 //! [`ResponseStreamExt::next`] or [`ResponseStreamExt::collect`] instead;
 //! the fake provider's futures are ready at the first poll either way.
 
-// `ApiError` is the crate's one error type of a model call (L1), 136 bytes
-// and carried by value on purpose: every signature of a refusal names it, and
-// a box would be an allocation on every refusal.
-#![allow(clippy::result_large_err)]
-
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use crate::faux::schedule::{Planned, last_user_text, plan};
+use crate::faux::schedule::{Planned, last_user_text, plan, refusal};
 use crate::faux::script::CompiledTurn;
 use crate::{
     ApiError, ApiErrorCode, BoxFuture, BoxStream, Collected, Done, FamilyId, Provider, Request,
@@ -160,19 +155,15 @@ impl Faux {
     }
 
     /// The turn that would answer a request whose last user text is `text`:
-    /// the first unspent turn that matches. Nothing is spent and no counter
-    /// moves: this only looks.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error a request with that text is refused with: no turn
-    /// matches.
-    pub fn turn_for(&self, text: &str) -> Result<&Turn, ApiError> {
+    /// the first unspent turn that matches, or `None` when no turn does (a
+    /// request with that text is then refused). Nothing is spent and no
+    /// counter moves: this only looks.
+    #[must_use]
+    pub fn turn_for(&self, text: &str) -> Option<&Turn> {
         self.turns
             .iter()
             .find(|compiled| compiled.matches(text) && compiled.unspent())
             .map(|compiled| &compiled.turn)
-            .ok_or_else(|| no_turn_matches(text))
     }
 
     /// Every request this provider was asked, in the order it was asked,
@@ -197,6 +188,11 @@ impl Faux {
     /// Returns an error if no turn of the script matches the request's last
     /// user text, or if the turn that matches refuses the request before any
     /// event: an `error` alone.
+    //
+    // `ApiError` is the crate's wire error of a model call (L1), 136 bytes
+    // and carried by value on purpose, as `Provider::stream` carries it: a
+    // refusal here and a refusal from any other provider are the same type.
+    #[allow(clippy::result_large_err)]
     pub fn open(&self, request: &Request) -> Result<FauxStream, ApiError> {
         asked(&self.asked).push(request.clone());
         let text = last_user_text(request);
@@ -207,8 +203,10 @@ impl Faux {
             .find(|compiled| compiled.claim())
             .ok_or_else(|| no_turn_matches(&text))?;
         let ordinal = self.answered.fetch_add(1, Ordering::AcqRel) + 1;
-        let planned = plan(&compiled.turn, request, ordinal)?;
-        Ok(FauxStream::new(planned))
+        if let Some(error) = refusal(&compiled.turn, &format!("faux-req-{ordinal}")) {
+            return Err(error);
+        }
+        Ok(FauxStream::new(plan(&compiled.turn, request, ordinal)))
     }
 }
 

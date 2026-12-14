@@ -16,9 +16,10 @@ sequence of operations and of records of one to three operations replays to the
 same trees, checked against a plain model kept from the operations alone; a fork
 and its origin never see each other's later items; whatever was acknowledged
 replays byte for byte. `tests/fork_cost.rs` measures a fork at 1 000 and 50 000
-items, at the origin's leaf and at an item of an inherited history. The journal's
-contract is one suite, `src/testing.rs`, run for `MemoryJournal` and exported for
-the tests of other crates (below).
+items, at the origin's leaf and at an item of an inherited history, and what
+preparing a record of two operations costs beside a host of other long threads.
+The journal's contract is one suite, `src/testing.rs`, run for `MemoryJournal`
+and exported for the tests of other crates (below).
 
 ## The thread model
 
@@ -39,9 +40,12 @@ item the fork point or above it" costs a bounded number of jumps and at most 15
 single steps, whatever the thread's length. A fork's history may run through
 several threads (a fork of a fork); the question goes from fork point to fork
 point, once per thread on the path, and never from item to item. The index is
-derived from the parents alone, so a replayed tree has the same one. The cost of
-a fork is measured at both sizes in `tests/fork_cost.rs`, at an inherited item
-as well as at the origin's leaf.
+derived from the parents alone, so a replayed tree has the same one. Beside each
+item a thread holds the sequence of the record that committed it, eight bytes,
+derived the same way; it is how a journal answer that arrives after the record
+was already read back is answered with what that record did, instead of being
+applied again. The cost of a fork is measured at both sizes in
+`tests/fork_cost.rs`, at an inherited item as well as at the origin's leaf.
 
 **An origin outlives its forks.** A fork reads its shared history where it was
 committed. No thread is ever unloaded, deleted or archived while a fork's
@@ -56,11 +60,22 @@ A **record** carries one or more [`operation::Operation`]s, applied all or none,
 as commit rule 4 of area 14 needs (a turn's end and what follows from it are
 one record). Each operation of a record is checked as the ones before it in the
 record would have left the trees, so an item may follow the item committed just
-before it in the same record, and a fork may be taken at that item. A record of
-one operation, the common case, is checked against the trees as they are; a
-record of several is checked against a copy of them that takes the operations
-one by one, which costs about what copying the thread's items costs, once per
-such record.
+before it in the same record, and a fork may be taken at that item. The
+checking is done on a draft that copies only what the record touches: the
+threads it changes, and of those only what it appends to them, never an item
+they already hold. So preparing a record costs in proportion to what the record
+touches, not to the host. Measured in `tests/fork_cost.rs` (debug build), beside
+twenty other threads of 5 000 items: a one-operation `prepare` takes 2.4 µs and
+a two-operation one 3.5 µs, the record's own thread at 1 000 or at 50 000 items
+alike. The copy of the whole host that the first version made took 39 ms there,
+at every turn's end of every agent on the node.
+
+**The changes contract.** Every operation's thread is among
+[`journal::Prepared::changes`], and every thread in `changes` was started, by the
+trees before the record or by the record itself. The trees check it where a
+record is built ([`tree::Threads::prepare`]), the journal where it accepts one,
+and the trees again where one is read back; a record that breaks it is refused
+there ([`tree::Error::InvalidRecord`]), never acknowledged and found at replay.
 
 **Revisions are the journal's.** Every thread has a revision that grows by one
 with each record that changes it; a thread nothing was committed to has
@@ -78,9 +93,13 @@ the journal back.
 **Two phases.** [`tree::Threads::prepare`] checks a record against the trees
 as they are and answers what the journal is to write; [`Journal::append`] is
 awaited with the trees released; [`tree::Threads::finish`] applies the journal's
-answer. A host that owns both uses [`tree::Threads::commit`], which does the
-three in one call. The trait's methods return futures; the crate takes no
-asynchronous runtime, and whoever awaits supplies the waiting.
+answer. A record is applied once: if the trees hold it already, because
+[`tree::Threads::catch_up`] got there first while the journal's answer was on
+its way, `finish` applies nothing and answers with what the record did when it
+was applied, read back from the items it committed. A host that owns both uses
+[`tree::Threads::commit`], which does the three in one call. The trait's methods
+return futures; the crate takes no asynchronous runtime, and whoever awaits
+supplies the waiting.
 
 **What is written can be read back.** An operation whose item nests deeper than
 [`tree::MAX_VALUE_DEPTH`] (100) is refused before the journal: the journal's
@@ -89,29 +108,24 @@ does not know is kept as its JSON text and has no such limit, and whatever was
 acknowledged replays byte for byte (`whatever_was_acknowledged_replays_byte_for_byte`).
 
 The trait maps onto the committer of
-[11 · The node and the store](../../plans/areas/11-node-and-store.md) like
-this:
-
-| Here ([`journal::Journal`]) | `seam-store` |
-|---|---|
-| [`journal::Prepared::expects`]: each thread's revision, 0 for a thread not yet committed; for a fork also the origin's | `Proposal { expects }`, with the thread's ID as the object name; an object changes revision once per record that changes it |
-| [`journal::Prepared::changes`] and [`journal::Prepared::operations`] | one `Change { object: the thread, kind: the operation's name, payload: the operation }` per operation, and the object's revision moved once whatever the number |
-| [`journal::Call`]: `key`, `principal`, `fingerprint` | `Proposal.call`, and the record's `call?: { key, principal, method, fingerprint, result }` |
-| [`journal::Record::time`]: milliseconds since the Unix epoch | the record's `time`, the same type and unit |
-| [`journal::Reply::Written`] with the record | `CommitResult { seq }` of a new commit |
-| [`journal::Reply::Retained`] with the record already there | the committer's answer to a retained idempotency key (S2b): the original sequence, and nothing appended. **`seam-store` cannot say which of the two it was yet**: issue #83 (`CommitResult` says whether the reply was retained), needed by the adapter of 14/A3 |
-| [`tree::Error::Conflict`], [`tree::Error::KeyReused`] | the committer's `conflict` and `key_reused` |
-| [`tree::Error::Unknown`] | a write or sync that failed (the committer's sixth rule): the outcome on disk is uncertain |
-| `replay(since)` | the journal read back from a sequence, each record's changes of a thread decoded as operations |
+[11 · The node and the store](../../plans/areas/11-node-and-store.md). The
+table that says, for each part of the trait, the item of `seam-store` it maps
+to, by name, or the issue that adds what is missing, is in the module
+documentation of [`journal`]: the call's identity and the fingerprint, the reply
+and where an adapter gets each part of it, `Written` and `Retained`, an unknown
+outcome, publication and `replay`, time and revisions. It is written against
+`seam-store` as it stands, and no adapter is built here (that is 14/A3).
 
 **A retained key.** The tree applies a record only when the journal says it was
 written *now*. A journal that keeps idempotency keys answers a record under a
 retained key with [`journal::Reply::Retained`], and the tree changes nothing:
 the live tree is always what the journal holds, also on a replayed keyed call.
-A key reused with another fingerprint is [`tree::Error::KeyReused`]. How a call
-comes under a key (who assigns it, how the fingerprint is made) is the host's:
-area 11's committer does it, and `testing::Keyed` does it over any journal for
-the tests.
+A key reused with another fingerprint is [`tree::Error::KeyReused`]. A call's
+identity is the store's ([`journal::Call`]): the principal, the method and the
+key together, so the same key under two methods is two calls. How a call comes
+under a key (who assigns it, how the fingerprint is made) is the host's: area
+11's committer does it, and `testing::Keyed` does it over any keyless journal for
+the trees' own tests.
 
 **An unknown outcome.** When the journal answers [`tree::Error::Unknown`], the
 record may or may not be durable. The tree applies nothing, and every thread
@@ -128,9 +142,13 @@ do not. Others may commit to the journal between a record the trees hold and
 the next one a host commits: then the journal's answer does not follow what the
 trees hold, [`tree::Threads::finish`] refuses it with [`tree::Error::Behind`]
 (the record is in the journal), and reading back applies it with what came
-before it; [`tree::Threads::commit`] does that by itself. A record that cannot
-be decoded stops the reading at its sequence ([`tree::Error::Corrupt`]), and
-nothing after it is given.
+before it; [`tree::Threads::commit`] does that by itself. A record read back
+is checked whole before any of it is applied, every operation against the trees
+as the record's earlier operations leave them and every revision against a
+thread that is started; one that does not hold is [`tree::Error::Corrupt`] at
+its sequence and changes nothing, so the trees are exactly as they were and the
+next reading answers the same error. A record that cannot be decoded stops the
+reading at its sequence, and nothing after it is given.
 
 **What an adapter must not do.** The adapter that maps this trait onto
 `seam-store` (14/A3) hands each operation to the store as a `Change` whose
@@ -145,29 +163,38 @@ tests show it.
 
 [`journal::MemoryJournal`] keeps each record as the JSON text it was written
 as, so reading back goes through the same decoding a file would: each operation
-from its own text. It keeps no keys: every record is written. Its clock is a
-counter.
+from its own text. It keeps keys as the committer does, scoped to the principal,
+the method and the key, and rebuilds them from the records alone when it is
+opened again ([`journal::MemoryJournal::reopen`]). Its clock is a counter.
 
 ## The conformance suite
 
 `src/testing.rs` is behind the feature `test-support` and, for the crate's own
 tests, `cfg(test)`. It holds:
 
-- `conformance`: the journal's contract as the trees need it, each part a
-  function generic over an implementation of [`Journal`], taking a way to make
-  an empty journal: revisions from the journal; several operations one record,
-  all or none; a record without a tree operation moving the revision; only what
-  was written applied, against a retained key; a conflict above and below the
-  current revision; an unknown outcome settling its thread until the journal is
-  read back; `replay(since)`; and an undecodable record stopping the reading at
-  its sequence (that one takes a journal already holding the record).
+- `conformance`: the journal's contract as the trees need it, each part an
+  `async` function generic over an implementation of [`Journal`], taking a way
+  to make an empty journal: revisions from the journal; several operations one
+  record, all or none; a record without a tree operation moving the revision;
+  only what was written applied, against a retained key, driving the
+  implementation itself and also after the journal is opened again from what it
+  stored (the caller passes the way to reopen it), with the same key under two
+  methods as two calls; a conflict above and below the current revision; an
+  unknown outcome settling its thread until the journal is read back;
+  `replay(since)`; and an undecodable record stopping the reading at its
+  sequence (that one takes a journal already holding the record).
 - `Keyed` and `Faulty`: journals over any implementation, with idempotency keys
-  and with `Unknown` on cue, for the parts of the contract an implementation
-  cannot be asked for by the trait alone.
-- `block_on`: drives the crate's futures without a runtime; they are ready at
-  the first poll.
+  and with `Unknown` on cue, for the parts of the contract the trees' own tests
+  need over a journal that keeps no keys or fails on no cue.
+- `block_on`: drives the crate's own futures without a runtime; they are ready
+  at the first poll. Its waker is a no-op, so it cannot drive a future that
+  another task makes ready.
 
-The store's adapter (14/A3) runs the same suite:
+The suite owns no executor. Its functions are `async`, and the caller awaits
+them on its own: the store's adapter (14/A3) runs it over the real committer,
+whose replies are completed by another task, on whatever executor it has.
 `seam-agent = { workspace = true, features = ["test-support"] }` under
 `[dev-dependencies]`, then each `seam_agent::testing::conformance::…` function
-from a `#[test]`.
+from a `#[test]` that awaits it. The crate's own tests run it over
+[`journal::MemoryJournal`] with `block_on`, and over a journal whose replies
+become ready from another thread after a delay on a waker that thread wakes.

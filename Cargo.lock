@@ -668,13 +668,13 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "html5gum",
+ "percent-encoding",
  "proc-macro2",
+ "pulldown-cmark",
  "serde",
  "serde_json",
  "syn",
- "html5gum",
- "percent-encoding",
- "pulldown-cmark",
  "tempfile",
 ]
 

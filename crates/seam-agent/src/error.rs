@@ -69,6 +69,16 @@ pub enum Error {
         /// The key, as the caller sent it.
         key: String,
     },
+    /// The record does not hold together: an operation's thread is not among
+    /// the record's changes, or its changes name a thread that nothing
+    /// started. The trees build no such record and refuse one before the
+    /// journal is asked; a journal refuses one before anything is written.
+    /// Read back, it is [`Error::Corrupt`] at its sequence.
+    #[error("the record does not hold together: {why}")]
+    InvalidRecord {
+        /// What is wrong with it.
+        why: String,
+    },
     /// The journal could not say whether the record is durable: it may or
     /// may not be in the journal. Every thread the record changes refuses
     /// further operations ([`Error::Unsettled`]) until the journal has been

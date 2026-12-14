@@ -1,7 +1,9 @@
 //! What a fork costs at 1 000 and 50 000 items: it holds a pointer and a
 //! position, copies nothing, and takes the same time whatever the origin's
 //! length: at the origin's leaf, and at an item of a history the origin itself
-//! shares, which the first review found was walked.
+//! shares, which the first review found was walked. And what preparing a
+//! record of two operations costs beside a host of other long threads, which
+//! the second review found grew with the host.
 //!
 //! `print_fork_cost` is left out of the default run: it prints the numbers.
 //! `cargo test -p seam-agent --release --test fork_cost -- --ignored --nocapture`
@@ -172,7 +174,7 @@ fn shared_history_is_not_walked_whatever_its_length() {
     let (mut small, mut small_journal) = inherited(1, SIZES[0], 3);
     let (mut large, mut large_journal) = inherited(2, SIZES[1], 4);
     let ((small_fork, small_root), (large_fork, large_root)) = ((3, at(1, 0)), (4, at(2, 0)));
-    let mut fastest = [[Duration::MAX; 3]; 2];
+    let mut fastest = [[Duration::MAX; 4]; 2];
 
     for run in 0..RUNS {
         let (a, b) = if run % 2 == 0 { (0, 1) } else { (1, 0) };
@@ -189,19 +191,22 @@ fn shared_history_is_not_walked_whatever_its_length() {
             let started = Instant::now();
             forked(forest, journal, 2_000 + run, 1_000 + run, root);
             fastest[which][1] = fastest[which][1].min(started.elapsed());
-            // An append under the inherited root, and a branch back to it.
+            // An append under the inherited root, and a branch back to it:
+            // measured and asserted each on its own, since either could be
+            // the one that walks.
             let started = Instant::now();
             commit(forest, journal, &say(fork_id, Some(root), "x"));
             fastest[which][2] = fastest[which][2].min(started.elapsed());
             let started = Instant::now();
             commit(forest, journal, &branch(fork_id, root));
-            fastest[which][2] = fastest[which][2].min(started.elapsed());
+            fastest[which][3] = fastest[which][3].min(started.elapsed());
         }
     }
     for (what, cost) in [
         ("a fork at the inherited root", 0),
         ("a fork of that fork at the root", 1),
-        ("an append or a branch at the root", 2),
+        ("an append at the root", 2),
+        ("a branch back to the root", 3),
     ] {
         eprintln!(
             "{what}: {} items {small:?}, {} items {large:?}",
@@ -227,6 +232,101 @@ fn shared_history_is_not_walked_whatever_its_length() {
     assert_eq!(shown(&large, 2_000 + RUNS - 1), ["2:0"]);
     assert!(!shown(&small, 1_000).is_empty());
     assert_eq!(replay(&small_journal), small);
+}
+
+/// A host of many long threads: `threads` of `(thread, items)` in one
+/// forest, each on one active branch.
+fn host(threads: &[(u64, usize)]) -> (Threads, MemoryJournal) {
+    let (mut forest, mut journal) = (Threads::new(), MemoryJournal::new());
+    for (n, items) in threads {
+        commit(&mut forest, &mut journal, &start(*n));
+        let mut parent = None;
+        for _ in 0..*items {
+            let applied = commit(&mut forest, &mut journal, &say(*n, parent, "x"));
+            parent = applied.items.first().copied();
+        }
+    }
+    (forest, journal)
+}
+
+/// A two-operation `prepare` costs in proportion to what the record touches,
+/// not to the host: beside twenty other threads of 5 000 items each, it stays
+/// within a small factor of a one-operation `prepare`, at 1 000 and at 50 000
+/// items. The first version checked a record of several operations against a
+/// copy of every thread on the host, which cost what copying the host's items
+/// costs; commit rule 4 makes every turn end such a record.
+#[test]
+fn a_record_of_two_operations_is_prepared_in_proportion_to_what_it_touches() {
+    const OTHERS: u64 = 20;
+    const OTHER_ITEMS: usize = 5_000;
+    const RUNS: u64 = 50;
+    // "A small factor": a record of two operations does twice the work of one
+    // and no more; the copy of the host was four orders of magnitude.
+    const SMALL: f64 = 10.0;
+    // One host: the twenty other threads, and a thread at each size.
+    let mut threads: Vec<(u64, usize)> = (10..10 + OTHERS)
+        .map(|other| (other, OTHER_ITEMS))
+        .collect();
+    threads.extend([(1, SIZES[0]), (2, SIZES[1])]);
+    let (forest, _journal) = host(&threads);
+    let leaf = |n: u64, items: usize| at(n, items as u64 - 1);
+    // For each size, the fastest of one operation and of two.
+    let mut fastest = [[Duration::MAX; 2]; 2];
+    // Round-robin the four, so that all are measured under the same
+    // conditions, and keep the fastest of each.
+    for run in 0..RUNS {
+        let order: [usize; 4] = match run % 4 {
+            0 => [0, 1, 2, 3],
+            1 => [1, 2, 3, 0],
+            2 => [2, 3, 0, 1],
+            _ => [3, 0, 1, 2],
+        };
+        for which in order {
+            let (size, operations) = (which / 2, which % 2);
+            let (n, items) = ((size + 1) as u64, SIZES[size]);
+            let started = Instant::now();
+            match operations {
+                0 => {
+                    forest
+                        .prepare(&[say(n, Some(leaf(n, items)), "final")], None)
+                        .expect("holds");
+                }
+                _ => {
+                    // The turn's end and its usage in one record: the usage
+                    // follows the item the record commits.
+                    forest
+                        .prepare(
+                            &[
+                                say(n, Some(leaf(n, items)), "final"),
+                                say(n, Some(at(n, items as u64)), "usage"),
+                            ],
+                            None,
+                        )
+                        .expect("holds");
+                }
+            }
+            fastest[size][operations] = fastest[size][operations].min(started.elapsed());
+        }
+    }
+    for (size, items) in SIZES.into_iter().enumerate() {
+        let (one, two) = (fastest[size][0], fastest[size][1]);
+        let ratio = two.as_secs_f64() / one.max(Duration::from_micros(1)).as_secs_f64();
+        eprintln!(
+            "prepare beside {OTHERS} threads of {OTHER_ITEMS} items, the record's thread at \
+             {items} items: one operation {one:?}, two operations {two:?}, ratio {ratio:.1}"
+        );
+        assert!(
+            ratio < SMALL,
+            "at {items} items a two-operation prepare took {two:?} beside {one:?} for one: \
+             {ratio:.1} times"
+        );
+    }
+    // And the host is all there: nothing was copied out of it.
+    assert_eq!(forest.len() as u64, OTHERS + 2);
+    assert_eq!(
+        forest.get(thread(2)).map(|t| t.items().len()),
+        Some(SIZES[1])
+    );
 }
 
 /// The fastest of twenty runs of `each`.

@@ -4,6 +4,7 @@
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error as _;
 
 use common::*;
 use proptest::prelude::*;
@@ -589,6 +590,7 @@ fn a_key_the_journal_retained_changes_nothing_and_the_trees_stay_what_the_journa
     let call = Call {
         key: "turn/7/1".to_owned(),
         principal: "person:test".to_owned(),
+        method: "turn/start".to_owned(),
         fingerprint: "say keyed under 1:0".to_owned(),
     };
     let keyed = say(1, Some(at(1, 0)), "keyed");
@@ -610,6 +612,33 @@ fn a_key_the_journal_retained_changes_nothing_and_the_trees_stay_what_the_journa
     assert_eq!(live.get(thread(1)).map(|t| t.items().len()), Some(2));
     assert_eq!(live.get(thread(1)).map(Thread::revision), Some(3));
     assert_eq!(journal.inner.len(), 3);
+    assert_eq!(replay(&journal.inner), live);
+
+    // The same principal and key under another method is another call, as
+    // the store scopes a key to the principal, the method and the key: it is
+    // written, not answered with the first call's record.
+    let steered = Call {
+        method: "turn/steer".to_owned(),
+        ..call.clone()
+    };
+    let second = written(commit(
+        &mut live,
+        &mut journal,
+        std::slice::from_ref(&keyed),
+        Some(&steered),
+    ));
+    assert_eq!((second.sequence, second.items), (4, vec![at(1, 2)]));
+    assert_eq!(
+        commit(
+            &mut live,
+            &mut journal,
+            std::slice::from_ref(&keyed),
+            Some(&steered),
+        )
+        .expect("the journal answers"),
+        Committed::Retained { sequence: 4 }
+    );
+    assert_eq!(journal.inner.len(), 4);
     assert_eq!(replay(&journal.inner), live);
 
     // After a restart the same call again: retained, and the trees as they
@@ -649,7 +678,7 @@ fn a_key_the_journal_retained_changes_nothing_and_the_trees_stay_what_the_journa
             Some(&other)
         )
         .expect("the journal answers"),
-        Committed::Retained { sequence: 4 }
+        Committed::Retained { sequence: 5 }
     );
     assert_eq!(live, before);
     assert_eq!(replay(&journal.inner), live);
@@ -682,7 +711,11 @@ fn a_key_the_journal_retained_changes_nothing_and_the_trees_stay_what_the_journa
     // the thread refuses the operation altogether: a host answers a retained
     // key before it builds an operation, so neither reaches this path.)
     assert_eq!(behind.get(thread(1)).map(|t| t.items().len()), Some(1));
-    for (op, sequence, call) in [(&keyed, 3, &call), (&branched, 4, &other)] {
+    for (op, sequence, call) in [
+        (&keyed, 3, &call),
+        (&keyed, 4, &steered),
+        (&branched, 5, &other),
+    ] {
         assert_eq!(
             commit(
                 &mut behind,
@@ -699,16 +732,52 @@ fn a_key_the_journal_retained_changes_nothing_and_the_trees_stay_what_the_journa
     let applied = block_on(behind.catch_up(&journal)).expect("read back");
     assert_eq!(
         applied.iter().map(|a| a.sequence).collect::<Vec<_>>(),
-        [3, 4]
+        [3, 4, 5]
     );
     assert_eq!(behind, live);
     assert_eq!(replay(&journal.inner), live);
 }
 
-/// A journal with fixed records, to replay what was never checked: one
-/// operation per record, each thread's revision counted as the journal counts
-/// it.
-struct Scripted(Vec<Operation>);
+/// A journal with fixed records, to replay what was never checked: each
+/// thread's revision counted as the journal counts it, once per record that
+/// changes it, whatever the record holds for it.
+struct Scripted(Vec<Record>);
+
+impl Scripted {
+    /// A record for each of `operations`.
+    fn one_each(operations: &[Operation]) -> Self {
+        Self::records(operations.iter().map(|op| vec![op.clone()]).collect())
+    }
+
+    /// One record for each group of operations, in order.
+    fn records(records: Vec<Vec<Operation>>) -> Self {
+        let mut counted: BTreeMap<ThreadId, u64> = BTreeMap::new();
+        Self(
+            records
+                .into_iter()
+                .enumerate()
+                .map(|(index, operations)| {
+                    let changed: BTreeSet<ThreadId> =
+                        operations.iter().map(Operation::thread).collect();
+                    let revisions = changed
+                        .iter()
+                        .map(|thread| {
+                            let revision = counted.entry(*thread).or_insert(0);
+                            *revision += 1;
+                            (*thread, *revision)
+                        })
+                        .collect();
+                    Record {
+                        sequence: index as u64 + 1,
+                        time: index as u64,
+                        operations,
+                        revisions,
+                    }
+                })
+                .collect(),
+        )
+    }
+}
 
 impl Journal for Scripted {
     async fn append(&mut self, _prepared: &Prepared) -> Result<Reply, Error> {
@@ -718,23 +787,11 @@ impl Journal for Scripted {
     }
 
     async fn replay(&self, since: u64) -> Result<Vec<Record>, Error> {
-        let mut revisions: BTreeMap<ThreadId, u64> = BTreeMap::new();
         Ok(self
             .0
             .iter()
-            .enumerate()
-            .filter(|(index, _)| *index as u64 + 1 > since)
-            .map(|(index, operation)| {
-                let thread = operation.thread();
-                let revision = revisions.entry(thread).or_insert(0);
-                *revision += 1;
-                Record {
-                    sequence: index as u64 + 1,
-                    time: index as u64,
-                    operations: vec![operation.clone()],
-                    revisions: BTreeMap::from([(thread, *revision)]),
-                }
-            })
+            .filter(|record| record.sequence > since)
+            .cloned()
             .collect())
     }
 }
@@ -749,7 +806,7 @@ fn a_record_that_does_not_hold_is_corrupt_at_its_sequence() {
         // Never started.
         say(2, Some(at(1, 0)), "two"),
     ];
-    let journal = Scripted(records.to_vec());
+    let journal = Scripted::one_each(&records);
     let error = block_on(Threads::replay(&journal))
         .err()
         .unwrap_or_else(|| panic!("accepted"));
@@ -761,7 +818,7 @@ fn a_record_that_does_not_hold_is_corrupt_at_its_sequence() {
     assert!(std::error::Error::source(&error).is_some());
 
     // A fork whose origin is not in the journal.
-    let journal = Scripted(vec![start(1), fork(2, 9, at(9, 0))]);
+    let journal = Scripted::one_each(&[start(1), fork(2, 9, at(9, 0))]);
     let error = block_on(Threads::replay(&journal))
         .err()
         .unwrap_or_else(|| panic!("accepted"));
@@ -855,6 +912,188 @@ fn a_record_committed_by_others_in_between_is_read_back_with_what_came_before_it
     block_on(second.catch_up(&journal)).expect("read back");
     assert_eq!(first, second);
     assert_eq!(replay(&journal), first);
+}
+
+#[test]
+fn a_written_reply_the_forest_already_holds_applies_nothing_and_answers_what_the_record_did() {
+    // The second GPT review's interleaving. Threads 1 to 3 start in one
+    // record and thread 1's root is appended. Three more records, one per
+    // thread, are written in order, and the last is finished first: the trees
+    // are behind it, and reading the journal back applies all three. Then the
+    // other answers arrive. Each applied its record a second time, so thread
+    // 1 had one item more than the journal. Now nothing is applied again, and
+    // each caller gets what its record did when it was applied.
+    let mut journal = MemoryJournal::new();
+    let mut live = Threads::new();
+    ok_record(&mut live, &mut journal, &[start(1), start(2), start(3)]);
+    ok(&mut live, &mut journal, &say(1, None, "root"));
+    let a = live
+        .prepare(&[say(1, Some(at(1, 0)), "A")], None)
+        .expect("holds");
+    let b = live.prepare(&[say(2, None, "B")], None).expect("holds");
+    let c = live.prepare(&[say(3, None, "C")], None).expect("holds");
+    let reply_a = block_on(journal.append(&a)).expect("written");
+    let reply_b = block_on(journal.append(&b)).expect("written");
+    let reply_c = block_on(journal.append(&c)).expect("written");
+    assert_eq!(
+        (reply_a.sequence(), reply_b.sequence(), reply_c.sequence()),
+        (3, 4, 5)
+    );
+    // Finished out of order: the last is behind what the trees hold.
+    let error = live
+        .finish(c, Ok(reply_c))
+        .err()
+        .unwrap_or_else(|| panic!("applied past a gap"));
+    assert!(
+        matches!(
+            error,
+            Error::Behind {
+                applied: 2,
+                sequence: 5
+            }
+        ),
+        "{error}"
+    );
+    let applied = block_on(live.catch_up(&journal)).expect("read back");
+    assert_eq!(
+        applied.iter().map(|a| a.sequence).collect::<Vec<_>>(),
+        [3, 4, 5]
+    );
+    assert_eq!(applied[0].items, [at(1, 1)]);
+    assert_eq!(applied[1].items, [at(2, 0)]);
+    // The first record's answer arrives: nothing is applied again, and what
+    // it did is answered, the record as applied.
+    let before = live.clone();
+    let committed = live.finish(a, Ok(reply_a)).expect("applied once");
+    assert_eq!(committed, Committed::Written(applied[0].clone()));
+    assert_eq!(live, before);
+    // And the second's, a record back.
+    let committed = live.finish(b, Ok(reply_b)).expect("applied once");
+    assert_eq!(committed, Committed::Written(applied[1].clone()));
+    assert_eq!(live, before);
+    assert_eq!(live.get(thread(1)).map(|t| t.items().len()), Some(2));
+    assert_eq!(live.get(thread(2)).map(|t| t.items().len()), Some(1));
+    assert_eq!(shown(&live, 1), ["1:0", "1:1"]);
+    assert_eq!(shown(&live, 2), ["2:0"]);
+    // The live forest is the journal's, item for item.
+    assert_eq!(replay(&journal), live);
+
+    // A written reply for a record the trees did not apply as it says does
+    // not hold: one that appends to a thread the record at that sequence did
+    // not, and one that appends more than it did.
+    let revisions = BTreeMap::from([(thread(2), 1)]);
+    for operations in [
+        vec![say(2, Some(at(1, 0)), "not what was written")],
+        vec![
+            say(1, Some(at(1, 0)), "A"),
+            say(1, Some(at(1, 1)), "one too many"),
+        ],
+    ] {
+        let error = live
+            .finish(
+                b_prepared(&operations),
+                Ok(Reply::Written(Record {
+                    sequence: 3,
+                    time: 0,
+                    operations,
+                    revisions: revisions.clone(),
+                })),
+            )
+            .err()
+            .unwrap_or_else(|| panic!("answered a record that was not applied"));
+        assert!(
+            matches!(error, Error::Corrupt { sequence: 3, .. }),
+            "{error}"
+        );
+        assert_eq!(live, before);
+    }
+}
+
+/// A `Prepared` for `operations`, as if the trees had checked it.
+fn b_prepared(operations: &[Operation]) -> Prepared {
+    Prepared {
+        expects: BTreeMap::new(),
+        changes: operations.iter().map(Operation::thread).collect(),
+        operations: operations.to_vec(),
+        call: None,
+    }
+}
+
+#[test]
+fn a_record_that_does_not_hold_changes_nothing_and_is_met_again() {
+    // Both second reviews found it: a record read back was applied operation
+    // by operation, so one that did not hold at its second operation left the
+    // first in the trees while `applied` stayed, and the next reading met the
+    // first operation's refusal instead of the real cause. The whole record
+    // is checked before any of it is applied.
+    //
+    // The GPT review's: the second operation branches to nothing. The forest
+    // holds the first record, as a host would that committed it.
+    let mut forest = Threads::new();
+    let applied = block_on(forest.catch_up(&Scripted::records(vec![vec![start(1)]])))
+        .expect("the first record holds");
+    assert_eq!(applied.len(), 1);
+    let journal = Scripted::records(vec![
+        vec![start(1)],
+        vec![say(1, None, "one"), branch(1, at(1, 999))],
+    ]);
+    let before = forest.clone();
+    for _ in 0..2 {
+        let error = block_on(forest.catch_up(&journal))
+            .err()
+            .unwrap_or_else(|| panic!("applied a record that does not hold"));
+        assert!(
+            matches!(error, Error::Corrupt { sequence: 2, .. }),
+            "{error}"
+        );
+        assert_eq!(forest, before, "the trees changed");
+        assert_eq!(forest.get(thread(1)).map(|t| t.items().len()), Some(0));
+        assert_eq!(forest.applied(), 1);
+        let cause = error
+            .source()
+            .and_then(|cause| cause.downcast_ref::<Error>());
+        assert!(
+            matches!(cause, Some(Error::NoSuchItem { item }) if *item == at(1, 999)),
+            "{error}"
+        );
+    }
+    // The Claude review's: the second operation is on a thread never started,
+    // and the record's revisions say it was. The cause is that, both times,
+    // and not the first operation's refusal.
+    let journal = Scripted::records(vec![vec![start(9), say(10, None, "x")]]);
+    let mut forest = Threads::new();
+    for _ in 0..2 {
+        let error = block_on(forest.catch_up(&journal))
+            .err()
+            .unwrap_or_else(|| panic!("accepted"));
+        assert!(
+            matches!(error, Error::Corrupt { sequence: 1, .. }),
+            "{error}"
+        );
+        assert!(forest.is_empty());
+        let cause = error
+            .source()
+            .and_then(|cause| cause.downcast_ref::<Error>());
+        assert!(
+            matches!(cause, Some(Error::UnknownThread { thread: t }) if *t == thread(10)),
+            "{error}"
+        );
+    }
+    assert!(block_on(Threads::replay(&journal)).is_err());
+    // A revision naming a thread no operation started.
+    let mut journal = Scripted::records(vec![vec![start(1)]]);
+    journal.0[0].revisions.insert(thread(7), 1);
+    let mut forest = Threads::new();
+    for _ in 0..2 {
+        let error = block_on(forest.catch_up(&journal))
+            .err()
+            .unwrap_or_else(|| panic!("accepted a revision for a thread never started"));
+        assert!(
+            matches!(error, Error::Corrupt { sequence: 1, .. }),
+            "{error}"
+        );
+        assert!(forest.is_empty());
+    }
 }
 
 #[test]

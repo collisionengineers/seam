@@ -840,3 +840,171 @@ fn frame_limits_below_the_minimum_are_refused_in_both_directions() {
         &ErrorCode::ProtocolError,
     );
 }
+
+/// The reviewer's input: returns how many late frames `a` ignored in an
+/// interval that absorbed a forgotten gap.
+fn pipelined_refusals_case(refusals: u32) -> u64 {
+    const YES: u8 = 1;
+    const NO: u8 = 2;
+    let reply = |tag: u8, id: StreamId| {
+        let mut msg = vec![tag];
+        msg.extend_from_slice(&id.0.to_be_bytes());
+        msg
+    };
+
+    let a_limits = Limits {
+        max_streams: 10_000,
+        ..limits()
+    };
+    let b_limits = Limits {
+        max_streams: u64::from(refusals) + 1,
+        ..limits()
+    };
+    let mut a = ok(Mux::new(Side::Connector, &a_limits));
+    let mut b = ok(Mux::new(Side::Acceptor, &b_limits));
+
+    // Fill `b` to one slot below `max_streams` with streams of its own that
+    // will come and go as `a`'s pipelined requests arrive.
+    let mut b_own = Vec::new();
+    for _ in 0..refusals {
+        let even = ok(b.open());
+        ok(a.accept(even));
+        b_own.push(even);
+    }
+
+    // 1. A opens stream 1 and pipelines `2 * refusals` more open requests.
+    let first = ok(a.open());
+    assert_eq!(first, StreamId(1));
+    let mut pipelined = Vec::with_capacity(2 * refusals as usize);
+    for _ in 0..(2 * refusals) {
+        pipelined.push(ok(a.open()));
+    }
+
+    // 2. B accepts stream 1 (reaching `max_streams`), then refuses and accepts
+    // every other pipelined request as its own streams finish one by one.
+    ok(b.accept(first));
+    let mut b_first_answer = Vec::new();
+    ok(b.send_control(&reply(YES, first), &mut b_first_answer));
+    assert_eq!(
+        deliver(&mut a, &b_first_answer),
+        Ok(vec![Event::Control(reply(YES, first))])
+    );
+
+    // 3. A grants credit on 1, and B prepares its remaining answers followed by
+    // 4 bytes on 1.
+    ok(a.grant(first, 8));
+    assert_eq!(flush(&mut a, &mut b), [Event::Writable { stream: first }]);
+
+    let mut b_wire = Vec::new();
+    let mut b_resets = Vec::new();
+    for (k, &[refused_id, accepted_id]) in pipelined.as_chunks::<2>().0.iter().enumerate() {
+        refused(b.accept(refused_id), &ErrorCode::LimitExceeded);
+        ok(b.send_control(&reply(NO, refused_id), &mut b_wire));
+
+        ok(b.reset(b_own[k]));
+        b.flush(&mut b_resets);
+
+        ok(b.accept(accepted_id));
+        ok(b.send_control(&reply(YES, accepted_id), &mut b_wire));
+    }
+    assert_eq!(
+        ok(b.send(first, b"late", Boundary::Complete, &mut b_wire)),
+        4
+    );
+
+    // 4. A resets 1 and flushes; B has not yet read the reset.
+    ok(a.reset(first));
+    let mut a_reset = Vec::new();
+    a.flush(&mut a_reset);
+
+    // 5 & 6. A reads B's answers (calling `drop_unopened` on each refusal) and
+    // then B's in-flight data on stream 1: the late data is ignored and the
+    // connection stays up.
+    let mut slice = b_wire.as_slice();
+    let mut saw_yes = 0u32;
+    let mut saw_no = 0u32;
+    while let Some(event) = ok(a.receive(&mut slice)) {
+        match event {
+            Event::Control(bytes) => {
+                let id = StreamId(u32::from_be_bytes(bytes[1..5].try_into().unwrap()));
+                match bytes[0] {
+                    YES => saw_yes += 1,
+                    NO => {
+                        ok(a.drop_unopened(id));
+                        saw_no += 1;
+                    }
+                    other => panic!("unexpected control tag {other}"),
+                }
+            }
+            other => panic!("unexpected event on reset stream: {other:?}"),
+        }
+    }
+    assert_eq!((saw_yes, saw_no), (refusals, refusals));
+    // The connection is still up: a later frame is read, not refused.
+    assert_eq!(deliver(&mut a, &frame(1, DATA, 0, b"x")), Ok(vec![]));
+    a.late_in_forgotten_gaps()
+}
+
+#[test]
+fn late_data_after_pipelined_refusals_is_ignored_past_the_gap_bound() {
+    // Inside the bound nothing is forgotten; past it the oldest gaps are, and
+    // the late frames for stream 1 are counted.
+    assert_eq!(pipelined_refusals_case(127), 0);
+    let _ = pipelined_refusals_case(128);
+    assert!(pipelined_refusals_case(200) >= 1);
+}
+
+#[test]
+fn a_never_opened_number_inside_the_gap_bound_is_still_a_protocol_error() {
+    // 100 outstanding gaps (3, 5, ... are skipped between opened 1, 7, 13, ...)
+    // is inside the bound of 128: every skipped number still ends the connection.
+    let mut b = ok(Mux::new(Side::Acceptor, &limits()));
+    let opened: Vec<u32> = (0..100u32).map(|k| 1 + 6 * k).collect();
+    for &id in &opened {
+        ok(b.accept(StreamId(id)));
+        ok(b.reset(StreamId(id)));
+        b.flush(&mut Vec::new());
+    }
+    for &id in &opened {
+        assert_eq!(deliver(&mut b, &frame(id, DATA, 0, b"x")), Ok(vec![]));
+    }
+    assert_eq!(b.late_in_forgotten_gaps(), 0);
+    for skipped in [3, 5, 9, 11, 3 + 6 * 98, 5 + 6 * 98] {
+        for wire in all_four_frames(skipped) {
+            let mut probe_b = ok(Mux::new(Side::Acceptor, &limits()));
+            for &id in &opened {
+                ok(probe_b.accept(StreamId(id)));
+                ok(probe_b.reset(StreamId(id)));
+                probe_b.flush(&mut Vec::new());
+            }
+            refused(deliver(&mut probe_b, &wire), &ErrorCode::ProtocolError);
+        }
+    }
+}
+
+#[test]
+fn a_peer_that_makes_gaps_for_ever_never_makes_this_side_forget_an_opened_stream() {
+    let mut b = ok(Mux::new(Side::Acceptor, &limits()));
+    // Opens every third odd number, so each open leaves a gap; 5,000 of them.
+    let opened: Vec<u32> = (0..5_000u32).map(|k| 1 + 6 * k).collect();
+    for &id in &opened {
+        ok(b.accept(StreamId(id)));
+        ok(b.reset(StreamId(id)));
+        b.flush(&mut Vec::new());
+    }
+    // Every opened stream is still known as opened: late frames are ignored.
+    for &id in &opened {
+        assert_eq!(deliver(&mut b, &frame(id, DATA, 0, b"x")), Ok(vec![]));
+    }
+    // The oldest gaps were forgotten, the newest are not.
+    assert!(b.late_in_forgotten_gaps() >= 1);
+    assert_eq!(
+        deliver(&mut b, &frame(3, DATA, 0, b"x")),
+        Ok(vec![]),
+        "the oldest gap is forgotten and ignored as late"
+    );
+    refused(
+        deliver(&mut b, &frame(3 + 6 * 4_998, DATA, 0, b"x")),
+        &ErrorCode::ProtocolError,
+    );
+}

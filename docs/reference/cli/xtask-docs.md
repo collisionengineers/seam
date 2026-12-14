@@ -10,5 +10,5 @@ page and that internal links reach their targets.
 
 ```text
 cargo xtask <task>
-{{#include ../../../xtask/src/docs-help.txt}}
+{{#include docs-help.txt}}
 ```

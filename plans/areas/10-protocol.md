@@ -118,6 +118,12 @@ A request for an object that lives on another node is forwarded over the mesh li
 
 `seam-proto`: types, both framings, codecs, schema export, the error enum, a small typed client and server skeleton (dispatch tables) with no I/O. `xtask schema` writes `docs/reference/protocol/*.json` and the method reference; CI fails if they are stale.
 
+### Added with the completion plan (2026-12-14)
+
+One package splits the direct half of the mesh binding from the relayed half.
+
+**`10/P8a`** is the first use of the attach contract over a real mesh link. It binds pane and agent subscriptions to a direct QUIC link between two static peers, so a client can resume a pane or a thread on another node with the cursor it already holds. It exists because `10/P8` needed the relay fallback (`20/N9`, M5b) and so could not land at M5a. P8 now extends the stream binding that P8a establishes. P8a must not need a coordinator or a relay, and a revoked delegate must stay unable to write over the link.
+
 ## Better because the layers are one
 
 - One attach contract covers a terminal, an agent, a task board and the network map, so a client learns one thing and the desktop app can show all of them at once.
@@ -131,16 +137,17 @@ A request for an object that lives on another node is forwarded over the mesh li
 | P1 (M0) | Base types: IDs, addresses, cursors, error enum, `hello` | base, proto | — | round-trip property tests pass; schema exports |
 | P2 (M0) | Framing on a byte stream with stream multiplexing and credit flow control | proto | P1 | two tasks exchange 1 GB over 16 streams through a 64 KB pipe without deadlock or unbounded memory; fuzz target runs clean for 10 minutes |
 | P3 (M0) | Request/response/notification dispatch, both directions, ordering rule 4, `requires`, limits, the per-connection write scheduler; the idempotency and revision *interface* (a trait the store implements) | proto | P2 | conformance tests: out-of-order responses, unknown methods, unknown required capability, cancelled requests; a peer that stops reading one stream does not delay control; a peer that stops reading everything is closed as `stalled` |
-| P3a (M0) | Idempotency and `expect` wired to the journal | proto, store | `P3`, `11/S2b` | duplicate and conflicting calls behave as rule 5 says across a node kill between sync and reply |
+| P3a (M0) | Idempotency and `expect` wired to the journal | proto, store | `P3`, `11/S2b`, `11/S5` | duplicate and conflicting calls behave as rule 5 says when the process that holds the store is killed between sync and reply and the store is opened again. This is a test of the two libraries: no node exists yet, and the same kill on a running node is `36/Q2`'s |
 | P4 (M0) | Attach machinery: barrier snapshot, per-subscription bounded queue, cursor with incarnation, filters, paged snapshots, reserved control room, `resync` | proto, store | `P3`, `11/S2` | property test over random interleavings of mutation, attach, slow reading, queue overflow, disconnect before `resync` is written, expired and foreign-incarnation cursors: for committed events, the client's folded state always equals the node's, with no event applied twice |
-| P5 (M0) | Transports: unix socket, stdio, child process pipe | proto, sys | P2 | e2e: the same test suite passes over each transport |
+| P5 (M0) | Create `seam-sys` and its README. Transports: unix socket, stdio, child process pipe | proto, sys | P2 | e2e: the same test suite passes over each transport |
 | P5a (M2) | Direct TCP with TLS and local device grants from `20/N2a`; listening is off by default and binds to loopback unless configured | proto, net, node | `P5`, `20/N2a` | the suite passes over it; a client with an unknown or revoked key is refused before `hello`; used by the desktop preview and the phone over a reachable network. Mesh transport and relay binding follow in P8 |
 | P6 (M0) | Schema and reference generation, `xtask schema`, stale check | proto, xtask | P1 | CI job fails on a changed type without regenerated files |
-| P7 (M0) | A test client and a scripted fake node (for client and extension authors) | proto | P3 | used by the first `seam-tui` and `seam-ext` tests |
-| P8 (M5b) | Mesh transport binding (QUIC streams, and the relayed stream fallback from areas/20) and request forwarding with signed delegations | proto, net, node | `P4`, `P5a`, `20/N3`, `20/N9` | e2e over a direct link and over the relay with UDP blocked: attach from node A to a pane on node B, kill the link, reattach with the cursor, no committed event missing; a retried mutation commits once; a forged or replayed delegation is refused |
-| P9 (M7) | Compatibility suite: last released client against current node and the reverse | tests | — | runs in CI from the first tagged release |
+| 10/P7 (M0) | Test client, scripted fake node and independently replayable transcript for first TUI and extension tests · 3 days | proto | 10/P3 | Used by the first `seam-tui` and `seam-ext` tests. A missing reply, reordered mutation, stalled stream or false success fails before the first real client exists. |
+| 10/P8 (M5b) | Extend P8a’s direct QUIC stream binding with the relayed stream fallback from area 20 (`20/N9`) and request forwarding with signed delegations · 2 days | proto, net, node | 10/P4, 10/P5a, 20/N3, 20/N9, 10/P8a | E2e over a direct link and over the relay with UDP blocked, attach from node A to a pane on node B, kill the link, reattach with the cursor, no committed event missing. A retried mutation commits once. A forged or replayed delegation is refused. Run the direct suite unchanged through the relay with UDP blocked. Revoke access between path change and reattach. No grant widening. |
+| 10/P8a (M5a) | Direct binding of pane and agent subscriptions for static peers · 2 days | proto, net, node | 20/N4, 10/P5a, 11/S21, 13/T17 | Over a real direct link resume a pane and a thread. A revoked delegate cannot write. Drop a receipt, reconnect and observe one committed input. No coordinator or relay. |
+| 10/P9 (M5a) | Check compatibility in both directions from the first signed pair of client and node builds · 2 days | tests, proto, xtask | 36/Q15, 12/M14 | Runs in CI from the first tagged release. Before the first tag use two staged versioned artifacts. Exercise attach, omitted capabilities, approval, disconnect and incompatible mutation refusal. Replace the baseline with the last signed build once available. |
 
-P1 to P4 are milestone M0 and are reviewed by both reviewers before anything else is built on them. P5a first connects paired clients directly over an already reachable address in M2. P8 binds the mesh and relay in M5b. P9 starts with the first tagged release at the end of M7.
+P1 to P4 are milestone M0 and are reviewed by both reviewers before anything else is built on them. P5a first connects paired clients directly over an already reachable address in M2. In M5a, P8a binds subscriptions over a direct link and P9 checks compatibility in both directions with two staged, signed versions. P8 adds relay fallback in M5b. P9 switches to the last signed release as its baseline once there is a tag.
 
 ## Tests
 

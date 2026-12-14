@@ -6,29 +6,41 @@ The plans are in [plans/](plans/README.md); [06 · How the build is run](plans/0
 
 ## The unit of work
 
-One work package is one issue and one pull request.
+One work package is one issue and one pull request. The track's lead may put two or three adjacent
+rows of one crate into one pull request when together they are at most three days; each row's done
+test is kept and named individually.
 
 1. Your track's lead assigns the issue. Do not start it while an issue it needs is open, unless the
    plan says it builds against an interface. A package bigger than three days of work is split first.
 2. Work in your own worktree on a branch `area/package-short-name` (`11/s2-committer`).
 3. Open a **draft** pull request early, with "Closes #n", what was built, how it was tested and what
    is knowingly left out.
-4. The checks are green, locally and on GitHub, before any review is asked for.
+4. The checks are green, locally and on GitHub, before any review is asked for. Nobody narrows
+   `cargo xtask check` to a subset of crates. A red nightly stops its track until fixed.
 5. Two reviews in parallel, one by a GLM model and one by a GPT model. Neither sees the other first.
-   Each reads the diff, the issue and the plan section, runs the tests, and writes its findings on
-   the pull request as review comments.
+   Each gets the diff, the issue, the plan section and the record of the checks, and no summary or
+   suggested verdict from anyone. A track holds at most two green heads waiting for review. Each
+   runs the tests in its own checkout of the same head and writes its findings on the pull request
+   as review comments.
 6. The author fixes or answers each finding.
-7. Final review by Opus (Fable only if the owner names it): the diff as it now stands, both reviews,
-   how each finding was closed, and the package's own "done" test. It approves or sends it back.
+7. Final review by Opus (Fable only if the owner names it), of one pull request at a time: the diff
+   as it now stands, both reviews, how each finding was closed, and the package's own "done" test.
+   It approves or sends it back. The branch contains the current `main` (by a rebase or by merging
+   `main`) and is checked again before this review, never after approval: the first-round reviews
+   keep the head they read, and a head that changes after the final approval voids it.
 8. Only after that approval the track's lead squash-merges. Never the author, and never in a
-   checkout that running agents use.
+   checkout that running agents use. Work that the lead itself wrote is merged by the lead after a GPT
+   Astra or a Gemini Neon reviewer has read the exact head and approved it; that read is added to
+   the reviews above and replaces none of them.
 
 The state of review is a label: `review:glm`, `review:gpt`, `review:final`.
 
 Rules that keep it honest:
 
-- The author's model family is never one of its own reviewers: a third family stands in. Opus does
-  not write code it will be the final reviewer of.
+- The author's model family is never one of its own first-round reviewers: a third family stands in,
+  which the lead names (a Gemini model first, as for a blocked slot) when the author's family is one
+  of the two named reviewer families. The final reviewer is never the model that wrote the work
+  (Opus does not write what it finally reviews, nor Fable what it finally reviews).
 - A blocked reviewer is replaced by a Gemini model. A GLM or GPT reviewer is blocked when its slot
   was started on the pull request twice and both attempts failed for a reason on the provider's
   side: a refusal by its safety filter, an outage or a usage limit. A slot that was never started,
@@ -36,17 +48,32 @@ Rules that keep it honest:
   (`review:glm` or `review:gpt`), and its review's first line says that it stands in, and for which
   reviewer. The pull request records the slot, the provider's message from each attempt, and the
   stand-in's model. The two reviews are of two different families, neither the author's: a Gemini
-  model never stands in on a pull request that a Gemini model wrote, and never fills both slots.
-  When no such pair can be formed (a Gemini author with a blocked reviewer, or both reviewers
-  blocked), the pull request waits and the owner is told.
+  model never stands in on a pull request, or a part of one, that a Gemini model wrote, and never
+  fills both slots. When no such pair can be formed (a Gemini author with a blocked reviewer, or both
+  reviewers blocked), the pull request waits and the owner is told.
+- A pull request with authors of several families is reviewed part by part, and its description
+  names the parts, who wrote each and who reviews each. Each part gets two reviews by two different
+  families other than its author's. A Gemini model may fill one of those slots when it did not write
+  that part, never both. When no such pair exists for a part, the pull request waits and the owner
+  is told. The final review reads the whole.
 - A reviewer reports and does not fix. A finding names a file and line and, if it claims a bug, the
-  input that shows it.
+  input that shows it. Reviewers check that a state-changing test would fail on a canned success and
+  that a read-only test asserts output against stored state. They reject assertion-weak tests
+  (`is_ok()`, `!is_empty()`, mock-only node servers used to close a package) and check that a
+  runtime feature is driven through its public entry point.
 - A finding is closed by a change, by a test that shows it does not apply, or by the lead's ruling
   with the reason written down. "Won't fix" without a reason is not an answer.
 - At most two rounds between author and reviewer, then the lead rules. A ruling that changes a plan
   is written into the plan in the same pull request.
 - A pull request that closes a gate is reviewed adversarially by both reviewers, and the owner is told.
 - Something found while building becomes a new issue, not a silent fix in an unrelated pull request.
+- A required check that was skipped, or ran no test, has not passed. Nobody waives a stub or an unmet "done"
+  test as scaffolding: narrowing a package is the lead's ruling, written into the plan in the same
+  pull request. Protected workflow gates expose no caller-supplied input or flag that bypasses a
+  required check receipt or review step.
+- A pull request that fixes a bug or a failed gate adds a test that fails before the fix and passes
+  on it: `cargo xtask check` runs it on the present head, the author shows it failing on the prior
+  head in the pull request, and the final reviewer runs that proof again.
 - A pull request that adds a command, a setting or a protocol method without its page and its
   generated reference does not pass the checks.
 
@@ -81,7 +108,15 @@ From [02](plans/02-repo-and-toolchain.md#rules-for-code), which also says how to
 - One error type per crate, `thiserror` style; protocol errors have stable codes. `anyhow`-style
   catch-alls only in the binary and `xtask`.
 - No blocking in async code; file and process work goes through `seam-sys`.
-- A panic is a bug.
+- A panic is a bug. `clippy::todo` and `clippy::unimplemented` are workspace lints, and unexplained
+  crate-wide `#![allow(dead_code)]`, `#![allow(unused_*)]` or `#![allow(missing_docs)]` in non-test
+  crates fail `cargo xtask check`.
+- No caller-supplied caller-identity or self-approval field in a protocol or MCP input schema. No
+  committed file carries an absolute home-directory path with a user name. Only `seam-store` writes
+  the journal and store files, and production crates never substitute an in-memory audit store for
+  the durable audit.
+- Every `.rs` file belongs to a compiled workspace member, and an `#[ignore]` names its issue
+  (`#[ignore = "issue #N: <reason>"]`). No hand-crafted `.git/` fixtures in tests.
 - `rustfmt` decides formatting.
 - A crate is created when its track starts. Each has a `README.md`: what it is for, what it must
   never depend on, where its tests are.
@@ -103,6 +138,7 @@ From [02](plans/02-repo-and-toolchain.md#rules-for-code), which also says how to
 
 ## Outward actions
 
-You may push your branch and open pull requests in this repository. You may not merge your own work,
+You may push your branch and open pull requests in this repository. You may not merge your own work
+(the lead's own work is the one exception, as step 8 of the unit of work says),
 publish releases, change repository settings, add secrets or collaborators, or touch other
 repositories: those are the owner's.

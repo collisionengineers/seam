@@ -1,12 +1,14 @@
 # Seam: the plan set
 
-Plans for one Rust system that is an agent harness, a terminal multiplexer, a private network between machines, an ssh server and client, and a desktop app, built as one thing. Nothing of the new system is built yet: these are plans, reviewed three times by other models, with the proofs they still need named as gates and spikes. Nothing has been installed on any machine.
+Plans for one Rust system that is an agent harness, a terminal multiplexer, a private network between machines, an ssh server and client, and a desktop app, built as one thing. M0 has started: the repository, the toolchain and the first packages are merged, and [07-completion](07-completion.md) says which. The rest is plans, reviewed three times by other models, with the proofs they still need named as gates and spikes.
+
+**Completion plan (2026-12-14).** The plans now run to the full completion of Seam: 653 work packages in 28 feature areas and the build packages of 02 and 03, each with a milestone, what it needs and a check, and no cycle among them (`cargo xtask check` verifies it). [07-completion](07-completion.md) lists every one in order with what is built marked. Five areas were added after the owner's own agent mcode and the earlier Scafforge were examined: missions and evidence, context and memory, project secrets, qualification and release, the editor bridge. What was taken and what was refused is in [05](05-decisions.md#ideas-taken-from-mcode).
 
 **Status of the plan set (2026-12-05):** every blocker raised in review has a change in the plans; whether each change closes it is recorded in `reviews/terra-04-closure.md`. "Planned" below never means "proven": the gates in [04](04-roadmap.md) are where the design is tested first.
 
 **The name.** The system is called **Seam** since 2026-12-05 (before that, tmc-harness). In these plans `seam` is the new system and `tmc` is today's tmux-controller or the alias kept for it. The research notes, reviews and partner notes were written before the name and still say `tmc` for both; they also name the folder `tmc-harness/`, which became this repository on 2026-12-06.
 
-**The owner's answers.** All sixteen questions were answered on 2026-12-05: five more on 2026-12-06, when M0 started, and on 2026-12-07 five about the build process (N35 to N39), four about worktrees (N30 to N33) and five about artifacts (N25 to N29): see [05](05-decisions.md). They added a build procedure ([06](06-build-process.md)) and two areas ([27](areas/27-agent-collaboration.md), [28](areas/28-android-app.md)); these three, [area 29](areas/29-mcp.md), the plan changes of 2026-12-06, and [area 30](areas/30-history-and-automation.md) have not been through the reviewers of the original plan set. On 2026-12-07 the owner decided, among others, N15 to N24 ([05](05-decisions.md#answered-on-2026-12-07)): work tracking and shared context became [area 31](areas/31-work-and-context.md), M3 was split into M3a and M3b, and phone push moved to M5. The current owner questions are N6 to N14 in [05](05-decisions.md#open-now).
+**The owner's answers.** All sixteen questions were answered on 2026-12-05: five more on 2026-12-06, when M0 started, and on 2026-12-07 five about the build process (N35 to N39), four about worktrees (N30 to N33) and five about artifacts (N25 to N29): see [05](05-decisions.md). They added a build procedure ([06](06-build-process.md)) and two areas ([27](areas/27-agent-collaboration.md), [28](areas/28-android-app.md)); these three, [area 29](areas/29-mcp.md), the plan changes of 2026-12-06, and [area 30](areas/30-history-and-automation.md) have not been through the reviewers of the original plan set. On 2026-12-07 the owner decided, among others, N15 to N24 ([05](05-decisions.md#answered-on-2026-12-07)): work tracking and shared context became [area 31](areas/31-work-and-context.md), M3 was split into M3a and M3b, and phone push moved to M5. On 2026-12-14 the owner answered N40 to N44 about the completion plan ([05](05-decisions.md#answered-on-2026-12-14)). The current owner questions are N6 to N14 and N45 to N52 in [05](05-decisions.md#open-now).
 
 **If you read four files:** [00-vision](00-vision.md) (what it is and what becomes possible), [areas/26](areas/26-interaction-design.md) (what using it is like), [04-roadmap](04-roadmap.md) (the order, and what is usable at each step), [05-decisions](05-decisions.md) (the owner's answers and current questions).
 
@@ -17,11 +19,12 @@ Plans for one Rust system that is an agent harness, a terminal multiplexer, a pr
 | [BRIEF.md](BRIEF.md) | The owner's requirements as given, numbered. Every plan answers to this. |
 | [00-vision.md](00-vision.md) | The words we use, the principles, thirty things that become possible when the layers are one, and what we will not build. |
 | [01-architecture.md](01-architecture.md) | The shape: one node process per machine, three kinds of pane, one protocol, one journal with one committer, the trusted base and the sandbox, the holder, the crates. Revision 3; its last two sections list what each review changed. |
-| [02-repo-and-toolchain.md](02-repo-and-toolchain.md) | The repository layout, what this machine has and lacks (Rust is not installed), dependency policy, code rules, tests, performance targets, CI. |
+| [02-repo-and-toolchain.md](02-repo-and-toolchain.md) | The repository layout, what the build machines have and lack, dependency policy, code rules, tests, performance targets, CI. |
 | [03-documentation.md](03-documentation.md) | How everything is documented for people, for agents and for builders; what is generated; pages per feature area. |
 | [04-roadmap.md](04-roadmap.md) | Milestones M0 to M8 (M3 split into M3a and M3b), the three gates (commit, link, confinement), spikes, tracks, risks, what to cut first, the first two weeks. |
-| [05-decisions.md](05-decisions.md) | The owner's answers (2026-12-05, 2026-12-06 and 2026-12-07) and the decisions that come back with a result; decisions taken and who argued what; what spikes will decide. |
+| [05-decisions.md](05-decisions.md) | The owner's answers (2026-12-05, 2026-12-06, 2026-12-07 and 2026-12-14) and the decisions that come back with a result; decisions taken and who argued what; what spikes will decide. |
 | [06-build-process.md](06-build-process.md) | How the build is run: one issue and one pull request per work package, GLM and GPT reviews, Opus as the final reviewer, the machines. |
+| [07-completion.md](07-completion.md) | Every package, by milestone and in the order of what it needs, with what is merged and what is in review. What "complete" means and how long it may take. Made from the area tables. |
 
 ## Package tables and milestone lists
 
@@ -42,6 +45,8 @@ area file. For a mirror, the row in its own area defines the package. The
 mirror repeats the milestone and needs. Only when there is no file for that area, use one
 definition with the full ID, as area 18 does for `02/B1`.
 
+The `Needs` column must cover every package whose work the row’s test uses,
+either directly or through the needs of the listed packages.
 Write each package needed as an ID in a comma-separated list. Use `—` for an
 empty list. Spell out each ID in a range. Put conditions, owner decisions and
 fixture descriptions in the package or done-test text. If a package builds
@@ -89,6 +94,11 @@ Each file has the same sections: scope (version 1, later, never), design, what i
 | [30](areas/30-history-and-automation.md) | Rewind and fork, speculative runs, reactive rules | store, node, team, safety, client | M3b exact undo and thread history, M6 rules, M7 coarse checkpoints, fork and speculation, M8 depth | plan-update (not yet reviewed) |
 | [31](areas/31-work-and-context.md) | Work and context: boards, tickets with checklists, a message board, questions, attached files and images, one "needs you" list; for any project | team, proto, store, node, tools, client, tui | M2 (`ask`, `todo`), M3a first slice and core, M4 guests, phone, export, M5 replicas and a sleeping home, M6 desktop | plan-tracking, from a design by opus (two review rounds) |
 | [32](areas/32-artifacts.md) | Artifacts: pages, reports, images and notes that agents make for the operator; questions answered in Seam and sent once; a read-only preview in the system browser; "on any PC" | proto, base, store, tools, safety, node, team, client, tui, preview, sys | M2 (`14/A12`), M3a terminal, M4 phone, M5b any PC, M6 desktop | plan-artifacts (not yet reviewed) |
+| [33](areas/33-missions-and-evidence.md) | Missions and evidence: an outcome and its proof agreed with a person, checks the worker cannot shape, records of what ran, selective reuse when something changes, on the workflow runner of 18 | team, node, safety, store, tools | M3a to M7, M8 | astra (reviewed in the completion plan) |
+| [34](areas/34-context-and-memory.md) | Context and memory: one compiler for every model request that can explain what it put in and left out, revocable sources, lessons as board posts a person accepts, export and forget | agent, store, team, node | M2 to M7, M8 | astra (reviewed in the completion plan) |
+| [35](areas/35-project-secrets.md) | Project secrets: a vault in the node, `.env` denied to agents, protected and fixture classes, use without showing the value to a model, scrubbing before anything is kept or sent | safety, sys, node, store, tools | M2 core, M3a to M7 | carbon, on astra's packages (reviewed in the completion plan) |
+| [36](areas/36-qualification-release-support.md) | Qualification, release and support: controls that must fail, soak and field tests, signed releases and updates, the support bundle, the one decision that version 1 is complete; and the package rows of 02 and 03 | xtask, seam, node | M0 to M7, M8 | glm, on astra's packages (reviewed in the completion plan) |
+| [37](areas/37-editor-bridge.md) | The editor bridge: boards, overlaps, approvals and threads in an editor, as a thin overlay beside the project's own language server | client, seam, xtask | M6, M8 | carbon (reviewed in the completion plan) |
 
 Requirement to plan, for checking nothing was dropped. "Where" means where it is planned; what proves it is the tests and gates named there:
 
@@ -133,6 +143,10 @@ Requirement to plan, for checking nothing was dropped. "Where" means where it is
 | 32. Tickets and tasks for agents and operator, a message board, attached files, notes and images as shared context; Kanmer's concepts with less process | [31](areas/31-work-and-context.md): `31/A1` to `A10` for the first slice, `14/A12` (`ask`, `todo`), `27/K1a` (attachments), `15/L25` (images). Design: [research/work-tracking-design.md](research/work-tracking-design.md). N15 to N24 in [05](05-decisions.md#answered-on-2026-12-07) |
 | 33. Artifacts for the operator, and the answers coming back | [32](areas/32-artifacts.md): `32/A1a` to `32/A4` for publish, read, answer and send, the card and panel, *Paste answers*, the read-only preview and the M3a scenario. `14/A12` is the one `ask` they use, answered by its save and send method. `28/R12` (with `28/R5b`) the phone, `20/N17` the artifacts grant, `32/A5` shares, `22/D13` the desktop card. The owner's answers are N25 to N29 in [05](05-decisions.md#answered-on-2026-12-07). |
 | 34. Worktree management is key, and so is general agent orchestration | [18](areas/18-orchestration.md#worktrees-review-checkouts-and-build-space): `18/W0`, `W1a`, `W1b`, `W1c`, `W2a`, `W2b`, `W2c`, `W2d`, `W2e`, `W3a`, `W3b`, `W3c`, `W4`, `W5`, `W6` and `02/B1`, from the proposal in [research/worktree-lifecycle-design](research/worktree-lifecycle-design.md); `27/K4` (blind review barrier); [05](05-decisions.md) N30 to N33. General orchestration: `18/T1` to `T21` |
+| 35. Take what is good in mcode | [05](05-decisions.md#ideas-taken-from-mcode): 24 ideas taken, with their packages, and what was refused and why. Notes: `research/mcode-*.md`. Owner's question N49 on porting code |
+| 36. Look at Scafforge too | [05](05-decisions.md#what-scafforge-and-mcode-taught): what went wrong, why, and the rule or package that prevents it. The rules a machine enforces are in [02](02-repo-and-toolchain.md#tests) and [06](06-build-process.md); `02/B8`, `02/B10`, `02/B11`, `36/Q1` build them. Notes: `research/scafforge-*.md` |
+| 37. A local secrets manager | [35](areas/35-project-secrets.md): `35/S1` to `35/S25`. Decisions 45 to 49 in [05](05-decisions.md#decided-in-this-plan) |
+| 38. Plan every task to full completion, then build | [07](07-completion.md): 653 packages in order, with their state. [04](04-roadmap.md) for milestones and exits, `36/Q20` for the decision that version 1 is complete. The build goes on under [06](06-build-process.md) (N43) |
 
 ## How this was made
 

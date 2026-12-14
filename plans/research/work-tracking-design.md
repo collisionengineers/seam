@@ -6,9 +6,9 @@ This is a feature of Seam **the product**, for any operator running agents on an
 
 **Inputs:**
 - my reading of Kanmer and of Seam's plans at `889a453`;
-- the phase 1 reports in `/home/rowan/seam-material/phase1/`: `kanmer-inventory.md`, `tracking-today.md`, `plans-coverage.md`, `worktrees-orchestration-v2.md`, `artifacts-research.md`, `design-artifacts.md`, `status-assessment.md`.
+- the phase 1 reports in `~/seam-material/phase1/`: `kanmer-inventory.md`, `tracking-today.md`, `plans-coverage.md`, `worktrees-orchestration-v2.md`, `artifacts-research.md`, `design-artifacts.md`, `status-assessment.md`.
 
-Paths are relative to `/home/rowan/seam` unless they start with `phase1/`.
+Paths are relative to `~/seam` unless they start with `phase1/`.
 
 ---
 

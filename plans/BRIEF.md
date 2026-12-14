@@ -55,6 +55,16 @@ Added on 2026-12-07:
 
 34. **Worktree management is key, and so is general agent orchestration**: "Hopefully we have some good worktree management planned/intended for seam, if not, we need to examine that, as its key. General agent orchestration and such is also important to have planned." Worktree management is a feature of Seam for any Git project, and its first test is the failure of 2026-12-06: after a day of a twelve-agent team 23 worktrees stood on one machine and 4 on another, 15 of them detached review checkouts, nothing recorded which were safe to delete, two held work that was on no remote, and build output filled the disk.
 
+Added on 2026-12-14:
+
+35. **Take what is good in mcode**: "a rust coding agent with some interesting concepts. I wanted to try and integrate parts of this into our project too." mcode is the owner's own Rust coding agent. It was examined in full by three planners ([astra](research/mcode-astra.md), [carbon](research/mcode-carbon.md), [glm](research/mcode-glm.md)). What Seam takes from it, and what it does not, is in [05](05-decisions.md#ideas-taken-from-mcode).
+
+36. **Look at Scafforge too**: "this one was what mcode was initially built under but theres many iterations of it / issues". Scafforge is the owner's earlier system for running agents on a project, in seven repositories. The three notes ([astra](research/scafforge-astra.md), [carbon](research/scafforge-carbon.md), [glm](research/scafforge-glm.md)) say why its iterations failed. What Seam must not repeat is in [05](05-decisions.md#what-scafforge-and-mcode-taught) and is enforced by the rules of [06](06-build-process.md).
+
+37. **A local secrets manager**: "built in local secrets manager maybe?" The owner asked this when the examination found that nothing in the plan stopped an agent from reading a project's `.env` and sending it to a model provider. Planned in [areas/35](areas/35-project-secrets.md).
+
+38. **Plan every task to the full completion of Seam, then build it**: "plan out tasks until full completion of the seam project, including any new additions or improvements", as "the ultimate agent harness, no effort spared on complexity, including full use of all our other ideas and features including the shared "tmux" server, the built in ssh control, sharing context, files, tasks, the mcp tools and the harness and everything else working together." Then: "start the build as well once the plan is done also years is fine". The whole list, in order, with what is done marked, is [07 · Completion](07-completion.md). The additions are areas [33](areas/33-missions-and-evidence.md) to [37](areas/37-editor-bridge.md). No package is cut or put off for the calendar's sake.
+
 ## Where things are
 
 | Path (from `tmc-harness/`) | What |
@@ -62,6 +72,8 @@ Added on 2026-12-07:
 | `references/pi` | pi, the coding agent (TypeScript). Style model. |
 | `references/oh-my-pi` | oh-my-pi, a fork of pi with Rust parts (cloned 2026-12-05). Notes in `research/oh-my-pi.md`. |
 | `references/opencode` | opencode (cloned 2026-12-06). Notes in `research/opencode.md`. |
+| `references/mcode` | mcode, the owner's Rust coding agent (copied 2026-12-14). Notes in `research/mcode-*.md`. |
+| `references/scafforge` | Scafforge, seven repositories (copied 2026-12-14). Notes in `research/scafforge-*.md`. |
 | `references/codex` | OpenAI Codex CLI (`codex-rs/` is the Rust workspace; see `app-server*`, `core`, `exec-server`, `tui`). |
 | `references/tmux` | tmux (C). |
 | `references/openssh-portable` | OpenSSH (C). `PROTOCOL*` files describe the protocol extensions. |

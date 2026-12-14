@@ -135,23 +135,25 @@ One Cargo workspace. This is the target; a crate is created when its track start
 | `seam-agent` | threads, loop, queues, compaction, tool and broker traits, context | llm, proto | M0 |
 | `seam-tools` | built-in tools | agent | M2 (after the broker and baseline sandbox) |
 | `seam-node` | bus, supervisor, front, broker, node action handlers, wiring | the node-side crates | M0 |
-| `seam-client` | connection, mirrors of node state, view models, menus and action bindings for both UIs | proto | M0 |
+| `seam-client` | connection, mirrors of node state, view models, menus and action bindings for both UIs | proto | M1 (created by `13/T1`) |
 | `seam-config` | configuration types, layers, origins, schema | base | M2 |
-| `seam-tui` | terminal client | client, vt | M1 |
-| `seam-preview` | the read-only preview of an artifact: a loopback HTTP server that gives one version of one artifact to the system browser, with a fixed header set. Client side, used by `seam-tui` and `seam-desktop`, never by the node. It ships no HTML or script of its own ([areas/32](areas/32-artifacts.md)) | proto, sys | M3 |
+| `seam-tui` | terminal client | client, vt | M1 (created by `13/T3`) |
+| `seam-preview` | the read-only preview of an artifact: a loopback HTTP server that gives one version of one artifact to the system browser, with a fixed header set. Client side, used by `seam-tui` and `seam-desktop`, never by the node. It ships no HTML or script of its own ([areas/32](areas/32-artifacts.md)) | proto, sys | M3a |
 | `seam` | the binary and every command | node, tui | M0 |
 | `seam-safety` | the cut of a child's capability set and the effective grant only the cut can produce (the data types are `seam-proto`'s), rules, broker implementation, approvals, budgets, audit | proto, sys | M0 (capability type), M2 |
 | `seam-team` | teams, mail, tasks, jobs, workflows, profiles, team tools; boards, tickets and posts | agent, safety | M3a (created by `31/A1`) |
 | `seam-ext` | extension host | proto, sys | M3b |
 | `seam-ext-sdk` | what an extension author depends on | proto | M3b |
-| `seam-mcp` | both MCP wire directions, versioning, transports and extensions; node ports for broker, secrets and journal | base | M3b (client), M4 (server) |
-| `seam-guest` | vendor adapters, structured bridges and legacy MCP manifests | mux, team | M4 |
-| `seam-net` | keys, links, path layer, relay client, forwards | base, proto | M5 (spike in M1) |
-| `seam-coord` | coordinator and relay services | net | M5 |
-| `seam-desktop` | desktop app | client, vt, net | M6 (spike in M1) |
+| `seam-mcp` | both MCP wire directions, versioning, transports and extensions; node ports for broker, secrets and journal | base | M2 (comparison interface spike, created by `29/MC1`), M3b (client), M4 (server) |
+| `seam-guest` | vendor adapters, structured bridges and legacy MCP manifests | mux (from M1), team (from M3a) | M0 (shared manifest types, created by `19/G20`; the two dependencies are the target and are added when those crates exist), M4 (production adapters) |
+| `seam-net` | keys, links, path layer, relay client, forwards | base, proto | M0 (spike, created by `20/N0`), M5 |
+| `seam-coord` | coordinator and relay services | net | M5b (created by `20/N6`) |
+| `seam-desktop` | desktop app | client, vt, net | M2 (pairing preview, created by `22/D5`), M6 |
 | `seam-mobile` | Android app ([areas/28](areas/28-android-app.md)) | client, vt, net | M4 first version (the cutover's project) |
 | `seam-ssh` | the `ssh` program as a pipe (M5); ssh client and server (M7) | base, sys | M5 |
 | `xtask` | developer tasks | — | M0 |
+| `tests` | the root test package: end-to-end, corpus, interop and network suites. A test-only workspace member, never built into a binary | the crates under test | M1 (`12/M14` creates it) |
+| `benches` | the root benchmark package. A test-only workspace member | the crates under test | M1 (`12/M15` creates it) |
 
 Rules: `seam-proto` does no I/O. Client crates never depend on node-side crates. `seam-agent` depends on traits for the journal and the broker, not on the store or the node, so `seam exec` and tests can host it. `seam-vt` and `seam-llm` are usable alone.
 

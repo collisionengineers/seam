@@ -158,6 +158,7 @@ fn v11_scrubs_environment_title_override() {
     );
     let html = fs::read_to_string(book.root.join("target/book/html/index.html")).unwrap();
     assert!(!html.contains("Injected"));
+    assert!(html.contains("<title>Start - Seam</title>"));
 }
 
 #[test]

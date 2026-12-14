@@ -2,7 +2,7 @@
 resolver = "3"
 # Only the crates that exist: a crate is created when its track starts
 # (plans/05-decisions.md, decision 18).
-members = ["crates/seam-base", "crates/seam-llm", "crates/seam-proto", "crates/seam-safety", "crates/seam-store", "crates/seam-vt", "xtask"]
+members = ["crates/seam-agent", "crates/seam-base", "crates/seam-llm", "crates/seam-proto", "crates/seam-safety", "crates/seam-store", "crates/seam-vt", "xtask"]
 
 [workspace.package]
 version = "0.0.0"

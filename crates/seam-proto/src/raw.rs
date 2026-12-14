@@ -43,6 +43,11 @@ impl RawJson {
         RawValue::from_string(text).map(Self)
     }
 
+    /// Takes a value `serde_json` has just captured as its text.
+    pub(crate) fn from_raw(raw: Box<RawValue>) -> Self {
+        Self(raw)
+    }
+
     /// The text.
     #[must_use]
     pub fn get(&self) -> &str {

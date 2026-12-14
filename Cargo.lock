@@ -396,6 +396,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "seam-agent"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "seam-agent",
+ "seam-base",
+ "seam-proto",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "seam-base"
 version = "0.0.0"
 dependencies = [
@@ -424,6 +437,7 @@ name = "seam-proto"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "regex",
  "schemars",
  "seam-base",
  "serde",
@@ -654,13 +668,13 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "html5gum",
+ "percent-encoding",
  "proc-macro2",
+ "pulldown-cmark",
  "serde",
  "serde_json",
  "syn",
- "html5gum",
- "percent-encoding",
- "pulldown-cmark",
  "tempfile",
 ]
 

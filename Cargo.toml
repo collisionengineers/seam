@@ -27,6 +27,7 @@ serde_json = { version = "=1.0.157", features = ["float_roundtrip", "raw_value"]
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
 tokio = { version = "=1.54.1", default-features = false }
+unicode-segmentation = "=1.13.3"
 unicode-width = "=0.2.3"
 
 [workspace.lints.rust]

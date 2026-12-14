@@ -6,11 +6,14 @@ Developer tasks of the Seam workspace.
 
 Usage: cargo xtask <task>
 
-  doctor              check this machine against what building Seam needs
-  setup               install the pinned cargo tools and write .cargo/local.toml; never uses sudo
-  check [--fast]      run what CI runs; --fast skips the documentation build and cargo-deny
+  doctor          check this machine against what building Seam needs
+  setup           install the pinned cargo tools and write .cargo/local.toml; never uses sudo
+  check [--fast]  run what CI runs; --fast skips the documentation build and cargo-deny
+  fuzz [--target NAME] [--seconds N] [--seed N]
+                  run each fuzz target for a positive number of seconds (600): proto, vt_parser
   capacity [--smoke]  measure build capacity; --smoke runs stand-in builds
   help --markdown     print the generated command and settings reference
+  docs            build the documentation book and check its internal links
 ```
 
 ## Build settings

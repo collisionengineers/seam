@@ -21,7 +21,7 @@ always linked for the host, with the system's `cc`. A task that later needs such
 optional dependency behind a feature that the alias turns off. `tests/bare_machine.rs` fails if this
 is broken.
 
-See the [build capacity guide](../docs/guides/build-capacity.md) and [generated command reference](../docs/reference/xtask.md).
+See the [build capacity guide](../docs/src/guides/build-capacity.md) and [generated command reference](../docs/src/reference/cli/xtask.md).
 
 Tests: beside the code in `src/`; `tests/bare_machine.rs` runs the bootstrap with no compiler on
 `PATH`.

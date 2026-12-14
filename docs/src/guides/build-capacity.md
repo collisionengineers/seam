@@ -18,7 +18,7 @@ slot when its xtask process exits. Keep the lock files in place.
 The lock applies to builds started by xtask, including the compile, test
 and rustdoc steps of `xtask check` and tool installation in `xtask setup`.
 Bare Cargo bypasses it, including the outer Cargo invocation that compiles
-xtask itself. Follow the machine rule in [AGENTS.md](../../AGENTS.md) for direct
+xtask itself. Follow the machine rule in `AGENTS.md` for direct
 Cargo. A slot tracks the xtask process. Seam’s later command admission in
 area 18 owns process-tree tracking and memory limits.
 
@@ -39,7 +39,7 @@ memory readings are synthetic.
 
 For a real run, first prime the dependency downloads with a normal
 `cargo xtask check`. When the host is quiet, run `cargo xtask capacity`
-with the Cargo convention in [AGENTS.md](../../AGENTS.md). The probe
+with the Cargo convention in `AGENTS.md`. The probe
 holds the account’s xtask pool exclusively. Its own pool admits independent
 copies of the current tracked workspace and local Cargo configuration.
 Each invokes `cargo build --workspace --all-targets --locked --offline --quiet`,
@@ -61,6 +61,6 @@ additional 25% margin on projected build memory. It aborts its build groups
 if it reaches the reserve or sees swap-out. The recommendation is the
 highest concurrency to complete both rounds within the reserve. Record
 both hosts’ tables and recommendations in the
-[toolchain plan](../../plans/02-repo-and-toolchain.md#build-capacity-02b1).
+toolchain plan, section 02/B1.
 
-[Generated xtask reference](../reference/xtask.md)
+[Generated xtask reference](../reference/cli/xtask.md)

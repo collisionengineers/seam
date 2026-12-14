@@ -7,10 +7,10 @@ Read `plans/tasks/completion-common.md` first, then `plans/README.md`, `plans/00
 | | |
 |---|---|
 | Crates | `mcode-cli`, `mcode-tui`, `mcode-ide`, and `vscode-extension/`, `tests/`, `benches/`, `packaging/`, `scripts/` |
-| Specs (`/home/rowan/mcode/specs/`) | 02, 03, 12, 13, 16, 17 |
+| Specs (`~/mcode/specs/`) | 02, 03, 12, 13, 16, 17 |
 | Also | the process layer mcode was built with: `.opencode/` (agents, tools, skills, commands, plugins, `state/`), `tickets/` (`manifest.json`, `BOARD.md`), `docs/process/`, `docs/AGENT-DELEGATION.md`, `START-HERE.md`, `diagnosis/`, `.scafforge-audit/`, `stubsandtodosmcode.md`, `CHANGELOG.md`, and `mcodelog1.md` (a 700 KB session log: sample it, do not read it whole) |
 
-Everyone may skim `/home/rowan/mcode/README.md`, `AGENTS.md`, `docs/spec/CANONICAL-BRIEF.md`, `docs/architecture/` and `specs/01-architecture-overview.md` for the whole picture. The other two slices belong to the other planners; you need not map them.
+Everyone may skim `~/mcode/README.md`, `AGENTS.md`, `docs/spec/CANONICAL-BRIEF.md`, `docs/architecture/` and `specs/01-architecture-overview.md` for the whole picture. The other two slices belong to the other planners; you need not map them.
 
 ## Seam's side
 

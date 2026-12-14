@@ -191,7 +191,7 @@ These packages harden the store at its edges, join attach to the recovery table,
 | 11/S17 (M0) | Use a typed CommitResult at the durable commit boundary (#83) · 1 day | store | 11/S2b | Same-key replay returns the first typed outcome. Wrong payload, conflict and failed sync cannot look committed. |
 | 11/S18 (M0) | Validate raw payloads before recording or projecting them (#84) · 2 days | store | 11/S17 | Decode legacy records, refuse an invalid payload before staging and prevent a malformed field from changing the projection. |
 | 11/S21 (M2) | Join attach on pane, inbox, grants and attempt after a drain or crash · 3 days | node, client | 14/A9, 17/F5, 23/V3, 11/S6, 11/S12, 13/T16 | Attach during an approval and a resize on separate windows. Kill after answering and restore a slow subscriber. Exactly one current screen, attempt and answer without exposing another draft. |
-| 11/S24 (M2) | Authenticated status and bounded audit observations · 2 days | node, store | 17/F10, 11/S5, 35/S9 | Lose audit durability during a grant. Refuse that operation and expose read-only state. Real and rebuilt views show the same reason and never include raw secret values. |
+| 11/S24 (M2) | Authenticated status and bounded audit observations · 2 days | node, store | 17/F10, 11/S5, 35/S9 | Lose audit durability during a grant. Refuse that operation without falling back to an in-memory audit store and expose read-only state. Real and rebuilt views show the same reason and never include raw secret values. |
 
 ## Tests
 

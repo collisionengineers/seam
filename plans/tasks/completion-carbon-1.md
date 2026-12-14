@@ -7,10 +7,10 @@ Read `plans/tasks/completion-common.md` first, then `plans/README.md`, `plans/00
 | | |
 |---|---|
 | Crates | `mcode-security`, `mcode-tools`, `mcode-mcp`, `mcode-plugins`, `mcode-skills`, `mcode-llm`, `mcode-config`, `mcode-git` |
-| Specs (`/home/rowan/mcode/specs/`) | 05, 06, 10, 11, 14, 18, 20 |
+| Specs (`~/mcode/specs/`) | 05, 06, 10, 11, 14, 18, 20 |
 | Also | `docs/llm/`, `examples/config/`, `.system_prompt_backup.txt` |
 
-Everyone may skim `/home/rowan/mcode/README.md`, `AGENTS.md`, `docs/spec/CANONICAL-BRIEF.md`, `docs/architecture/` and `specs/01-architecture-overview.md` for the whole picture. The other two slices belong to the other planners; you need not map them.
+Everyone may skim `~/mcode/README.md`, `AGENTS.md`, `docs/spec/CANONICAL-BRIEF.md`, `docs/architecture/` and `specs/01-architecture-overview.md` for the whole picture. The other two slices belong to the other planners; you need not map them.
 
 ## Seam's side
 

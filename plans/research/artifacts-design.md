@@ -1,7 +1,7 @@
 # Design · Artifacts, revision 3: what agents make for the operator, and how answers come back
 
 Owner's wish 3 (`phase1/BRIEF.md:35-37`). **Inputs:** my own reading of the five samples
-(`samples/<file>:line` = `/home/rowan/seam-material/artifact-samples/`) and of the plans at `main`
+(`samples/<file>:line` = `~/seam-material/artifact-samples/`) and of the plans at `main`
 = `889a453` (`plans/…`), `crates/seam-base`, `AGENTS.md`; the reports of this round; the two reviews
 of revision 1 and the second-pass review of revision 2 (`review2-artifacts-opus.md`), each point
 checked against the plans and the samples before it was accepted; the work-tracking design's revision 3

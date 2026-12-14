@@ -8,7 +8,9 @@
 //! [area 12]: https://github.com/collisionengineers/seam/blob/main/plans/areas/12-multiplexer.md
 
 use super::utf8::Decoded;
-use super::{Action, End, Limit, MAX_INTERMEDIATES, MAX_STRING_BYTES, Parser, Sequence, Sink};
+use super::{
+    Action, End, Limit, MAX_INTERMEDIATES, MAX_STRING_BYTES, ParamBuffer, Parser, Sequence, Sink,
+};
 
 /// The states of the machine, named as tmux names them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -282,6 +284,7 @@ impl Parser {
     /// Back to the ground state, releasing a string buffer that grew large.
     pub(super) fn enter_ground(&mut self) {
         self.state = State::Ground;
+        self.clear();
         if self.string.capacity() > BIG_STRING {
             self.string = Vec::new();
         }
@@ -289,9 +292,10 @@ impl Parser {
 
     /// Clears what the previous sequence collected, as tmux does on entering
     /// a sequence.
-    pub(super) fn clear(&mut self) {
+    fn clear(&mut self) {
+        self.intermediates = [0; MAX_INTERMEDIATES];
         self.intermediate_count = 0;
-        self.params.clear();
+        self.params = ParamBuffer::default();
         self.string.clear();
         self.final_byte = 0;
         self.limit = None;
@@ -300,44 +304,54 @@ impl Parser {
     fn intermediate(&mut self, byte: u8) {
         if usize::from(self.intermediate_count) < MAX_INTERMEDIATES {
             self.intermediates[usize::from(self.intermediate_count)] = byte;
+            self.intermediate_count += 1;
         } else {
             self.limit = self.limit.or(Some(Limit::Intermediates));
         }
-        self.intermediate_count = self.intermediate_count.saturating_add(1);
     }
 
     fn intermediates(&self) -> &[u8] {
-        let count = usize::from(
-            self.intermediate_count
-                .min(u8::try_from(MAX_INTERMEDIATES).unwrap_or(u8::MAX)),
-        );
-        &self.intermediates[..count]
+        &self.intermediates[..usize::from(self.intermediate_count)]
     }
 
     fn parameter(&mut self, byte: u8) {
-        let limit = match byte {
+        if self.limit.is_some() {
+            return;
+        }
+        self.limit = match byte {
             b'0'..=b'9' => self.params.digit(byte - b'0'),
             b':' => self.params.colon(),
             _ => self.params.semicolon(),
         };
-        self.limit = self.limit.or(limit);
     }
 
     fn collect(&mut self, byte: u8) {
-        if self.string.len() < MAX_STRING_BYTES {
-            self.string.push(byte);
-        } else {
-            self.limit = self.limit.or(Some(Limit::String));
+        if self.limit.is_some() {
+            return;
         }
+        let len = self.string.len();
+        if len == MAX_STRING_BYTES {
+            self.limit = Some(Limit::String);
+            return;
+        }
+        if len == self.string.capacity() {
+            // A saved string can have any capacity up to the cap.
+            let capacity = (2 * len).clamp(8, MAX_STRING_BYTES);
+            self.string.reserve_exact(capacity - len);
+        }
+        self.string.push(byte);
     }
 
     fn dcs_final(&mut self, byte: u8) {
+        if self.limit.is_none() {
+            self.params.finish();
+        }
         self.final_byte = byte;
         self.state = State::DcsHandler;
     }
 
     /// Ends an OSC, APC or rename string that CAN, SUB or ESC cut short.
-    fn leave_string(&mut self, sink: &mut impl Sink, end: End) {
+    fn leave_string(&self, sink: &mut impl Sink, end: End) {
         match self.state {
             State::OscString => self.dispatch_string(sink, Sequence::Osc, end),
             State::ApcString => self.dispatch_string(sink, Sequence::Apc, end),
@@ -360,30 +374,26 @@ impl Parser {
         self.enter_ground();
     }
 
-    /// The first cap hit: the one set while collecting, else the one the last
-    /// parameter hit.
-    fn over(&mut self) -> Option<Limit> {
-        let at_end = self.params.finish();
-        self.limit.or(at_end)
-    }
-
     fn dispatch_csi(&mut self, sink: &mut impl Sink, byte: u8) {
-        match self.over() {
+        match self.limit {
             Some(limit) => sink.action(Action::Dropped {
                 sequence: Sequence::Csi,
                 limit,
             }),
-            None => sink.action(Action::Csi {
-                params: self.params.view(),
-                intermediates: self.intermediates(),
-                byte,
-            }),
+            None => {
+                self.params.finish();
+                sink.action(Action::Csi {
+                    params: self.params.view(),
+                    intermediates: self.intermediates(),
+                    byte,
+                });
+            }
         }
         self.enter_ground();
     }
 
     fn dispatch_dcs(&mut self, sink: &mut impl Sink, end: End) {
-        match self.over() {
+        match self.limit {
             Some(limit) => sink.action(Action::Dropped {
                 sequence: Sequence::Dcs,
                 limit,
@@ -396,11 +406,10 @@ impl Parser {
                 end,
             }),
         }
-        self.string.clear();
         self.enter_ground();
     }
 
-    fn dispatch_string(&mut self, sink: &mut impl Sink, sequence: Sequence, end: End) {
+    fn dispatch_string(&self, sink: &mut impl Sink, sequence: Sequence, end: End) {
         match self.limit {
             Some(limit) => sink.action(Action::Dropped { sequence, limit }),
             None => {
@@ -413,6 +422,5 @@ impl Parser {
                 }
             }
         }
-        self.string.clear();
     }
 }

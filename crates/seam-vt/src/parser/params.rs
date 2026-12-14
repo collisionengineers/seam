@@ -4,8 +4,8 @@ use super::{Limit, MAX_PARAM_BYTES, MAX_PARAMS, MAX_SUBPARAMS};
 
 /// The parameters of one sequence as it was written. Each parameter carries
 /// its subparameters: `38:2:1:2:3` is one parameter, `[38, 2, 1, 2, 3]`.
-/// A parameter that was left out (`CSI ;5 H`) is `0`, and so is one that was
-/// too large for `u16`.
+/// An omitted value (`CSI ;5 H`) is `0`. Each value above `u16::MAX`
+/// saturates to `65535`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Params<'a> {
     values: &'a [u16],
@@ -84,7 +84,7 @@ impl ExactSizeIterator for ParamIter<'_> {}
 
 /// A parameter list under construction. A `;` closes a parameter, a `:` adds
 /// a subparameter to the open one, and the digits before either are its value.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ParamBuffer {
     values: [u16; MAX_SUBPARAMS],
     /// Subparameters of each closed parameter, then of the open one.
@@ -94,26 +94,27 @@ pub(super) struct ParamBuffer {
     group: u8,
     /// The number being collected.
     value: u16,
-    /// Whether any parameter byte was seen.
-    seen: bool,
     /// Parameter bytes so far, while there is room.
     bytes: u8,
 }
 
-impl ParamBuffer {
-    pub(super) fn clear(&mut self) {
-        self.values = [0; MAX_SUBPARAMS];
-        self.counts = [0; MAX_PARAMS];
-        self.value_count = 0;
-        self.group = 0;
-        self.value = 0;
-        self.seen = false;
-        self.bytes = 0;
+impl Default for ParamBuffer {
+    fn default() -> Self {
+        Self {
+            values: [0; MAX_SUBPARAMS],
+            counts: [0; MAX_PARAMS],
+            value_count: 0,
+            group: 0,
+            value: 0,
+            bytes: 0,
+        }
     }
+}
 
+impl ParamBuffer {
     pub(super) fn view(&self) -> Params<'_> {
         let open = usize::from(self.group);
-        let groups = open + usize::from(open < MAX_PARAMS && self.counts[open] != 0);
+        let groups = open + usize::from(self.counts[open] != 0);
         Params {
             values: &self.values[..usize::from(self.value_count)],
             counts: &self.counts[..groups],
@@ -122,34 +123,43 @@ impl ParamBuffer {
 
     /// A digit of the open parameter.
     pub(super) fn digit(&mut self, digit: u8) -> Option<Limit> {
+        if let Some(limit) = self.count_byte() {
+            return Some(limit);
+        }
         self.value = self
             .value
             .saturating_mul(10)
             .saturating_add(u16::from(digit));
-        self.seen = true;
-        self.count_byte()
+        None
     }
 
     /// `:`: the value so far becomes a subparameter of the open parameter.
     pub(super) fn colon(&mut self) -> Option<Limit> {
-        self.seen = true;
-        self.count_byte().or_else(|| self.push())
+        if let Some(limit) = self.count_byte() {
+            return Some(limit);
+        }
+        self.push();
+        None
     }
 
-    /// `;`: the open parameter closes.
+    /// `;`: the open parameter closes and another one opens, even if empty.
     pub(super) fn semicolon(&mut self) -> Option<Limit> {
-        self.seen = true;
-        let limit = self.count_byte().or_else(|| self.push());
-        self.group = self
-            .group
-            .saturating_add(1)
-            .min(u8::try_from(MAX_PARAMS).unwrap_or(u8::MAX));
-        limit
+        if let Some(limit) = self.count_byte() {
+            return Some(limit);
+        }
+        if usize::from(self.group) + 1 == MAX_PARAMS {
+            return Some(Limit::Params);
+        }
+        self.push();
+        self.group += 1;
+        None
     }
 
     /// The end of the sequence: the value being collected is a parameter.
-    pub(super) fn finish(&mut self) -> Option<Limit> {
-        if self.seen { self.push() } else { None }
+    pub(super) fn finish(&mut self) {
+        if self.bytes != 0 {
+            self.push();
+        }
     }
 
     fn count_byte(&mut self) -> Option<Limit> {
@@ -160,16 +170,13 @@ impl ParamBuffer {
         None
     }
 
-    fn push(&mut self) -> Option<Limit> {
+    fn push(&mut self) {
+        // Every separator contributes one value, and the final one uses the
+        // extra slot in MAX_SUBPARAMS. Only ';' opens another parameter.
         let group = usize::from(self.group);
-        if usize::from(self.value_count) == MAX_SUBPARAMS || group == MAX_PARAMS {
-            self.value = 0;
-            return Some(Limit::Params);
-        }
         self.values[usize::from(self.value_count)] = self.value;
         self.value_count += 1;
         self.counts[group] += 1;
         self.value = 0;
-        None
     }
 }

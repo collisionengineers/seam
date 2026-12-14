@@ -31,7 +31,11 @@ impl Utf8 {
     /// Drops a held sequence; whether there was one, in which case a replacement
     /// character is due.
     pub(super) fn cut(&mut self) -> bool {
-        std::mem::replace(&mut self.len, 0) != 0
+        if self.len == 0 {
+            return false;
+        }
+        *self = Self::default();
+        true
     }
 
     /// Feeds one byte of at least `0x80`.
@@ -54,7 +58,7 @@ impl Utf8 {
             return Decoded::Need;
         }
         if !(self.next.0..=self.next.1).contains(&byte) {
-            self.len = 0;
+            self.cut();
             return Decoded::Broken;
         }
         let held = usize::from(self.held);
@@ -65,7 +69,7 @@ impl Utf8 {
             let scalar = core::str::from_utf8(&self.bytes[..=held])
                 .ok()
                 .and_then(|text| text.chars().next());
-            self.len = 0;
+            self.cut();
             return match scalar {
                 Some(c) => Decoded::Char(c),
                 None => Decoded::Bad,

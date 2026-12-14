@@ -213,7 +213,7 @@ fn control_sequence_caps() {
         one(&mut parser, too_long.as_bytes()),
         Owned::Dropped(Sequence::Csi, Limit::ParamBytes)
     );
-    // 32 subparameters are all that fits in 63 bytes; a 33rd is past the cap.
+    // With one digit in each subparameter, 32 fit in 63 bytes.
     let subs = format!("\x1b[{}m", "1".to_owned() + &":1".repeat(31));
     assert_eq!(
         one(&mut parser, subs.as_bytes()),
@@ -242,6 +242,69 @@ fn control_sequence_caps() {
     assert_eq!(
         one(&mut parser, both.as_bytes()),
         Owned::Dropped(Sequence::Csi, Limit::ParamBytes)
+    );
+}
+
+#[test]
+fn empty_subparameters_fit_the_full_parameter_text() {
+    let mut parser = Parser::new();
+    let at_limit = format!("\x1b[{}m", ":".repeat(MAX_PARAM_BYTES));
+    assert_eq!(
+        one(&mut parser, at_limit.as_bytes()),
+        Owned::Csi(vec![vec![0; MAX_PARAM_BYTES + 1]], vec![], b'm')
+    );
+    let over_limit = format!("\x1b[{}m", ":".repeat(MAX_PARAM_BYTES + 1));
+    assert_eq!(
+        one(&mut parser, over_limit.as_bytes()),
+        Owned::Dropped(Sequence::Csi, Limit::ParamBytes)
+    );
+    let groups = format!(
+        "\x1b[{}{}m",
+        ";".repeat(MAX_PARAMS - 1),
+        ":".repeat(MAX_PARAM_BYTES - (MAX_PARAMS - 1))
+    );
+    let mut expected = vec![vec![0]; MAX_PARAMS - 1];
+    expected.push(vec![0; MAX_PARAM_BYTES - (MAX_PARAMS - 1) + 1]);
+    assert_eq!(
+        one(&mut parser, groups.as_bytes()),
+        Owned::Csi(expected, vec![], b'm')
+    );
+}
+
+#[test]
+fn parameter_count_overflow_precedes_later_caps() {
+    let mut parser = Parser::new();
+    let open = "1;".repeat(MAX_PARAMS);
+    for tail in ["$\"'(m", "2$\"'(m", "9999999999999999m"] {
+        let csi = format!("\x1b[{open}{tail}");
+        assert_eq!(
+            one(&mut parser, csi.as_bytes()),
+            Owned::Dropped(Sequence::Csi, Limit::Params)
+        );
+    }
+    let closed = "1;".repeat(MAX_PARAMS - 1);
+    let full = "1".repeat(MAX_PARAM_BYTES - closed.len());
+    let tie = format!("\x1b[{closed}{full};m");
+    assert_eq!(
+        one(&mut parser, tie.as_bytes()),
+        Owned::Dropped(Sequence::Csi, Limit::ParamBytes)
+    );
+    let long = format!("\x1bP{open}2q{}\x1b\\", "x".repeat(MAX_STRING_BYTES + 1));
+    assert_eq!(
+        one(&mut parser, long.as_bytes()),
+        Owned::Dropped(Sequence::Dcs, Limit::Params)
+    );
+}
+
+#[test]
+fn parameter_values_saturate_individually() {
+    assert_eq!(
+        one(&mut Parser::new(), b"\x1b[65534:65535:65536::999999m"),
+        Owned::Csi(
+            vec![vec![65534, u16::MAX, u16::MAX, 0, u16::MAX]],
+            vec![],
+            b'm'
+        )
     );
 }
 
@@ -443,6 +506,65 @@ fn reset_and_ground() {
     // Without a reset the pieces join.
     parse(&mut parser, b"\xe7\x95");
     assert_eq!(parse(&mut parser, b"\x8c"), [print("界")]);
+}
+
+#[test]
+fn dcs_data_can_be_abandoned_by_reset() {
+    let mut parser = Parser::new();
+    assert_eq!(parse(&mut parser, b"\x1bPq\x18\x1a\x1b\x1b\\"), []);
+    assert!(!parser.is_in_ground());
+    parser.reset();
+    assert!(parser.is_in_ground());
+    assert_eq!(parse(&mut parser, b"m"), [print("m")]);
+}
+
+#[test]
+fn ordinary_c0_controls_inside_strings_and_dcs_introducers() {
+    let mut parser = Parser::new();
+    assert_eq!(
+        parse(&mut parser, b"\x1bP\x08?1\x08$\x08q\x08\x1b\\"),
+        [Owned::Dcs(
+            vec![vec![1]],
+            b"?$".to_vec(),
+            b'q',
+            b"\x08".to_vec(),
+            End::St
+        )]
+    );
+    assert_eq!(
+        parse(
+            &mut parser,
+            b"\x1bP:\x08\x1b\\\x1bX\x08\x1b\\\x1b^\x08\x1b\\"
+        ),
+        [esc(&[], b'\\'), esc(&[], b'\\'), esc(&[], b'\\')]
+    );
+}
+
+#[test]
+fn saved_equality_ignores_inactive_bytes() {
+    let mut parser = Parser::new();
+    let ground = parser.save();
+    for bytes in [
+        "界\x1b[?25h".as_bytes(),
+        b"\x1b[12$\"'(m",
+        b"\x1bPqabc\x1b\\",
+    ] {
+        parse(&mut parser, bytes);
+        assert_eq!(parser.save(), ground);
+    }
+    parse(&mut parser, b"\x1b[?25");
+    assert_ne!(parser.save(), ground);
+    parser.reset();
+    assert_eq!(parser.save(), ground);
+
+    parse(&mut parser, "💻".as_bytes());
+    parse(&mut parser, b"\xe7\x95");
+    let with_history = parser.save();
+    parser.reset();
+    assert_eq!(parser.save(), ground);
+    parse(&mut parser, b"\xe7\x95");
+    assert_eq!(parser.save(), with_history);
+    assert_ne!(parser.save(), ground);
 }
 
 // Whatever the bytes, nothing is handed over beyond a cap, no print is more

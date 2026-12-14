@@ -51,7 +51,8 @@ golden grids of 12/M3 would show. Nothing of it is kept.
   `INT_MAX` and drops the sequence beyond).
 - The caps are tmux's: 24 parameters, 63 bytes of parameter text, 3 intermediates, 1 MiB of
   OSC, DCS, APC or rename string. The only allocation is the string buffer, which grows by
-  doubling to at most that and is released on the return to ground.
+  doubling up to 1 MiB per live or saved buffer. The parser releases buffers larger than 1 KiB
+  on returning to ground.
 - One `Print` action per extended grapheme cluster (UAX #29), up to 64 bytes; the grid keeps 31,
   so the screen (12/M3) sees a cluster the grid refuses and can put a placeholder. A cluster cut
   by the end of a read arrives as two actions. This is the one new dependency:

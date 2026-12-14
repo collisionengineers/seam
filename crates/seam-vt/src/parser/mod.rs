@@ -20,17 +20,19 @@ pub const MAX_PARAMS: usize = 24;
 /// whole.
 pub const MAX_PARAM_BYTES: usize = 63;
 
-/// At most this many intermediate bytes in one sequence: tmux 3.8's 4-byte
-/// `interm_buf`, whose last byte is the NUL. A longer one is dropped whole.
+/// At most this many intermediate bytes, including a CSI or DCS private
+/// marker: tmux 3.8's 4-byte `interm_buf`, whose last byte is the NUL.
+/// A longer one is dropped whole.
 pub const MAX_INTERMEDIATES: usize = 3;
 
-/// At most this many subparameters in all, which is all that fits in
-/// [`MAX_PARAM_BYTES`] (`1:` thirty-one times, then `1`).
-pub const MAX_SUBPARAMS: usize = 32;
+/// Storage for all the parameter values, including empty subparameters.
+/// Every separator uses one byte and introduces one more value, so
+/// [`MAX_PARAM_BYTES`] bounds the storage needed.
+pub const MAX_SUBPARAMS: usize = MAX_PARAM_BYTES + 1;
 
 /// At most this many bytes of an OSC, DCS, APC or rename string, as tmux 3.8
-/// (`INPUT_BUF_DEFAULT_SIZE`). The buffer grows as needed up to here; a
-/// longer string is dropped whole and reported.
+/// (`INPUT_BUF_DEFAULT_SIZE`). Each live or saved string buffer has at most
+/// this capacity. A longer string is dropped whole and reported.
 pub const MAX_STRING_BYTES: usize = 1 << 20;
 
 /// At most this many bytes of one grapheme cluster. The grid keeps 31; a
@@ -43,16 +45,22 @@ pub const MAX_CLUSTER_BYTES: usize = 64;
 /// until [`Sink::action`] returns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action<'a> {
-    /// Text to print: one whole grapheme cluster, or U+FFFD for bytes that
-    /// were not UTF-8.
+    /// Text to print. A grapheme cluster can arrive as several `Print`
+    /// actions across reads, including combining marks, ZWJ emoji and flag
+    /// pairs. The screen joins a continuation to the cell before the cursor.
+    /// Invalid UTF-8 prints as U+FFFD.
     Print(&'a str),
-    /// A C0 control to execute.
+    /// A C0 control to execute. `CAN` and `SUB` execute outside DCS data
+    /// and cancel a sequence in progress. Other C0 controls execute in
+    /// ground, ESC and CSI states. OSC uses BEL as its terminator.
     Execute(u8),
     /// `ESC`, optional intermediates and a final byte.
     Esc {
         /// The intermediate bytes, `0x20` to `0x2F`.
         intermediates: &'a [u8],
-        /// The final byte, `0x30` to `0x7E`.
+        /// The final byte, `0x30` to `0x7E`. The screen ignores a bare
+        /// backslash, including the one emitted after an OSC, APC or rename
+        /// ends with `ESC \`.
         byte: u8,
     },
     /// A control sequence: `CSI`, parameters, optional intermediates and a
@@ -60,7 +68,8 @@ pub enum Action<'a> {
     Csi {
         /// The parameters as written.
         params: Params<'a>,
-        /// The intermediate bytes, `0x20` to `0x2F`.
+        /// The optional private marker (`0x3C` to `0x3F`), followed by
+        /// intermediate bytes (`0x20` to `0x2F`).
         intermediates: &'a [u8],
         /// The final byte, `0x40` to `0x7E`.
         byte: u8,
@@ -72,19 +81,23 @@ pub enum Action<'a> {
         /// How it ended.
         end: End,
     },
-    /// A device control string.
+    /// A device control string. Once its introducer is complete, only an
+    /// unescaped `ESC \` ends it, as in tmux. [`Parser::reset`] is the
+    /// caller's only other way to leave DCS data.
     Dcs {
         /// The parameters as written.
         params: Params<'a>,
-        /// The intermediate bytes.
+        /// The optional private marker (`0x3C` to `0x3F`), followed by
+        /// intermediate bytes (`0x20` to `0x2F`).
         intermediates: &'a [u8],
         /// The final byte of the introducer, for example `q` of DECRQSS.
         byte: u8,
-        /// The bytes after it, raw. An `ESC` inside the string that did not
-        /// begin `ESC \` is dropped, as in tmux. `CAN` and `SUB` are data
-        /// inside a DCS.
+        /// The bytes after it. `CAN` and `SUB` are data. For `ESC` followed
+        /// by any byte other than backslash, the parser keeps the second byte
+        /// as data and discards the first. Thus `ESC ESC \` contributes a
+        /// literal `ESC` and backslash.
         text: &'a [u8],
-        /// How it ended: always [`End::St`], since only `ST` ends it.
+        /// Always [`End::St`]. DCS consumes the terminator's backslash.
         end: End,
     },
     /// An application program command.
@@ -105,7 +118,8 @@ pub enum Action<'a> {
     Dropped {
         /// What kind of sequence it was.
         sequence: Sequence,
-        /// The cap it hit first.
+        /// The first cap hit in input order. On a byte that would cross both
+        /// parameter limits, the parameter-text cap takes precedence.
         limit: Limit,
     },
 }
@@ -113,7 +127,9 @@ pub enum Action<'a> {
 /// How a string ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum End {
-    /// `ESC \`, the string terminator.
+    /// DCS consumes `ESC \`. For OSC, APC and rename, any `ESC` ends the
+    /// string and starts a new escape sequence. If the next byte is a
+    /// backslash, the parser emits a separate [`Action::Esc`] for it.
     St,
     /// `BEL`, which ends an OSC only.
     Bel,
@@ -164,6 +180,8 @@ impl<S: Sink + ?Sized> Sink for &mut S {
 }
 
 /// The parser between two calls, to be saved and restored mid-stream.
+/// Equality compares the parser state and the input it is still holding,
+/// including any partial UTF-8 scalar, and ignores stale bytes and capacity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Saved {
     state: machine::State,
@@ -205,13 +223,10 @@ impl Parser {
         Self::default()
     }
 
-    /// Parses `bytes`, handing each action to `sink` in order. A cluster that
-    /// is still waiting for its next scalar when the call ends is printed, so
-    /// a cluster cut by the end of a read arrives as two actions, the second
-    /// starting with the scalar that would have extended the first (a
-    /// zero-width mark, or the pictographic after a ZWJ); the screen combines
-    /// that with the cell before the cursor, as tmux does. A scalar value cut
-    /// by the end of a read is held until the next call.
+    /// Parses `bytes`, handing each action to `sink` in order. The parser
+    /// prints the pending grapheme fragment at the end of each call. See
+    /// [`Action::Print`] for the screen's handling of continuations. A UTF-8
+    /// scalar cut by the end of a read is held until the next call.
     pub fn advance(&mut self, bytes: &[u8], sink: &mut impl Sink) {
         for &byte in bytes {
             self.step(byte, sink);
@@ -229,7 +244,6 @@ impl Parser {
     /// caller decides when a sequence has waited too long for its end; the
     /// parser has no clock.
     pub fn reset(&mut self) {
-        self.clear();
         self.enter_ground();
         self.utf8.cut();
         self.cluster.clear();
@@ -388,5 +402,44 @@ mod tests {
             ]
         );
         assert_eq!(parser.string.capacity(), 8);
+    }
+
+    #[test]
+    fn a_restored_string_buffer_stays_within_the_cap() {
+        let mut parser = Parser::new();
+        assert!(parse(&mut parser, b"\x1b]0;").is_empty());
+        let body = vec![b'x'; MAX_STRING_BYTES - 3];
+        assert!(parse(&mut parser, &body).is_empty());
+        let mut restored = Parser::new();
+        restored.restore(parser.save());
+
+        assert!(parse(&mut restored, b"x").is_empty());
+        assert_eq!(restored.string.len(), MAX_STRING_BYTES);
+        assert!(restored.string.capacity() <= MAX_STRING_BYTES);
+        let mut expected = b"0;".to_vec();
+        expected.extend(body);
+        expected.push(b'x');
+        assert_eq!(
+            parse(&mut restored, b"\x07"),
+            [Owned::String(Sequence::Osc, expected, End::Bel)]
+        );
+
+        assert!(parse(&mut parser, b"x").is_empty());
+        restored.restore(parser.save());
+        assert_eq!(
+            parse(&mut restored, b"x\x07"),
+            [Owned::Dropped(Sequence::Osc, Limit::String)]
+        );
+    }
+
+    #[test]
+    fn a_dcs_over_an_introducer_cap_skips_string_storage() {
+        let mut parser = Parser::new();
+        assert!(parse(&mut parser, b"\x1bP$\"'(qdata").is_empty());
+        assert_eq!(parser.string.capacity(), 0);
+        assert_eq!(
+            parse(&mut parser, b"\x1b\\"),
+            [Owned::Dropped(Sequence::Dcs, Limit::Intermediates)]
+        );
     }
 }

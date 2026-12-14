@@ -142,9 +142,11 @@ Reference implementations we read but do not depend on: `russh` 0.66 (ssh), `iro
 
 ## Rules for code
 
-- **Lints** are set once in the workspace: `unsafe_code = "deny"` everywhere except `seam-sys` (where each `unsafe` block has a `// SAFETY:` comment), `clippy::all` and a chosen set of `clippy::pedantic`, `missing_docs` on public items of library crates, no `unwrap` or `expect` outside tests and `xtask`, no holding a lock across an `await`.
+- **Lints** are set once in the workspace: `unsafe_code = "deny"` everywhere except `seam-sys` (where each `unsafe` block has a `// SAFETY:` comment), `clippy::all` and a chosen set of `clippy::pedantic`, `clippy::todo` and `clippy::unimplemented` denied outside tests, `missing_docs` on public items of library crates, no `unwrap` or `expect` outside tests and `xtask`, no holding a lock across an `await`. Crate-wide `#![allow(dead_code)]`, `#![allow(unused_*)]` or `#![allow(missing_docs)]` in non-test crates fail `cargo xtask check` (`02/B8`). Unimplemented platform or conditional branches either do not exist until their package lands or return a typed `Unsupported` error tested as a refusal.
 - **Errors**: one error type per crate with `thiserror`-style enums; protocol errors have stable codes. `anyhow`-style catch-alls only in the binary and `xtask`.
-- **No blocking in async code**; file and process work goes through `seam-sys`.
+- **No blocking in async code**; file and process work goes through `seam-sys`. Only `seam-store` (through `seam-sys`, `11/S14`) opens journal or store files for writing; separate in-memory "test audit stores" in production crates and direct filesystem writes to store paths outside `seam-store` fail the crate-boundary lint (`02/B8`, `11/S14`, `17/F10`).
+- **Principal-derived authority in schemas**: schema checks in `cargo xtask check` (`03/X2`, `10/P6`, `17/F5`) reject any protocol or MCP tool input schema that accepts a caller-supplied `authority` or `principal` field; identity comes only from the authenticated transport or thread.
+- **No host paths or foreign fixtures in production surfaces**: `cargo xtask check` (`02/B8`, `03/X2`) rejects machine-specific absolute home paths (`/home/`, `C:\Users\`) in committed plans, assets, tickets and generated docs, and rejects benchmark or demo prompt literals inside production crates outside `tests/`.
 - **Panics** are bugs. Each agent, pane, connection and link runs in a task whose panic is caught, logged and turned into an event; the node keeps running.
 - **Formatting** by `rustfmt`, checked in CI.
 - **Every public protocol type** derives the schema and has a doc comment; the doc comment is the reference documentation.
@@ -166,6 +168,14 @@ Reference implementations we read but do not depend on: `russh` 0.66 (ssh), `iro
 
 The fake model provider (pi's idea) is built in M0. No test in the default run needs a network, a login or a paid model.
 
+Rules that keep tests honest (enforced by `02/B8`, `02/B10`, `03/X2` and `36/Q1`):
+
+- **No orphaned test files or hidden suites (`02/B8`).** Every `.rs` source and test file must belong to a compiled workspace member in `Cargo.toml`; `cargo xtask check` compares discovered targets and cases against the registered inventory and fails on unowned `.rs` files, unregistered integration suites, empty test runs, or newly `#[ignore]`d tests without a linked issue.
+- **Pinned checks and explicit skips (`02/B10`, `36/Q1`).** Required check definitions and success conditions are pinned on the trusted base; an author cannot override or narrow `cargo xtask check` to a subset of crates, and a `Skipped` or zero-test check never counts as `Pass`.
+- **Mutation-observable and real-node seams (`02/B8`, `36/Q1`, `03/X2`).** Every public handler, command and projection test performs a real mutation, re-reads or restarts from the store and asserts the changed value, with a negative control that turns red if the operation becomes a no-op. Client view tests run against a real in-process `seam-node` and `seam-store` (faking only external models, GitHub and vendor CLIs, never a mock node server).
+- **Real Git repositories (`18/W1b`, `30/H11`).** Git and worktree tests run against real `git init` repositories verified with `git status`, `git rev-parse` and `git fsck`, never hand-crafted `.git/` text fixtures.
+- **Real entry points in benchmarks (`36/Q3`, `36/Q25`).** Every target in `benches/` calls the real crate entry point on a non-empty fixture and asserts correctness outside the timed loop.
+
 ## Performance budgets
 
 These are **targets to be measured, not facts**. No Rust has been built or timed yet. Each is measured in the milestone named, on this machine (8 cores, 12 GB), unloaded, with the workload stated; after that CI holds the measured figure (median and 99th percentile) and a change that breaks it needs a reason in the pull request. A target that turns out wrong is corrected in this table with the measurement beside it.
@@ -186,7 +196,7 @@ These are **targets to be measured, not facts**. No Rust has been built or timed
 
 ## Continuous integration
 
-On every pull request: package tables and roadmap milestone lists ([plan format](README.md#package-tables-and-milestone-lists)), format, lints, `cargo-deny`, build for Linux glibc and musl, build of the client crates for Windows, unit + snapshot + property + corpus + end-to-end tests, schema and generated docs are up to date (`xtask check-generated`), docs build. Nightly: fuzzing for a fixed time, interop tests on a machine with the programs and logins, the network suite, performance run, Windows desktop build on the Windows machine.
+On every pull request: package tables and roadmap milestone lists ([plan format](README.md#package-tables-and-milestone-lists), `02/B9`), format, lints, `cargo-deny`, target/inventory and hollow-check rules (`02/B8`), pinned checks (`02/B10`), build for Linux glibc and musl (`02/B5`), build of the client crates for Windows, unit + snapshot + property + corpus + end-to-end tests, schema and generated docs are up to date (`xtask check-generated`, `03/X2`), docs build. Nightly (on `rowan` and `cealex-may25`, off the pull-request critical path): fuzzing for a fixed time, the browser matrix (`32/A3d`), the soak suite (`36/Q8`), interop tests on a machine with the programs and logins (`36/Q11`), the network suite, the fixed-machine performance run (`36/Q25`, `36/Q28`), Windows desktop build on the Windows machine. A red nightly stops merges on the affected track until closed ([06](06-build-process.md)).
 
 Releases are built by `xtask dist`: static musl node binary, Windows desktop installer, checksums, changelog. How a new binary reaches every node is the mesh's job once it exists (`seam node update`), and until then it is a copy.
 

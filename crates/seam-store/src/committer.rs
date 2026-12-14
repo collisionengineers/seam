@@ -429,6 +429,13 @@ pub(crate) fn run_batches(
                 return Err(error);
             }
             for entry in &batch.records {
+                // A fault recorded while an earlier record was published (a
+                // blob write failing in a callback or on another thread) stops
+                // the rest. Records already synced are "not known" to callers.
+                if let Err(error) = state.fault.check() {
+                    drop(inbox);
+                    return Err(error);
+                }
                 publish(&entry.record);
             }
         } else if state.fault.is_faulted() {
@@ -436,7 +443,14 @@ pub(crate) fn run_batches(
             return Err(Error::StoreFault);
         }
         for (reply, result) in replies {
-            let _ = reply.send(result);
+            // Checked before each reply, atomically with sending it. On a fault
+            // the remaining replies are dropped, which answers `store_fault`.
+            if let Err(error) = state.fault.if_healthy(|| {
+                let _ = reply.send(result);
+            }) {
+                drop(inbox);
+                return Err(error);
+            }
         }
     }
     Ok(())

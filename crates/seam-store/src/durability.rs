@@ -1091,6 +1091,103 @@ fn blob_sync_failure_blocks_staged_batch_publication_and_reply() {
     }
 }
 
+/// Runs `count` proposals as one batch through the real journal, calling
+/// `during_publish` inside the publication of each record.
+fn batch_with_fault_in_publication(
+    count: usize,
+    mut during_publish: impl FnMut(u64, &Blobs),
+) -> (Result<(), Error>, Vec<u64>, Vec<Result<u64, Error>>) {
+    let home = Home::new();
+    let (writer, proposer) = Committer::open(&home.journal(), 1).unwrap();
+    // A folder that does not exist: the first write of a blob fails.
+    let blobs = writer.blobs(&home.directory.path().join("missing"));
+    let replies: Vec<_> = (0..count)
+        .map(|index| {
+            Box::into_pin(Box::new(
+                proposer.submit(proposal(format!("object-{index}"), json!(index))),
+            ))
+        })
+        .collect();
+    drop(proposer);
+    let mut published = Vec::new();
+    let result = writer.run(|record| {
+        published.push(record.seq);
+        during_publish(record.seq, &blobs);
+    });
+    (result, published, replies.into_iter().map(ready).collect())
+}
+
+#[test]
+fn a_fault_recorded_during_publication_stops_the_rest_and_every_unanswered_reply() {
+    // A blob fails inside the first publish callback of a batch of two: the
+    // second record is not published, neither proposal is answered with
+    // success, though both records are synced.
+    let (result, published, replies) = batch_with_fault_in_publication(2, |seq, blobs| {
+        if seq == 1 {
+            assert!(matches!(blobs.put(b"x"), Err(Error::Io(_))));
+        }
+    });
+    assert!(matches!(result, Err(Error::StoreFault)), "{result:?}");
+    assert_eq!(published, [1]);
+    assert!(
+        replies
+            .iter()
+            .all(|reply| matches!(reply, Err(Error::StoreFault))),
+        "{replies:?}"
+    );
+
+    // The same in the callback of the last record: nothing is published
+    // after it, and no reply goes out.
+    let (result, published, replies) = batch_with_fault_in_publication(1, |_, blobs| {
+        assert!(matches!(blobs.put(b"x"), Err(Error::Io(_))));
+    });
+    assert!(matches!(result, Err(Error::StoreFault)), "{result:?}");
+    assert_eq!(published, [1]);
+    assert!(matches!(replies[0], Err(Error::StoreFault)), "{replies:?}");
+}
+
+#[test]
+fn a_blob_sync_failing_on_another_thread_while_a_batch_is_published_stops_it() {
+    let home = Home::new();
+    let (writer, proposer) = Committer::open(&home.journal(), 1).unwrap();
+    let blobs = writer.blobs(&home.blobs());
+    let replies: Vec<_> = (0..2)
+        .map(|index| {
+            Box::into_pin(Box::new(
+                proposer.submit(proposal(format!("object-{index}"), json!(index))),
+            ))
+        })
+        .collect();
+    drop(proposer);
+    let published_first = Barrier::new(2);
+    let blob_failed = Barrier::new(2);
+    let mut published = Vec::new();
+    let result = thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            published_first.wait();
+            let mut disk = home.disk();
+            disk.run(Some((2, Fault::Fail)), || {
+                assert!(matches!(blobs.put(b"content"), Err(Error::Io(_))));
+            });
+            blob_failed.wait();
+        });
+        let result = writer.run(|record| {
+            published.push(record.seq);
+            if record.seq == 1 {
+                published_first.wait();
+                blob_failed.wait();
+            }
+        });
+        worker.join().unwrap();
+        result
+    });
+    assert!(matches!(result, Err(Error::StoreFault)), "{result:?}");
+    assert_eq!(published, [1]);
+    for reply in replies {
+        assert!(matches!(ready(reply), Err(Error::StoreFault)));
+    }
+}
+
 #[test]
 fn repair_refuses_unsupported_format_version_directly_and_after_earlier_damage() {
     // 1. Direct unsupported format version (v3 and v9, complete and unterminated).

@@ -77,6 +77,12 @@ yet; limiting it to the published sequence is left to `11/S5`.
   batch is published or acknowledged once a journal or blob write or sync has
   failed, even if the failure races with an in-flight batch. Nothing is retried.
   Unsynced bytes of a failed batch are truncated off the active segment.
+  The gate is checked before each publication and before each reply, so a fault
+  recorded at any point (also inside a publish callback, or by a blob write on
+  another thread) publishes nothing further and answers every proposal not yet
+  answered with `store_fault`, also where its record is already synced.
+  `store_fault` therefore means "not known": after the restart, a keyed retry
+  returns what was really committed, and an unkeyed caller re-reads the state.
 - **Torn tail.** An unterminated last line of the last segment whose non-NUL
   bytes are a valid prefix of a supported record format (including trailing NUL
   padding to a block boundary, or trailing NULs alone) is cut off at open,

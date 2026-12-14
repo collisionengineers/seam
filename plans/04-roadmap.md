@@ -27,9 +27,9 @@ Twelve more spikes decide a choice or find a problem early:
 | Spike | Decides | Package | When |
 |---|---|---|---|
 | Emulator | keep the `vte` parser or write ours; rows-of-runs or damage rectangles on the wire | `12/M1`, `M2`, `M6` | M0 |
-| Holder | whether panes can outlive the node through a separate process that is the only PTY reader, and what it costs per byte | `11/S11` | early M1; if it passes, planned restart through it (`11/S13`) follows in M1 so the people and agents building Seam inside Seam keep their panes across each new build; take-back after a crash (`11/S12`) is hardened in M2 |
-| Guests, early | can a Rust node wake a Claude Code lead that is idle, deliver to a busy one, and exchange two matched turns with each of the five vendor CLIs in its own interface; one final report, an approval and a denial, a person taking over | `19/G1`, `G2` and the first slice of `G4`, `G7`, `G9`, `G11`, `G12` as probes | end of M1 to M2, long before the cutover depends on it |
-| Desktop toolkit | which Rust GUI toolkit | `22/D0` | M1 |
+| Holder | whether panes can outlive the node through a separate process that is the only PTY reader, and what it costs per byte | `11/S11` | early M1; if it passes, planned handoff and restart through it (`11/S12a`, `11/S13`) follow in M1 so the people and agents building Seam inside Seam keep their panes across each new build; take-back after a crash (`11/S12`) is hardened in M2 |
+| Guests, early | can a Rust node wake a Claude Code lead that is idle, deliver to a busy one, and exchange two matched turns with each of the five vendor CLIs in its own interface; one final report, an approval and a denial, a person taking over | M1 fixtures and guards in `19/G1` and `19/G2`, then the M2 discovery slices in area 19 for Claude, Codex, pi (`19/G9a`), agy and independent opencode 1.x and 2.x runs before `19/G12` and `19/G13` | end of M1 to M2, long before the cutover depends on it |
+| Desktop toolkit | which Rust GUI toolkit for Windows, and which candidates build for Android | `22/D0` | M1 |
 | MCP wire | compare `rmcp` and our Rust boundary on both eras before production implementation | `29/MC1` | M2, prepare for the M3b client |
 | Extension by a model | can an agent write a working extension in one turn from the SDK and one example | `16/C10` | M3b |
 | Before-images | measure durable capture, dedupe and retained bytes before choosing undo budgets | `30/H1` | M3b, on the agent track after the native file tools |
@@ -55,7 +55,7 @@ Repository, toolchain and rules ([02](02-repo-and-toolchain.md)); the book skele
 
 ### M1 · Multiplexer and terminal client
 
-`seam-vt` complete for the first tier of programs; panes, sessions, windows, layouts, size policy, grid sync, recording, command blocks (`12`); the terminal client's compositor, input, copy mode, prompt (`13`, without agent panes) and the view-model substrate and presence its chrome needs (`23/V1`, `23/V2`; `23/V3` follows in M2 and the other views in M3a); the easy-multiplexer parts of [areas/26](areas/26-interaction-design.md) (`26/U1` to `U5`: menu, mouse, tab bar, presets); holder spike and planned restart (`11/S11`, `S13`); desktop toolkit spike (`22/D0`); gate G2 decided; the two-clients prototype; the early guest probes.
+`seam-vt` complete for the first tier of programs; panes, sessions, windows, layouts, size policy, grid sync, recording, command blocks (`12`); the terminal client's compositor, input, copy mode, prompt (`13`, without agent panes) and the view-model substrate and presence its chrome needs (`23/V1`, `23/V2`; `23/V3` follows in M2 and the team views in M3a and the nodes view in M5); the easy-multiplexer parts of [areas/26](areas/26-interaction-design.md) (`26/U1` to `U5`: menu, mouse, tab bar, presets); holder spike, planned handoff and planned restart (`11/S11`, `S12a`, `S13`); desktop toolkit spike (`22/D0`); gate G2 decided; the two-clients prototype; the guest probe fixtures and input guard (`19/G1`, `19/G2`) ahead of the M2 installed-version probes.
 
 **Usable as:** a small, fast multiplexer that needs no manual: mouse, tabs, a menu, an overview. Detach, attach from two terminals, splits and floats, scrollback and search. Panes survive a planned restart if the holder spike passed; a crash still ends them until M2.
 
@@ -72,9 +72,9 @@ In this order inside the milestone, because nothing that acts for a model may co
 5. Finish the existing `15/L13` Gemini route after the three text families. The MCP wire spike can use fixtures. The catalogue, shared login foundation and production MCP client belong to the M3b agent track.
 6. `14/A12`: `ask` with one or many questions, answers saved per person and sent once, so an agent can ask a person and the turn waits. The artifacts of [32](areas/32-artifacts.md) are built on it in M3a.
 
-**Usable as:** a coding agent that outlives its terminal. Start `seam` in a project, give it work, close the terminal, reattach from another, watch it from two clients, answer its approvals. A first desktop preview over a local connection can follow here (`22/D1` to `D5`).
+**Usable as:** a coding agent that outlives its terminal. Start `seam` in a project, give it work, close the terminal, reattach from another, watch it from two clients, answer its approvals. A first desktop preview over a local connection can follow here (`22/D1`, `D5`). Its one-node pairing uses local device identity, grants and enrollment (`20/N1a`, `N2a`, `N5a`) and direct device TLS (`10/P5a`).
 
-**Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16`; the fault suite covers every commit point of a turn; a worker's `ask` answered from a second client arrives once, also after a node restart (`14/A12`); the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed.
+**Exit check:** the two-clients check on the production packages (including two windows with different size owners, and a client that does not read its clipboard events); the agent task suite passes with two providers; the usability pass of `26/U16a`; the fault suite covers every commit point of a turn; a worker's `ask` answered from a second client arrives once, also after a node restart (`14/A12`); the escape suite passes on every machine configuration we support; a person uses it for a week of real work and the findings are fixed.
 
 ### M3a · Native teams, boards, artifacts and worktrees
 
@@ -82,14 +82,14 @@ The first half of the former M3 (N23). In this order, because the owner decided 
 
 1. **The gate (N24):** `02/B1` (issue #35, M0) is closed and `18/W3a` (M2, a slot for each controlled build command) is done before any M3a package of the new scope is assigned.
 2. **The first slice of boards** ([areas/31](areas/31-work-and-context.md)): `27/K1a`, `15/L25` and `31/A1` to `A10`, in the order of their needs. The slice needs no `18/T` package and no `23/V4`; it needs `23/V1` to `V3` (`A5` amends V3; `A7` needs V1; `A8` needs V2). `31/A1` creates `seam-team`; `K1a`, `A1` to `A6` and `A10` are team-track packages that run ahead of `18/T1`, `A7` and `A8` are surface-track. The artifacts' first slice (area 32) and the local worktrees can start beside it.
-3. **Core teams, artifacts and local worktrees**, in parallel: teams and the tree, spawn with or without panes, fork, mail, wait, tasks (`18/T6` needs `31/A1`), reports and roll-up, jobs and swarms, limits down the tree, budgets by reservation (`17/F9`), approval routing through the team (`18/T1` to `T8`), the team tree, mail and jobs view models and the usage view (`23/V4`, `V5`), "needs you" notifications and pane replay (`23/V7`, `V8`), the overview on one node and team layouts (`26/U10`, `U11`; the two-node form of the overview waits for `13/T11` at M5); how agents work together: mail attachments, branch hand-over, the shared folder, edit awareness, reading a teammate's pane and the wake budget (`27/K1` to `K8`, `K11`, `K13`). Area 32's packages `32/A1a` to `32/A4` (what an agent publishes for a person, a card, an artifacts list, questions answered through the one save and send method of `14/A12`, *Paste answers*, the read-only preview in the system browser, the opt-in browser test, and the scenario that is area 32's exit check; they need `14/A12` from M2 and `27/K13`, and nothing from M4 or later) and the `18/W` packages that area 18 assigns to M3a (`18/W1a`, `18/W1b`, `18/W1c`, `18/W2a`, `18/W2b`, `18/W2c`, `18/W2d`, `18/W2e`, `18/W3b` and `18/W5`, with the Git-isolation spike `18/W0`, M2 to M3, whose result gates `W1b`'s protected profile) are listed in those areas. Durable team wake receipts allow Events delivery in M3b.
+3. **Core teams, artifacts and local worktrees**, in parallel: teams and the tree, spawn with or without panes, fork, mail, wait, tasks (`18/T6` needs `31/A1`), reports and roll-up, jobs and swarms, limits down the tree, budgets by reservation (`17/F9`, integrated into the scheduler by `15/L5a`), approval routing through the team (`18/T1` to `T8`), the team tree, mail and jobs view models and the usage view (`23/V4`, `V5`), "needs you" notifications and pane replay (`23/V7`, `V8`), the overview on one node and team layouts (`26/U10`, `U11`; the two-node form of the overview waits for `13/T11` at M5; local agent and task mentions use `26/U8a`); how agents work together: mail attachments, branch hand-over, the shared folder, edit awareness, reading a teammate's pane and the wake budget (`27/K1` to `K8`, `K11`, `K13`). Area 32's packages `32/A1a` to `32/A4` (what an agent publishes for a person, a card, an artifacts list, questions answered through the one save and send method of `14/A12`, *Paste answers*, the read-only preview in the system browser, the opt-in browser test, and the scenario that is area 32's exit check; they need `14/A12` from M2 and `27/K13`, and nothing from M4 or later) and the `18/W` packages that area 18 assigns to M3a (`18/W1a`, `18/W1b`, `18/W1c`, `18/W2a`, `18/W2b`, `18/W2c`, `18/W2d`, `18/W2e`, `18/W3b` and `18/W5`, with the Git-isolation spike `18/W0`, M2 to M3, whose result gates `W1b`'s protected profile) are listed in those areas. Durable team wake receipts allow Events delivery in M3b.
 4. **The packages that join boards to teams and worktrees,** each as soon as its needs are done: `31/B1` after `18/T1` and `18/T6`, `31/B4` after `18/W1b`, `18/W1c` and `18/W2a`, `31/B2`, `B3` and `B5` after their own `A` packages.
 
-The worktree lifecycle of [18](areas/18-orchestration.md#worktrees-review-checkouts-and-build-space) is the `18/W` list of item 3, with `18/W3b` (quota status and cache budgets; `18/W3a` and `18/W3c` are M2). `27/K4` needs K1, W1b and W2b instead of M4's `18/T11`, so no package of this worktree scope needs one of M4; the other cycles and inversions of the plan set are tracked in issue #65, not here. The gate of N24 applies as item 1 states it. Hard byte limits exist only on a host set up for builds with a tested quota; elsewhere `seam host capacity` says `unbounded / admission-only` ([05](05-decisions.md) N30, N31).
+The worktree lifecycle of [18](areas/18-orchestration.md#worktrees-review-checkouts-and-build-space) is the `18/W` list of item 3, with `18/W3b` (quota status and cache budgets; `18/W3a` and `18/W3c` are M2). `27/K4` needs K1, W1b and W2b instead of M4's `18/T11`, so no package of this worktree scope needs one of M4. The gate of N24 applies as item 1 states it. Hard byte limits exist only on a host set up for builds with a tested quota; elsewhere `seam host capacity` says `unbounded / admission-only` ([05](05-decisions.md) N30, N31).
 
 **Usable as:** a lead with native workers. One agent plans, spawns three workers that share its context, collects their reports, has a reviewer on another model check the result. Fifty agents on one machine. A person and their agents share one board: tickets with checklists and a "done when", a message board, attached files and images that agents can read and see, questions with options and a recommendation, one list of what waits for the person, and nothing lost to a restart.
 
-**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. One worktree scenario on the fake provider with temporary Git repositories: `spawn --worktree auto` starts an agent in a leased checkout in one step and reports its path; two reviewers of the same exact SHA submit blind, with the other reviewer and the requester holding ordinarily valid read grants, and the verdicts are released together; each review checkout is then reaped with its reviewed commit still retrievable and its history readable; a restart between any two steps leaves one verified lease or a visible unknown; an author tree whose work is not preserved stays with its blocker, and a squash merge outside Seam does not resolve it; `seam host capacity` shows `unbounded / admission-only` where no quota is proven. Not claimed at M3a: other nodes (M5), provider evidence (M4), and protection from a process Seam did not start. **A day of real work on one board, and `31/A10` passes** (the sentences of "what the operator gets" end to end, with the board read in under a second). **Runs as:** the team shapes and the seven roles are the done tests of `18/T1` to `T8` and the roles table of area 18; the seven collaboration scenarios are `27/K11`; the soak test is `11`'s, run with a scripted native team under client disconnects and node kills; the board script is `31/A10`; `26/U16`'s pass for M3a is the usability check. The exit checks of the artifacts and worktree packages are in areas 32 and 18.
+**Exit check:** the team primitives, exercised as scripted native teams in each shape we use (plan → implement → review → fix; fan out and combine; debate with a judge), on the fake provider and once with real models. Workflow *files* and their durable runner are M4. One scenario per role the owner named, each with something only that role can get wrong: a controller with competing demands from two teams; a lead; a sub-lead whose team's results must roll up correctly; a planner; a reviewer that must find a planted defect by itself; a worker; a one-shot subagent. The soak test (hours of a scripted team under client disconnects and node kills) ends in the modelled state. One worktree scenario on the fake provider with temporary Git repositories: `spawn --worktree auto` starts an agent in a leased checkout in one step and reports its path; two reviewers of the same exact SHA submit blind, with the other reviewer and the requester holding ordinarily valid read grants, and the verdicts are released together; each review checkout is then reaped with its reviewed commit still retrievable and its history readable; a restart between any two steps leaves one verified lease or a visible unknown; an author tree whose work is not preserved stays with its blocker, and a squash merge outside Seam does not resolve it; `seam host capacity` shows `unbounded / admission-only` where no quota is proven. Not claimed at M3a: other nodes (M5), provider evidence (M4), and protection from a process Seam did not start. **A day of real work on one board, and `31/A10` passes** (the sentences of "what the operator gets" end to end, with the board read in under a second). **Runs as:** the team shapes and the seven roles are the done tests of `18/T1` to `T8` and the roles table of area 18; the seven collaboration scenarios are `27/K11`; the soak test is `11`'s, run with a scripted native team under client disconnects and node kills; the board script is `31/A10`; `26/U16b` is the usability check. The exit checks of the artifacts and worktree packages are in areas 32 and 18.
 
 ### M3b · The agent's reach: MCP, logins, extensions, undo
 
@@ -104,11 +104,11 @@ On the agent track: the extension host and SDK, extensions as sandboxed processe
 
 **Usable as:** native agents that use MCP servers, sign in to providers with OAuth where the owner has allowed it, can be extended by a model-written extension, and can undo their own file edits.
 
-**Exit check,** each with the package whose done test is the entry: a catalogue that boots offline and rejects a bad update (`15/L15`), and a refresh intent that recovers without spending a stale token (`15/L18a`). The live OpenRouter sign-in and stream (`15/L22`; it needs the owner's OpenRouter test account, which the owner provides through an `owner` issue before the run, and a skipped live run does not close the exit), shared account quota (`15/L20`), five-revision client conformance (`29/MC8` to `MC8h`), task restart (`29/MC10`) and event cursor recovery (`29/MC16`) pass. The extension scenario is `16/C10`: a model is asked for a gate and a tool with only `seam ext new` output. Undo captured file-tool edits after a crash and refuse an outside edit (`30/H3` to `H5`). Read a retained native thread page with current redactions and no live effects (`30/H8`). `26/U16` runs its short M3b pass on the pickers and the history view.
+**Exit check,** each with the package whose done test is the entry: a catalogue that boots offline and rejects a bad update (`15/L15`), and a refresh intent that recovers without spending a stale token (`15/L18a`). The live OpenRouter sign-in and stream (`15/L22`; it needs the owner's OpenRouter test account, which the owner provides through an `owner` issue before the run, and a skipped live run does not close the exit), shared account quota (`15/L20`), five-revision client conformance (`29/MC8` to `MC8h`), task restart (`29/MC10`) and event cursor recovery (`29/MC16`) pass. The extension scenario is `16/C10`: a model is asked for a gate and a tool with only `seam ext new` output. Undo captured file-tool edits after a crash and refuse an outside edit (`30/H3` to `H5`). Read a retained native thread page with current redactions and no live effects (`30/H8`). `26/U16c` runs its short pass on the pickers and the history view.
 
 ### M4 · Guests and cutover
 
-Guest bridges, screen and structured, in the order set in `19`; the two-era MCP server with today's tool names; workflow files with a durable runner, and worktrees in workflows and for guests (`18/T9` to `T11`, over the lifecycle of M3; today's files run unchanged); network allow-lists (`17/F8`); survey, resources, cleanup, doctor, settings (`18/T12` to `T14c`); import from tmc 0.2.0 and side-by-side running (`25`); attachments for guests (`27/K9`); the Android app's first version as the cutover's real project (`28/R0` to `R8`).
+Guest bridges, screen and structured, in the order set in `19`; the two-era MCP server with today's tool names; workflow files with a durable runner, and worktrees in workflows and for guests (`18/T9` to `T11`, over the lifecycle of M3; today's files run unchanged); network allow-lists (`17/F8`); survey, resources, cleanup, doctor, settings (`18/T12` to `T14c`); import from tmc 0.2.0 and side-by-side running (`25`); attachments for guests (`27/K9`); the Android app's first version as the cutover's real project (`28/R0` to `R8` and `R12`).
 
 - `18/T18`, `18/T19`, `18/T20`, `18/T21` extend the durable runner with runtime step selection, pause/resume, mid-run input and job logs/tree reads.
 - `18/W6` adds optional provider evidence for squash-merged author trees, read through the GitHub link that `31/S1a` defines (W6 needs `31/S1a` and has no connection of its own); `18/T11` builds workflow use of worktrees, review, resume, cancellation, qualified guests and the brokered `worktree commit` over `18/W1b`, `W2a` and `W2b`; `18/T14c` adds worktree findings to `leftovers`.
@@ -137,7 +137,7 @@ M5a static peers and direct links, remote panes and agents, reattach; M5b coordi
 
 **Usable as:** every machine with a node is one system. A window mixes panes from three machines; a lead spawns a worker on the build server; a laptop on another network reaches home through the relay.
 
-**Before node update over the mesh is switched on (`20/N15`):** how releases are signed, where the signing key is kept, and how it is rotated is decided and built ([05](05-decisions.md) O11). An unsigned build copied by hand is a development path only.
+**Before node update over the mesh is switched on (`20/N15`):** how releases are signed, where the signing key is kept, and how it is rotated is decided and built ([05](05-decisions.md) O10). An unsigned build copied by hand is a development path only.
 
 **Exit check:** the NAT lab matrix passes; real Linux ↔ Linux and Windows ↔ Linux tests pass, including with UDP blocked; mail survives kills on both sides; the parity rows for machines that run a node close. Rows for machines reached only by ssh, and for guests on them, close at M7. The cloud exit needs dated live proof of the requested branch/base and recoverable result for both CLIs. Codex records cloud thread/message IDs, and Claude records the session URL and verified result SHA. A restart must reconcile a known handle without submitting again. The MCP exit check exercises the paired forward, named-port grants and, when the owner enables external HTTPS, host-trusted issuer discovery and signed webhook replay. A board shared by two nodes survives a partition with a visible conflict and no lost write, a sleeping home delays only new claims, assignments and answers (`31/B9a`), a replica promoted while the old home was partitioned leaves a visible conflict and one writable home after reconnect (`31/B9c`), and a push for an approval and for a board question reaches a phone whose app is closed (`28/R11b`).
 
@@ -152,7 +152,7 @@ The app proper (`22/D2a` to `D12`, `26/U14`): terminal and agent views, layout, 
 
 **Usable as:** see and control any node from Windows, without a terminal.
 
-**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone, boards included. Verify the desktop lists Apps, shows their text and answers the same elicitation in its inbox. Report the measured omissions to the owner. A browser qualification applies only if N13 enables that path. The rule core refuses untrusted effects without a user-level exception, stops a loop through a spawned agent, and shows scope and budget receipts in both overviews.
+**Exit check:** the input-method and accessibility checklists pass; the owner runs a day of work from the app alone, boards included. The phone and desktop also pass the shared day in `28/R8a`. Verify the desktop lists Apps, shows their text and answers the same elicitation in its inbox. Report the measured omissions to the owner. A browser qualification applies only if N13 enables that path. The rule core refuses untrusted effects without a user-level exception, stops a loop through a spawned agent, and shows scope and budget receipts in both overviews.
 
 ### M7 · ssh, ours
 
@@ -172,6 +172,109 @@ The session and team timeline (`23/V10`), search and digest (`23/V11`); per-agen
 - `19/G17` is an optional read-only opencode SDK probe when there is a real consumer. Its exit evidence, if started, is the pinned-client loss map and cost estimate.
 
 - `30/H30a`, `30/H30b` bring undo and speculative comparison to desktop. `30/H32` qualifies optional copy-on-write only after the measured backend spike. Session scrubbing stays with the area 23 timeline.
+
+## Package index
+
+Each area package is listed once, under the milestone in which the package is scheduled. See the [package table grammar](README.md#package-tables-and-milestone-lists).
+
+### M0
+
+- `02/B1`, `10/P1`, `10/P2`, `10/P3`, `10/P3a`, `10/P4`, `10/P5`, `10/P6`, `10/P7`
+- `11/S1`, `11/S2`, `11/S2a`, `11/S2b`, `11/S2c`, `11/S2d`, `11/S3`, `11/S4`, `11/S5`
+- `12/M1`, `12/M2`, `14/A1`, `14/A2`, `14/A4`, `15/L1`, `15/L2`, `17/F1`, `20/N0`
+- `24/W0`
+
+### M1
+
+- `11/S7`, `11/S8`, `11/S9`, `11/S10`, `11/S11`, `11/S12a`, `11/S13`, `12/M3`, `12/M4`
+- `12/M5`, `12/M6`, `12/M7`, `12/M7a`, `12/M8`, `12/M9`, `12/M10`, `12/M11`, `12/M12`
+- `12/M13`, `12/M14`, `12/M15`, `13/T1`, `13/T2`, `13/T3`, `13/T4`, `13/T5`, `13/T6`
+- `13/T7`, `13/T8`, `13/T13a`, `19/G1`, `19/G2`, `22/D0`, `23/V1`, `23/V2`, `26/U1`
+- `26/U2`, `26/U3`, `26/U4`, `26/U5`, `26/U16`
+
+### M2
+
+- `10/P5a`, `11/S6`, `11/S12`, `13/T9`, `13/T10`, `13/T12`, `13/T14`, `14/A3`, `14/A4a`
+- `14/A5`, `14/A6`, `14/A7`, `14/A8`, `14/A9`, `14/A10`, `14/A11`, `14/A12`, `15/L3`
+- `15/L4`, `15/L5`, `15/L6`, `15/L7`, `15/L8`, `15/L9`, `15/L10`, `15/L11`, `15/L12`
+- `15/L13`, `15/L14`, `16/C1`, `16/C2`, `16/C3`, `16/C4`, `16/C5`, `16/C6`, `16/C7`
+- `17/F2`, `17/F3`, `17/F4`, `17/F5`, `17/F6`, `17/F7`, `17/F10`, `17/F11`, `18/W0`
+- `18/W3a`, `18/W3c`, `19/G9a`, `20/N1a`, `20/N2a`, `20/N5a`, `22/D1`, `22/D5`, `23/V3`
+- `23/V6`, `26/U6`, `26/U7`, `26/U8`, `26/U9`, `26/U13`, `26/U15`, `26/U16a`, `29/MC1`
+
+### M3a
+
+- `15/L5a`, `15/L25`, `17/F9`, `18/T1`, `18/T2`, `18/T3`, `18/T4`, `18/T5`, `18/T6`
+- `18/T7`, `18/T8`, `18/W1a`, `18/W1b`, `18/W1c`, `18/W2a`, `18/W2b`, `18/W2c`, `18/W2d`
+- `18/W2e`, `18/W3b`, `18/W5`, `23/V4`, `23/V5`, `23/V7`, `23/V8`, `26/U4a`, `26/U8a`
+- `26/U10`, `26/U11`, `26/U16b`, `27/K1`, `27/K1a`, `27/K2`, `27/K3`, `27/K4`, `27/K5`
+- `27/K6`, `27/K7`, `27/K8`, `27/K11`, `27/K13`, `31/A1`, `31/A2`, `31/A3`, `31/A4`
+- `31/A5`, `31/A6`, `31/A7`, `31/A8`, `31/A9`, `31/A10`, `31/B1`, `31/B2`, `31/B3`
+- `31/B4`, `31/B5`, `32/A1a`, `32/A1b`, `32/A2a`, `32/A2b`, `32/A3a`, `32/A3b`, `32/A3c`
+- `32/A3d`, `32/A4`
+
+### M3b
+
+- `15/L15`, `15/L15a`, `15/L15b`, `15/L15c`, `15/L16`, `15/L17`, `15/L17a`, `15/L17b`, `15/L18`
+- `15/L18a`, `15/L18b`, `15/L20`, `15/L22`, `16/C8`, `16/C9`, `16/C10`, `16/C11`, `16/C13`
+- `26/U16c`, `29/MC8`, `29/MC8a`, `29/MC8b`, `29/MC8c`, `29/MC8d`, `29/MC8e`, `29/MC8f`, `29/MC8g`
+- `29/MC8h`, `29/MC9`, `29/MC10`, `29/MC10a`, `29/MC11`, `29/MC11a`, `29/MC11b`, `29/MC11c`, `29/MC11d`
+- `29/MC16`, `30/H1`, `30/H2`, `30/H3`, `30/H4`, `30/H5`, `30/H6`, `30/H8`
+- `30/H33`
+
+### M4
+
+- `02/S2`, `15/L19`, `15/L23`, `15/L24`, `16/C12`, `17/F8`, `17/F11a`, `18/T9`, `18/T10`
+- `18/T11`, `18/T12`, `18/T13`, `18/T14a`, `18/T14b`, `18/T14c`, `18/T18`, `18/T19`, `18/T20`
+- `18/T21`, `18/W6`, `19/G3`, `19/G4`, `19/G4a`, `19/G5`, `19/G6`, `19/G7`, `19/G8`
+- `19/G9`, `19/G10`, `19/G11`, `19/G12`, `19/G13`, `19/G15`, `19/G16`, `19/G16a`, `19/G16b`
+- `19/G16c`, `19/G16d`, `19/G18`, `19/G19`, `25/X1`, `25/X2`, `25/X3`, `25/X4`, `25/X5`
+- `25/X6`, `25/X7`, `25/X7a`, `25/X7b`, `25/X7c`, `25/X7d`, `25/X7e`, `25/X7f`, `25/X7g`
+- `25/X7h`, `27/K9`, `28/R0`, `28/R1`, `28/R2`, `28/R3`, `28/R4`, `28/R5`, `28/R5a`
+- `28/R5b`, `28/R6`, `28/R7`, `28/R8`, `28/R12`, `29/MC2`, `29/MC2a`, `29/MC2b`, `29/MC2c`
+- `29/MC3`, `29/MC4`, `29/MC5`, `29/MC5a`, `29/MC5b`, `29/MC6`, `29/MC6a`, `29/MC6b`, `29/MC7`
+- `29/MC12`, `29/MC12a`, `29/MC13`, `29/MC14`, `29/MC14a`, `29/MC14c`, `29/MC15`, `29/MC16a`, `29/MC17`, `29/MC17a`
+- `31/B6`, `31/B7`, `31/S1a`, `31/S1b`, `31/S2`
+
+### M5a
+
+- `20/N1`, `20/N2`, `20/N3`, `20/N4`, `29/MC12b`
+
+### M5b
+
+- `10/P8`, `20/N5`, `20/N6`, `20/N7`, `20/N8`, `20/N9`, `20/N10`, `20/N11`, `20/N14`
+- `20/N15`, `20/N17`, `29/MC12c`, `29/MC12d`, `29/MC14b`, `29/MC16b`, `32/A5`
+
+### M5c
+
+- `20/N12`, `20/N13`
+
+### M5
+
+- `13/T11`, `13/T15`, `18/T15a`, `18/T15b`, `18/T15c`, `18/T17a`, `18/T17b`, `18/W4`, `19/G14`
+- `21/S1`, `21/S2`, `21/S3`, `21/S4`, `21/S5`, `21/S6`, `21/S7`, `21/S8`, `23/V9`
+- `26/U8b`, `26/U12`, `26/U16d`, `27/K10`, `28/R9`, `28/R11`, `28/R11b`, `31/B8a`, `31/B8b`
+- `31/B9a`, `31/B9b`, `31/B9c`
+
+### M6
+
+- `22/D-b1`, `22/D-b2`, `22/D2a`, `22/D2b`, `22/D3a`, `22/D3b`, `22/D4a`, `22/D4b`, `22/D6`
+- `22/D7`, `22/D8`, `22/D9`, `22/D10`, `22/D11`, `22/D12`, `22/D13`, `26/U14`, `26/U16e`
+- `27/K8a`, `28/R8a`, `28/R10`, `29/MC15a`, `29/MC15b`, `29/MC15c`, `29/MC15d`, `29/MC15e`, `30/H21`
+- `30/H21a`, `30/H21b`, `30/H22`, `30/H23`, `30/H24`, `30/H25`, `30/H25a`, `30/H26`, `30/H27`
+- `30/H28`, `30/H29`, `30/H35`
+
+### M7
+
+- `10/P9`, `13/T13b`, `13/T15a`, `19/G14a`, `21/S9`, `21/S10`, `21/S11`, `21/S12`, `21/S13`, `21/S14`
+- `21/S15a`, `21/S15b`, `21/S16`, `21/S17`, `25/X8`, `30/H11`, `30/H13`, `30/H15`, `30/H16`
+- `30/H16a`, `30/H17`, `30/H18`, `30/H19`, `30/H20`, `30/H34`
+
+### M8
+
+- `15/L21`, `18/T16`, `19/G17`, `23/V10`, `23/V11`, `24/W1`, `24/W2`, `24/W3`, `24/W4`
+- `24/W5`, `24/W6`, `24/W7`, `24/W8`, `24/W9`, `24/W10`, `27/K12`, `28/R11a`, `30/H12`
+- `30/H14`, `30/H30a`, `30/H30b`, `30/H32`
 
 ## Tracks
 

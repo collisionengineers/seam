@@ -57,17 +57,17 @@ Ordered; started after version 1 unless a track is idle earlier.
 
 | ID | Package | Crates | Needs | Done when |
 |---|---|---|---|---|
-| W0 | Portability rules enforced: a lint that our crates above `seam-sys` use no OS API (with a listed exception file), and Windows CI for each portable crate as it lands | xtask, CI | M0 | CI job red on a violation; runs on every pull request from M0 |
-| W1 | `seam-sys` on Windows: `LocalEndpoint` with scoped tokens, paths, `Service` | sys | W0, 22/D5 | node starts, the person's client connects; adversarial tests: another user, a process of the same user without a token, a sandboxed child, a pipe name created beforehand, a remote client: all refused |
-| W2 | `Pty` on ConPTY with resize and exit; the bench traces through a real pseudoconsole | sys, mux | W1 | PowerShell, vim (Windows build), and each vendor CLI with a Windows build run correctly in a pane; documented list of pseudoconsole differences and where each is handled |
-| W3 | `ProcessTree` on job objects: creation inside the job, limits, usage, kill tree | sys | W1 | a child created during spawn cannot escape; breakaway is refused; nested-job hosts handled; a process bomb stops at its limit; no orphan after kill, also after a node or holder crash |
-| W4 | **Sandbox spike, then build**: which file and network policies are enforceable unelevated, which after a one-time elevated setup; the probe; fail closed | sys, safety | W3 | a table of mode × enforcement in `docs/decisions/`; the escape suite's Windows variant (ordinary and elevated user, reparse points, inherited handles, direct IPv4/IPv6 sockets, DNS, loopback, reading the node's keys) passes for every mode the probe allows and every other mode is refused |
-| W5 | Holder for pseudoconsoles as sole reader | sys | W2 | the take-back tests of 11/S12 on Windows: node killed mid-sequence, ring wrapped, holder crash (panes lost, reported), no deadlock on close |
-| W6 | Shell tool and command blocks on PowerShell; rule-engine dialect | tools, safety, mux | W2, W4 | the agent task suite passes on Windows; a PowerShell line outside the safe subset asks |
-| W7 | Terminal client input on the Windows console | tui | W1 | key and mouse test matrix passes in Windows Terminal |
-| W8 | Guests with Windows builds: adapters checked | guest | W2, areas/19 | acceptance test per adapter on Windows |
-| W9 | Desktop app shows local panes of a Windows node; installer installs both | desktop, xtask | W5 | one install gives a working node and app |
-| W10 | `seam doctor` for Windows; docs | sys, docs | all | a fresh Windows machine reaches a first agent turn following the guide |
+| W0 (M0) | Portability rules enforced: a lint that our crates above `seam-sys` use no OS API (with a listed exception file), and Windows CI for each portable crate as it lands | xtask, CI | — | CI job red on a violation; runs on every pull request from M0 |
+| W1 (M8) | `seam-sys` on Windows: `LocalEndpoint` with scoped tokens, paths, `Service` | sys | W0, 22/D5 | node starts, the person's client connects; adversarial tests: another user, a process of the same user without a token, a sandboxed child, a pipe name created beforehand, a remote client: all refused |
+| W2 (M8) | `Pty` on ConPTY with resize and exit; the bench traces through a real pseudoconsole | sys, mux | W1 | PowerShell, vim (Windows build), and each vendor CLI with a Windows build run correctly in a pane; documented list of pseudoconsole differences and where each is handled |
+| W3 (M8) | `ProcessTree` on job objects: creation inside the job, limits, usage, kill tree | sys | W1 | a child created during spawn cannot escape; breakaway is refused; nested-job hosts handled; a process bomb stops at its limit; no orphan after kill, also after a node or holder crash |
+| W4 (M8) | **Sandbox spike, then build**: which file and network policies are enforceable unelevated, which after a one-time elevated setup; the probe; fail closed | sys, safety | W3 | a table of mode × enforcement in `docs/decisions/`; the escape suite's Windows variant (ordinary and elevated user, reparse points, inherited handles, direct IPv4/IPv6 sockets, DNS, loopback, reading the node's keys) passes for every mode the probe allows and every other mode is refused |
+| W5 (M8) | Holder for pseudoconsoles as sole reader | sys | `W2`, `11/S12` | the take-back tests of 11/S12 on Windows: node killed mid-sequence, ring wrapped, holder crash (panes lost, reported), no deadlock on close |
+| W6 (M8) | Shell tool and command blocks on PowerShell; rule-engine dialect | tools, safety, mux | W2, W4 | the agent task suite passes on Windows; a PowerShell line outside the safe subset asks |
+| W7 (M8) | Terminal client input on the Windows console | tui | W1 | key and mouse test matrix passes in Windows Terminal |
+| W8 (M8) | Guests with Windows builds: adapters checked | guest | `W2`, `19/G4`, `19/G7`, `19/G9`, `19/G11`, `19/G12`, `19/G13` | acceptance test per adapter on Windows |
+| W9 (M8) | Desktop app shows local panes of a Windows node; installer installs both | desktop, xtask | W5 | one install gives a working node and app |
+| W10 (M8) | `seam doctor` for Windows; docs | sys, docs | `W0`, `W1`, `W2`, `W3`, `W4`, `W5`, `W6`, `W7`, `W8`, `W9` | a fresh Windows machine reaches a first agent turn following the guide |
 
 ## Tests
 

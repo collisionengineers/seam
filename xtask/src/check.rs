@@ -50,6 +50,8 @@ fn steps(fast: bool, nextest: bool) -> Vec<Step> {
 
 /// Runs the steps, stopping at the first failure.
 pub fn run(fast: bool) -> Result<(), String> {
+    println!("==> plan packages");
+    crate::plans::check(&system::root())?;
     let nextest = TOOLS
         .iter()
         .find(|tool| tool.name == "cargo-nextest")

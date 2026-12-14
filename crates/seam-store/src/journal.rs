@@ -60,7 +60,7 @@ pub(crate) const REASONS: &[&str] = &[
 const CHECKSUM: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 const MAX_JSON_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_LINE_BYTES: usize = 20 + MAX_JSON_BYTES + 1;
-const SEGMENT_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const SEGMENT_BYTES: u64 = 64 * 1024 * 1024;
 
 struct Format {
     version: &'static str,
@@ -243,6 +243,48 @@ pub(crate) fn claimed_record_bytes(bytes: &[u8]) -> Option<usize> {
         return None;
     }
     Some(version_end + 1 + 18 + len + 1)
+}
+
+/// Where a claim by a supported header (see [`claimed_record_bytes`]) is
+/// believed to end. Where the checksum over the claimed bytes fails the length
+/// itself may be the damage: a line inside it that verifies as a whole record,
+/// or whose header is well formed and names an unsupported version, is a record
+/// of its own, and the claim ends before it.
+pub(crate) fn believed_claim(span: &[u8]) -> usize {
+    if decode(span) != Err(CHECKSUM_MISMATCH) {
+        return span.len();
+    }
+    let mut start = span
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .map_or(span.len(), |at| at + 1);
+    while start < span.len() {
+        let end = span[start..]
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(span.len(), |at| start + at + 1);
+        let line = &span[start..end];
+        if decode(line).is_ok() || is_well_formed_unsupported_header(line) {
+            return start;
+        }
+        start = end;
+    }
+    span.len()
+}
+
+/// A line that starts like a record of a version this build does not support:
+/// the token, an 8-hex length and an 8-hex checksum.
+fn is_well_formed_unsupported_header(line: &[u8]) -> bool {
+    let mut parts = line.splitn(4, |byte| *byte == b' ');
+    let (Some(version), Some(len), Some(crc), Some(_)) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    find_format(version).is_none()
+        && is_unsupported_version_token(version)
+        && parse_hex(len).is_some()
+        && parse_hex(crc).is_some()
 }
 
 fn parse_hex(bytes: &[u8]) -> Option<u32> {

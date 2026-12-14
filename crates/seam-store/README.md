@@ -111,6 +111,20 @@ yet; limiting it to the published sequence is left to `11/S5`.
   bytes, otherwise a new name is taken). A `repair.pending` that is found when
   every segment verifies and nothing is half done is removed with a synced
   removal and nothing else changes; `seam store repair --apply` is always safe.
+- **Repair never changes journal bytes in place.** The verified prefix of the
+  damaged segment is written to a new file and synced; the original takes a
+  free `*.damaged` name (never over an existing one); the new file takes the
+  segment's name; the folder is synced; `repair.pending` is removed and the
+  folder synced again. `repair.pending` is stored whole before anything it
+  names exists, and nothing it names is required: a missing or different
+  staging copy is rebuilt from the original, and names an earlier attempt may
+  have seen dropped by a failed folder sync are renamed away and back before
+  anything depends on them. At every point the original bytes exist whole under
+  the segment's name or under `*.damaged`. A claimed record length is believed
+  only as far as nothing inside it is a record of its own (a whole record, or a
+  well formed header of an unsupported version), and never beyond the largest
+  record the store writes. The output of `repair --apply` states the last
+  sequence the journal now holds.
 - **A repair that was started is finished first.** While `repair.pending`
   exists, `open` and `Committer::open` start read-only (`ReadOnly::notice` names
   `seam store repair --apply`) and `examine` reports the pending repair as

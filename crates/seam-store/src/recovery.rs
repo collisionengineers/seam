@@ -7,7 +7,7 @@
 
 use std::{
     fmt,
-    io::{self},
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 
@@ -317,7 +317,7 @@ impl Report {
     /// problem (a line that starts where a record is expected and whose version
     /// token is unsupported or malformed) or ordinary damage that repair sets
     /// aside. The read-only notice, `examine`, `repair` and `run_repair` all ask it.
-    fn version_problem(&self) -> Option<(u64, u64)> {
+    pub(crate) fn version_problem(&self) -> Option<(u64, u64)> {
         if is_version_reason(self.damage.reason) {
             return Some((self.damage.segment, self.damage.offset));
         }
@@ -401,7 +401,12 @@ pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
         }
         expected = segment.saturating_add(1);
 
-        let data = files::read(&path)?;
+        // Bounded: a file the store did not write is not read whole.
+        let cap = journal::SEGMENT_BYTES + journal::MAX_LINE_BYTES as u64;
+        let mut reader = files::open_reader(&path)?;
+        let mut data = Vec::new();
+        (&mut reader).take(cap).read_to_end(&mut data)?;
+        let beyond = io::copy(&mut reader, &mut io::sink())?;
         let mut offset = 0usize;
         while offset < data.len() {
             let rest = &data[offset..];
@@ -419,7 +424,7 @@ pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
                 && claimed > end
                 && rest.get(claimed - 1) == Some(&b'\n')
             {
-                end = claimed;
+                end = end.max(journal::believed_claim(&rest[..claimed]));
             }
             let line = &rest[..end];
             let length = end as u64;
@@ -448,6 +453,14 @@ pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
             }
             offset += end;
         }
+        if beyond > 0 {
+            report.unreadable.push(Unreadable::Record {
+                segment,
+                offset: offset as u64,
+                length: beyond,
+                reason: journal::LENGTH_MISMATCH,
+            });
+        }
     }
     Ok(Some(report))
 }
@@ -460,6 +473,10 @@ pub struct Repaired {
     /// Files now holding what was taken out of the journal. The first is a copy
     /// of the whole damaged segment, unless that segment is missing.
     pub set_aside: Vec<PathBuf>,
+    /// The last sequence the journal holds now. After a pending repair is
+    /// finished this can be later than the report's stopping point: records a
+    /// node acknowledged since are kept.
+    pub last_sequence: u64,
 }
 
 impl fmt::Display for Repaired {
@@ -467,9 +484,17 @@ impl fmt::Display for Repaired {
         writeln!(formatter, "{}", self.report)?;
         write!(
             formatter,
-            "repaired journal through sequence {}; set aside:",
-            self.report.last_verified
+            "repaired: the journal now holds records through sequence {}",
+            self.last_sequence
         )?;
+        if self.last_sequence > self.report.last_verified {
+            write!(
+                formatter,
+                " (those after sequence {} were kept)",
+                self.report.last_verified
+            )?;
+        }
+        write!(formatter, "; set aside:")?;
         for path in &self.set_aside {
             let name = path.file_name().unwrap_or(path.as_os_str());
             write!(formatter, "\n  {}", name.to_string_lossy())?;
@@ -657,6 +682,9 @@ impl StoredReport {
     }
 }
 
+/// The damaged segment: its verified prefix is written to `staging_path`, the
+/// original gets `final_path` as its name, and the prefix takes the segment's
+/// name. No byte of the original is ever written to.
 #[derive(Serialize, Deserialize)]
 struct DamagedTarget {
     segment_path: PathBuf,
@@ -665,10 +693,10 @@ struct DamagedTarget {
     offset: u64,
 }
 
+/// A segment after the damage: moved whole to `final_path`.
 #[derive(Serialize, Deserialize)]
 struct LaterTarget {
     segment_path: PathBuf,
-    staging_path: PathBuf,
     final_path: PathBuf,
 }
 
@@ -705,7 +733,7 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
     let pending_path = directory.join(PENDING_FILE);
     if files::exists(&pending_path)? {
         let pending = read_pending(&pending_path)?;
-        return finish_repair(directory, &pending_path, pending, true);
+        return finish_repair(directory, &pending_path, pending);
     }
 
     let Some(report) = examine(directory)? else {
@@ -726,24 +754,27 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
         }
     }
 
-    // Validate that the damaged segment can be opened for writing and read its
-    // contents before creating copies or changing any filenames in `directory`.
-    let damaged_prepared = match damaged_segment {
+    // Names are chosen before anything is made, and none is taken.
+    let damaged = match damaged_segment {
         Some(segment_path) => {
+            // The segment is not written to, but a segment that could not be
+            // opened for writing is refused before anything is changed.
             let _writable_check = AppendFile::open(&segment_path)?;
-            let content = files::read(&segment_path)?;
             let (staging_path, final_path) = free_pair(&segment_path)?;
-            Some((segment_path, content, staging_path, final_path))
+            Some(DamagedTarget {
+                segment_path,
+                staging_path,
+                final_path,
+                offset: report.damage.offset,
+            })
         }
         None => None,
     };
-
     let mut later = Vec::with_capacity(later_segments.len());
     for segment_path in later_segments {
-        let (staging_path, final_path) = free_pair(&segment_path)?;
+        let (_, final_path) = free_pair(&segment_path)?;
         later.push(LaterTarget {
             segment_path,
-            staging_path,
             final_path,
         });
     }
@@ -752,44 +783,23 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
     if files::exists(&pending_tmp)? {
         files::remove(&pending_tmp)?;
     }
-
-    let damaged = if let Some((segment_path, content, staging_path, final_path)) = damaged_prepared
-    {
-        let copied = AppendFile::create(&staging_path).and_then(|mut file| {
-            file.append(&content)?;
-            file.sync()?;
-            files::sync_directory(directory)
-        });
-        if let Err(error) = copied {
-            let _ = files::remove(&staging_path);
-            return Err(error.into());
-        }
-        Some(DamagedTarget {
-            segment_path,
-            staging_path,
-            final_path,
-            offset: report.damage.offset,
-        })
-    } else {
-        None
-    };
-
     let pending = PendingRepair {
         report: StoredReport::from_report(&report),
         damaged,
         later,
     };
-    let pending_bytes = serde_json::to_vec(&pending)?;
-    if let Err(error) = store_pending(directory, &pending_tmp, &pending_path, &pending_bytes) {
+    // Whole, and before anything it names exists. If this fails after the file
+    // is visible, the repair is simply the one that is pending.
+    if let Err(error) = store_pending(
+        directory,
+        &pending_tmp,
+        &pending_path,
+        &serde_json::to_vec(&pending)?,
+    ) {
         let _ = files::remove(&pending_tmp);
-        let _ = files::remove(&pending_path);
-        if let Some(target) = &pending.damaged {
-            let _ = files::remove(&target.staging_path);
-        }
         return Err(error.into());
     }
-
-    finish_repair(directory, &pending_path, pending, false)
+    finish_repair(directory, &pending_path, pending)
 }
 
 /// The stopping point of a repair that was started and not finished, if there
@@ -825,212 +835,162 @@ fn store_pending(
         .and_then(|()| files::sync_directory(directory))
 }
 
-/// Whether a `repair.pending` that was found describes a repair that is over:
-/// every segment verifies, every set-aside copy is in its final place, no
-/// staging file is left and the damaged segment is already cut.
-fn is_stale(pending: &PendingRepair) -> Result<bool, Error> {
-    let Some(directory) = pending
-        .damaged
-        .as_ref()
-        .map(|target| &target.segment_path)
-        .or_else(|| pending.later.first().map(|target| &target.segment_path))
-        .and_then(|path| path.parent())
-    else {
+/// Whether the journal still has the damage that `target` was written for.
+fn still_damaged(directory: &Path, target: &DamagedTarget) -> Result<bool, Error> {
+    let Err(error) = journal::inspect(directory, |_| {}) else {
         return Ok(false);
     };
-    if journal::inspect(directory, |_| {}).is_err() {
+    let Ok(damage) = Damage::of(error) else {
         return Ok(false);
-    }
-    let mut finished = true;
-    for (staging, final_path) in pending
-        .damaged
-        .iter()
-        .map(|target| (&target.staging_path, &target.final_path))
-        .chain(
-            pending
-                .later
-                .iter()
-                .map(|target| (&target.staging_path, &target.final_path)),
-        )
-    {
-        finished &= !files::exists(staging)? && files::exists(final_path)?;
-    }
-    if finished && let Some(target) = &pending.damaged {
-        let backup = files::read(&target.final_path)?;
-        let current = files::read(&target.segment_path)?;
-        let cut = usize::try_from(target.offset).unwrap_or(usize::MAX);
-        // Still cuttable: the segment is the original or its cut, and longer
-        // than the cut.
-        finished &= !(backup.starts_with(&current) && current.len() > cut);
-    }
-    Ok(finished)
+    };
+    let number = target
+        .segment_path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(|stem| stem.parse::<u64>().ok());
+    Ok(Some(damage.segment) == number && damage.offset == target.offset)
 }
 
+/// Makes `staging` hold exactly `prefix`, synced: built anew if it is missing
+/// or differs, and written again if it is the same, since an earlier sync of
+/// it may have failed and dropped its waiting bytes.
+fn ensure_staging(staging: &Path, prefix: &[u8]) -> Result<(), Error> {
+    if files::exists(staging)? {
+        if files::read(staging)? == prefix {
+            let mut file = AppendFile::open(staging)?;
+            file.rewrite()?;
+            file.sync()?;
+            return Ok(());
+        }
+        files::remove(staging)?;
+    }
+    let mut file = AppendFile::create(staging)?;
+    file.append(prefix)?;
+    file.sync()?;
+    Ok(())
+}
+
+/// The name a copy has while it is renamed away and back.
+fn moving_name(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".moving");
+    PathBuf::from(name)
+}
+
+/// Puts back a name that an attempt cut short left on the way.
+fn restore_moving(path: &Path) -> Result<(), Error> {
+    let moving = moving_name(path);
+    if files::exists(&moving)? && !files::exists(path)? {
+        files::rename(&moving, path)?;
+    }
+    Ok(())
+}
+
+/// Renames `path` to `through` and back to `path`, so that the change of its
+/// name is a waiting change again and the next sync of the folder makes it
+/// durable. An earlier attempt may have seen its own sync of the folder fail,
+/// which drops the changes waiting for it while the names stay visible. Pass
+/// the name the file came from, so that a cut in the middle leaves it where it
+/// was before the repair; only the file's bytes are left alone.
+fn renew_name(path: &Path, through: &Path) -> Result<(), Error> {
+    // Never through a name that is taken: that would overwrite what is there.
+    let moving = moving_name(path);
+    let through = if files::exists(through)? {
+        &moving
+    } else {
+        through
+    };
+    files::rename(path, through)?;
+    files::rename(through, path)?;
+    Ok(())
+}
+
+/// Does what is left of the repair `pending` names, from the journal as it is
+/// found. Every step can be done again and none is required. No byte of an
+/// original is ever written to, cut or restored: the original keeps its name
+/// or takes its `*.damaged` name, and the verified prefix goes into a new file
+/// that takes the name afterwards. At every point the original bytes exist
+/// whole under the segment's name or under `*.damaged`. At the end
+/// `repair.pending` is removed, and the removal synced.
 fn finish_repair(
     directory: &Path,
     pending_path: &Path,
     pending: PendingRepair,
-    is_retry: bool,
 ) -> Result<Option<Repaired>, Error> {
-    if is_retry && is_stale(&pending)? {
-        // The repair is over and only its file is left: remove it, durably, and
-        // change nothing else.
-        files::remove(pending_path)?;
-        files::sync_directory(directory)?;
-        let set_aside = pending
-            .damaged
-            .iter()
-            .map(|target| target.final_path.clone())
-            .chain(pending.later.iter().map(|target| target.final_path.clone()))
-            .collect();
-        return Ok(Some(Repaired {
-            report: pending.report.into_report(),
-            set_aside,
-        }));
-    }
-    if !pending.later.is_empty() {
-        let mut moved = Vec::new();
-        let mut move_error = None;
-        for item in &pending.later {
-            // A name that is taken is never overwritten. If the staging or the
-            // set-aside copy exists, this step was done before: what lies at the
-            // segment's name now is a newer segment, and it stays.
-            let done_before =
-                files::exists(&item.staging_path)? || files::exists(&item.final_path)?;
-            let step = if !done_before && files::exists(&item.segment_path)? {
-                files::rename(&item.segment_path, &item.staging_path)
-            } else if is_retry
-                && files::exists(&item.staging_path)?
-                && !files::exists(&item.segment_path)?
-            {
-                files::rename(&item.staging_path, &item.segment_path)
-                    .and_then(|()| files::rename(&item.segment_path, &item.staging_path))
-            } else {
-                Ok(())
-            };
-            match step {
-                Ok(()) if !done_before || is_retry => moved.push(item),
-                Ok(()) => {}
-                Err(error) => {
-                    move_error = Some(error);
-                    break;
-                }
-            }
-        }
-        if let Err(error) = move_error.map_or_else(|| files::sync_directory(directory), Err) {
-            for item in moved.into_iter().rev() {
-                if files::exists(&item.staging_path).unwrap_or(false) {
-                    let _ = files::rename(&item.staging_path, &item.segment_path);
-                }
-            }
-            return Err(error.into());
-        }
-    }
-
-    if let Some(target) = &pending.damaged {
-        let backup = if files::exists(&target.staging_path)? {
-            files::read(&target.staging_path)?
-        } else {
-            files::read(&target.final_path)?
-        };
-        // The offset is used only where the bytes are still the damage it was
-        // written for: the segment is the original or its cut, and nothing else.
-        // Anything appended since (commits a node acknowledged) is kept.
-        let current = files::read(&target.segment_path)?;
-        let cut = usize::try_from(target.offset).unwrap_or(usize::MAX);
-        if backup.starts_with(&current) && current.len() >= cut {
-            let mut file = AppendFile::open(&target.segment_path)?;
-            file.truncate(target.offset)?;
-            let synced = if is_retry {
-                file.rewrite().and_then(|()| file.sync())
-            } else {
-                file.sync()
-            };
-            if let Err(error) = synced {
-                // Restore the original bytes visibly if the process is still alive
-                // so inspection and retry continue to observe the un-synced state.
-                let _ = file.truncate(0).and_then(|()| file.append(&backup));
-                return Err(error.into());
-            }
-        }
-    }
-
-    let pending_bytes = files::read(pending_path)?;
     let mut set_aside = Vec::new();
-    let mut finalized: Vec<(&Path, PathBuf)> = Vec::new();
-    let mut finalize_error = None;
-
-    let mut targets = Vec::new();
     if let Some(target) = &pending.damaged {
-        targets.push((
-            &target.segment_path,
-            &target.staging_path,
-            &target.final_path,
-        ));
+        restore_moving(&target.staging_path)?;
+        restore_moving(&target.final_path)?;
+        restore_moving(&target.segment_path)?;
     }
     for target in &pending.later {
-        targets.push((
-            &target.segment_path,
-            &target.staging_path,
-            &target.final_path,
-        ));
+        restore_moving(&target.final_path)?;
     }
-    for (segment_path, staging, final_path) in targets {
-        let mut destination = final_path.clone();
-        let step = if files::exists(staging)? {
-            if !files::exists(final_path)? {
-                files::rename(staging, final_path)
-            } else if files::read(staging)? == files::read(final_path)? {
-                // Its own earlier result: nothing to set aside twice.
-                files::remove(staging)
-            } else {
-                // Another file has the name: take a new one, overwrite nothing.
-                destination = free_pair(segment_path)?.1;
-                files::rename(staging, &destination)
-            }
-        } else if is_retry && files::exists(final_path)? {
-            files::rename(final_path, staging).and_then(|()| files::rename(staging, final_path))
+    if let Some(target) = &pending.damaged {
+        let at_final = files::exists(&target.final_path)?;
+        let at_segment = files::exists(&target.segment_path)?;
+        let damaged_now = !at_final && still_damaged(directory, target)?;
+        if !at_final && !damaged_now && !files::exists(&target.staging_path)? {
+            // The journal is not what the repair was written for (it verifies,
+            // or it fails somewhere else): discard the plan and look afresh.
+            files::remove(pending_path)?;
+            files::sync_directory(directory)?;
+            return repair(directory);
+        }
+        let original = if at_final {
+            Some(&target.final_path)
+        } else if damaged_now {
+            Some(&target.segment_path)
         } else {
-            Ok(())
+            None
         };
-        match step {
-            Ok(()) => {
-                finalized.push((staging.as_path(), destination.clone()));
-                set_aside.push(destination);
+        let mut placed_now = false;
+        if let Some(original) = original {
+            if !(at_final && at_segment) {
+                // The prefix, in a file of its own: built again if it is
+                // missing or differs.
+                let bytes = files::read(original)?;
+                let cut = usize::try_from(target.offset).unwrap_or(usize::MAX);
+                ensure_staging(&target.staging_path, &bytes[..cut.min(bytes.len())])?;
+                renew_name(&target.staging_path, &moving_name(&target.staging_path))?;
+                files::sync_directory(directory)?;
             }
-            Err(error) => {
-                finalize_error = Some(error);
-                break;
+            if damaged_now {
+                files::rename(&target.segment_path, &target.final_path)?;
+            } else {
+                renew_name(&target.final_path, &target.segment_path)?;
             }
+            files::sync_directory(directory)?;
         }
+        if !files::exists(&target.segment_path)? && files::exists(&target.staging_path)? {
+            files::rename(&target.staging_path, &target.segment_path)?;
+            files::sync_directory(directory)?;
+            placed_now = true;
+        }
+        if !placed_now && files::exists(&target.segment_path)? && original.is_some() {
+            renew_name(&target.segment_path, &target.staging_path)?;
+            files::sync_directory(directory)?;
+        }
+        set_aside.push(target.final_path.clone());
     }
-
-    let finished = match finalize_error {
-        Some(error) => Err(error),
-        None => files::remove(pending_path).and_then(|()| files::sync_directory(directory)),
-    };
-
-    if let Err(error) = finished {
-        for (staging, final_path) in finalized.into_iter().rev() {
-            if files::exists(&final_path).unwrap_or(false)
-                && !files::exists(staging).unwrap_or(true)
-            {
-                let _ = files::rename(&final_path, staging);
-            }
+    for target in &pending.later {
+        if files::exists(&target.segment_path)? && !files::exists(&target.final_path)? {
+            files::rename(&target.segment_path, &target.final_path)?;
+        } else if files::exists(&target.final_path)? {
+            renew_name(&target.final_path, &target.segment_path)?;
         }
-        if !files::exists(pending_path).unwrap_or(false) {
-            // Whole, as the first write was: never `repair.pending` in place.
-            let pending_tmp = directory.join(PENDING_TMP_FILE);
-            if store_pending(directory, &pending_tmp, pending_path, &pending_bytes).is_err() {
-                let _ = files::remove(&pending_tmp);
-            }
-        }
-        return Err(error.into());
+        set_aside.push(target.final_path.clone());
     }
+    files::sync_directory(directory)?;
+    files::remove(pending_path)?;
+    files::sync_directory(directory)?;
 
+    let mut last_sequence = 0;
+    let _ = journal::inspect(directory, |record| last_sequence = record.seq);
     Ok(Some(Repaired {
         report: pending.report.into_report(),
         set_aside,
+        last_sequence,
     }))
 }
 

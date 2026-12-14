@@ -94,7 +94,8 @@ fn a_repair_that_was_started_is_finished_before_anything_is_written() {
 }
 
 /// The index of `repair`'s final directory sync, the one that makes the removal
-/// of `repair.pending` durable, and the number of operations when it fails.
+/// of `repair.pending` durable, and of the last operation that writes
+/// `repair.pending` (its directory sync).
 fn last_sync(harm: Harm) -> (usize, usize) {
     let (home, _) = harmed(harm);
     let trace = home.disk().run(None, || {
@@ -103,13 +104,11 @@ fn last_sync(harm: Harm) -> (usize, usize) {
     let last = trace.len() - 1;
     assert_eq!(trace[last].0, Operation::SyncDirectory);
     assert_eq!(trace[last - 1].0, Operation::Remove);
-    let (home, _) = harmed(harm);
-    let trace = home.disk().run(Some((last, Fault::Fail)), || {
-        assert!(repair(&home.journal()).is_err());
-    });
-    let tail: Vec<_> = trace[last + 1..].iter().map(|entry| entry.0).collect();
-    assert!(tail.contains(&Operation::Rename), "{tail:?}");
-    (last, trace.len())
+    let stored = trace
+        .iter()
+        .position(|entry| entry.0 == Operation::SyncDirectory)
+        .unwrap();
+    (last, stored)
 }
 
 /// A node that starts, if it can, and acknowledges commits. With a
@@ -148,22 +147,28 @@ fn finish_and_check(
 }
 
 #[test]
-fn repair_pending_is_only_ever_written_whole() {
+fn repair_pending_is_written_whole_before_anything_it_names_exists() {
     for harm in [Harm::BadChecksum, Harm::MissingSegment] {
-        let (last, end_of_rollback) = last_sync(harm);
-        for at in last + 1..end_of_rollback {
+        let (_, stored) = last_sync(harm);
+        for at in 0..=stored {
             for fault in FAULTS {
                 for ending in ENDINGS_OF_A_STOP {
-                    let context = format!("{harm:?}: rollback step {at} {fault:?} {ending:?}");
+                    let context = format!("{harm:?}: step {at} {fault:?} {ending:?}");
                     let (home, prefix) = harmed(harm);
                     let before = contents(&home);
                     let mut disk = home.disk();
-                    disk.run_faults(&[(last, Fault::Fail), (at, fault)], || {
+                    let trace = disk.run(Some((at, fault)), || {
                         assert!(repair(&home.journal()).is_err(), "{context}");
                     });
+                    // Nothing it names exists before it is there, whole.
+                    for (_, path) in &trace[..stored.min(trace.len() - 1)] {
+                        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                        assert!(
+                            name.starts_with("repair.pending"),
+                            "{context}: {name} was touched before repair.pending was stored"
+                        );
+                    }
                     end(&mut disk, ending);
-                    // Whatever `repair.pending` there is can be read, and the
-                    // repair can be retried.
                     let mut out = String::new();
                     run_repair(&home.journal(), false, &mut out)
                         .unwrap_or_else(|error| panic!("{context}: {error}"));
@@ -171,8 +176,6 @@ fn repair_pending_is_only_ever_written_whole() {
                         repair(&home.journal())
                             .unwrap_or_else(|error| panic!("{context}: {error}"));
                     });
-                    // A node that acknowledges commits before the power cut, in
-                    // the case where it can start.
                     let mut ledger = Ledger::default();
                     node(&home, &mut disk, &mut ledger);
                     finish_and_check(&home, &mut disk, &ledger, &before, &prefix, &context);
@@ -188,12 +191,12 @@ fn repair_pending_is_only_ever_written_whole() {
 fn a_forgotten_removal_of_repair_pending_loses_no_acknowledged_commit() {
     for harm in [Harm::BadChecksum, Harm::MissingSegment] {
         let (last, _) = last_sync(harm);
-        for fault in [Fault::Kill, Fault::Crash] {
+        for fault in [Fault::Fail, Fault::Crash] {
             let context = format!("{harm:?} {fault:?}");
             let (home, prefix) = harmed(harm);
             let before = contents(&home);
             let mut disk = home.disk();
-            disk.run_faults(&[(last, Fault::Fail), (last + 1, fault)], || {
+            disk.run_faults(&[(last, fault)], || {
                 assert!(repair(&home.journal()).is_err(), "{context}");
             });
             let mut retried = None;
@@ -481,4 +484,223 @@ fn the_notice_and_run_repair_say_the_same_for_every_reason() {
     }
     refused_later.sort_unstable();
     assert_eq!(refused_later, expected);
+}
+
+/// One run of the matrix: the faults of the repair, how the first life ends, a
+/// retried repair, a node that acknowledges commits, a power cut, and
+/// `repair --apply`; then everything is verified.
+fn matrix_run(harm: Harm, faults: &[(usize, Fault)], ending: Ending) {
+    let context = format!("{harm:?} {faults:?} {ending:?}");
+    let (home, prefix) = harmed(harm);
+    let before = contents(&home);
+    let mut disk = home.disk();
+    disk.run_faults(faults, || {
+        let _ = repair(&home.journal());
+    });
+    end(&mut disk, ending);
+    // The retried repair cannot fail for good on what an attempt left.
+    disk.run(None, || {
+        repair(&home.journal()).unwrap_or_else(|error| panic!("{context}: retry: {error}"));
+    });
+    let mut ledger = Ledger::default();
+    node(&home, &mut disk, &mut ledger);
+    disk.power_cut(false);
+    // `repair --apply`, as the notice tells the operator, whenever it is pending.
+    for _ in 0..2 {
+        if examine(&home.journal()).unwrap().is_some() {
+            disk.run(None, || {
+                run_repair(&home.journal(), true, &mut String::new())
+                    .unwrap_or_else(|error| panic!("{context}: --apply: {error}"));
+            });
+            disk.power_cut(false);
+        }
+    }
+    assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
+    let records = home.records();
+    assert_eq!(records[..prefix.len()], *prefix, "{context}");
+    ledger.check(&home, &records);
+    assert_nothing_destroyed(&home, &before, &context);
+    // The store opens writable and takes commits.
+    disk.run(None, || {
+        assert!(life(&home, &mut ledger, &[(1, false)]), "{context}");
+    });
+}
+
+/// The final review's matrix: every step of the repair with each kind of fault
+/// and each ending, and, when the process survives the first fault, a second
+/// fault at every later step.
+#[test]
+fn no_acknowledged_commit_and_no_copy_is_lost_at_any_step_or_pair_of_faults() {
+    let mut runs = 0;
+    let started = std::time::Instant::now();
+    for harm in [Harm::BadChecksum, Harm::MissingSegment] {
+        let points = {
+            let (home, _) = harmed(harm);
+            home.disk()
+                .run(None, || {
+                    repair(&home.journal()).unwrap();
+                })
+                .len()
+        };
+        for at in 0..points {
+            for fault in FAULTS {
+                for ending in ENDINGS {
+                    matrix_run(harm, &[(at, fault)], ending);
+                    runs += 1;
+                }
+                if !matches!(fault, Fault::Fail | Fault::Tear) {
+                    continue;
+                }
+                let length = {
+                    let (home, _) = harmed(harm);
+                    home.disk()
+                        .run(Some((at, fault)), || {
+                            let _ = repair(&home.journal());
+                        })
+                        .len()
+                };
+                for later in at + 1..length {
+                    for second in FAULTS {
+                        for ending in ENDINGS {
+                            matrix_run(harm, &[(at, fault), (later, second)], ending);
+                            runs += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("repair matrix: {runs} runs in {:?}", started.elapsed());
+    assert!(runs > 700, "{runs}");
+}
+
+/// A damaged length whose claim ends on the line feed of a later line must not
+/// hide that line: a record of an unsupported version stops the repair.
+#[test]
+fn a_damaged_length_that_ends_on_a_later_line_feed_does_not_hide_a_version_problem() {
+    let kept = mixed_prefix();
+    let json = serde_json::to_vec(&record(3, None)).unwrap();
+    for token in [&b"9"[..], b"10"] {
+        let newer = line_with_version(token, false);
+        let claimed = json.len() + newer.len();
+        let mut tail =
+            format!("1 {claimed:08x} {:08x} ", journal::checksum_of("1", &json)).into_bytes();
+        tail.extend_from_slice(&json);
+        tail.push(b'\n');
+        tail.extend_from_slice(&newer);
+        let home = Home::new();
+        fs::write(home.segment(1), [&kept[..], &tail[..]].concat()).unwrap();
+        let before = contents(&home);
+        let context = format!("version {}", String::from_utf8_lossy(token));
+
+        let report = examine(&home.journal()).unwrap().unwrap();
+        assert!(report.version_problem().is_some(), "{context}: {report}");
+        assert!(
+            assert_notice_and_run_repair_agree(&home, &context),
+            "{context}"
+        );
+        let mut repaired = None;
+        let trace = files::capture(|| repaired = Some(repair(&home.journal())));
+        assert!(trace.is_empty(), "{context}: wrote {trace:?}");
+        assert!(matches!(
+            repaired.unwrap(),
+            Err(Error::UnsupportedVersion { .. })
+        ));
+        assert_eq!(contents(&home), before, "{context}");
+    }
+
+    // A line inside the claim that verifies as a whole record ends the claim.
+    let whole = journal::encode(&record(4, None)).unwrap();
+    let claimed = json.len() + whole.len();
+    let mut tail =
+        format!("1 {claimed:08x} {:08x} ", journal::checksum_of("1", &json)).into_bytes();
+    tail.extend_from_slice(&json);
+    tail.push(b'\n');
+    tail.extend_from_slice(&whole);
+    let home = Home::new();
+    fs::write(home.segment(1), [&kept[..], &tail[..]].concat()).unwrap();
+    let report = examine(&home.journal()).unwrap().unwrap();
+    assert_eq!(report.stranded, [4], "{report}");
+}
+
+/// N1 of the second final review: a second fault at each step after the first,
+/// where the first was survived, never leaves a segment shorter than it was.
+#[test]
+fn a_second_fault_during_a_retried_repair_never_leaves_a_segment_cut() {
+    let length = last_sync(Harm::BadChecksum).0 + 1;
+    for first in [Fault::Fail, Fault::Tear] {
+        for at in 5..length {
+            for later in at + 1..length {
+                for second in FAULTS {
+                    matrix_run(
+                        Harm::BadChecksum,
+                        &[(at, first), (later, second)],
+                        Ending::Restart,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// N2: a failed store of `repair.pending`, then a failed clean-up, leaves a
+/// repair that a retry finishes.
+#[test]
+fn a_failed_store_of_repair_pending_then_a_failed_clean_up_is_retried_to_the_end() {
+    for harm in [Harm::BadChecksum, Harm::MissingSegment] {
+        for (first, second) in [(8, 10), (7, 9), (4, 6), (3, 5), (4, 8)] {
+            for kinds in [
+                (Fault::Fail, Fault::Fail),
+                (Fault::Tear, Fault::Fail),
+                (Fault::Fail, Fault::Tear),
+            ] {
+                for ending in ENDINGS {
+                    matrix_run(harm, &[(first, kinds.0), (second, kinds.1)], ending);
+                }
+            }
+        }
+    }
+}
+
+/// N4: a repair that was finished later says what the journal holds, not where
+/// the first attempt stopped.
+#[test]
+fn a_finished_pending_repair_reports_the_last_sequence_the_journal_holds() {
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    let (last, _) = last_sync(Harm::BadChecksum);
+    let mut disk = home.disk();
+    // The removal of repair.pending is not durable, a node commits after it
+    // (visible without it), and the power goes: the pending file returns.
+    disk.run_faults(&[(last, Fault::Fail)], || {
+        let _ = repair(&home.journal());
+    });
+    let mut ledger = Ledger::default();
+    disk.run(None, || {
+        assert!(life(&home, &mut ledger, &[(2, false), (1, false)]));
+    });
+    disk.power_cut(false);
+    assert!(pending_exists(&home));
+    let held = home.records().len() as u64;
+    assert!(held > prefix.len() as u64);
+    let mut out = String::new();
+    disk.run(None, || {
+        run_repair(&home.journal(), true, &mut out).unwrap();
+    });
+    assert!(
+        out.contains(&format!(
+            "the journal now holds records through sequence {held}"
+        )),
+        "{out}"
+    );
+    assert!(
+        out.contains(&format!(
+            "(those after sequence {} were kept)",
+            prefix.len()
+        )),
+        "{out}"
+    );
+    assert!(
+        !out.contains(&format!("through sequence {};", prefix.len())),
+        "{out}"
+    );
 }

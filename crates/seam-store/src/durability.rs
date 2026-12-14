@@ -1588,7 +1588,9 @@ fn run_repair_and_read_only_notices_print_every_operator_outcome() {
         .unwrap()
         .unwrap();
     assert_eq!(repaired.report.last_verified, 1);
-    assert!(applied.contains("repaired journal through sequence 1; set aside:"));
+    assert!(
+        applied.contains("repaired: the journal now holds records through sequence 1; set aside:")
+    );
     assert!(applied.contains("00000001.tmcj.1.damaged"));
     assert!(applied.contains("00000003.tmcj.1.damaged"));
     assert_eq!(home.records(), prefix);

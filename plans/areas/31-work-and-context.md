@@ -253,6 +253,16 @@ Everything here is specific to Seam's repository. The core does not depend on it
 
 There is no new crate beyond `seam-team`, and `31/A1` creates that one, with its README: `27/K1a`, A1 to A6 and A10 are team-track packages that run ahead of `18/T1` (K1a builds in no team crate; the rest build in `seam-team`); A7 and A8 are surface-track packages in the terminal client. Reducers and the board, task and post tools go in `seam-team`. `todo` and `ask` go in `seam-tools`, which depends only on `seam-agent`, so they need no team.
 
+### Added with the completion plan (2026-12-14)
+
+Three packages were added: a proof link on the work card, a remote claim, and a brokered push.
+
+**`31/A11`** lets a ticket carry optional verification receipts, with their stale status and a reverify action, on the work card built by `31/A5`. The receipts come from the evidence of `33/M5`. A ticket that was closed stays `done` when its proof later fails; the card shows the check that is outstanding and the next action the caller may take. When a rule changes, reverify keeps the superseded result next to the new one. A board with no checks configured shows nothing extra, and the receipt never becomes a gate on a state move: the section on tickets says there are none.
+
+**`31/B10`** extends `31/B4` across nodes. A worker on another host asks the board's home for a claim, and the home reserves it. The worker's node then creates an exclusive worktree lease at the intended base, using the transfer of `18/T15c` and the remote writes of `31/B8b`, and tells the home. Only a confirmed attempt may publish. A stale or mismatched base stays blocked, and an unconfirmed lease is reconciled or cleaned up before a successor may claim. It must not give a member node the right to claim without the home, and it does not change the single home epoch of `31/B9c`.
+
+**`31/S3`** adds the write side of Seam's own build workflow, which `31/S1a` and `18/W6` keep read-only. The node brokers Git push and draft pull request operations as separate approved actions, each needing a fresh human decision for the exact remote, ref and content. A changed head or a fork fails. If the response is lost, the node reconciles before any retry. No worker receives a credential, a reusable socket or merge authority, and the read-only GitHub link stays as it is. The policy comes from `17/F5` and `17/F8`; this package does not add authorisation of its own.
+
 ## Better because the layers are one
 
 - **A question is an approval in the journal.** The answer and the wake that delivers it commit together, so after a kill the asker gets it once. Kanmer's questions were text in a file; a separate tracker cannot wake the agent that asked.

@@ -55,6 +55,16 @@ C11 verifies shared settings before guest adapters render their vendor configura
 
 **First-party features as extensions.** Compiled in behind the same `Extension` trait and run in-process, with declared grants like any other extension, never all of them (the node's own modules, the team tools and safety, are not extensions and are part of the node): `vault-journal` (mail to a markdown journal, `../src/core/vault.ts`: `mail.read`, `fs.write:<vault>`), `cloud-jobs` (hosted provider jobs brought back as branches, `../src/core/cloud.ts`: `net.fetch:<provider hosts>`, `panes.read`, `worktree/*`), `usage-report` (a view of cost per team and day over 23's usage model: `threads.read`). Each is enabled or disabled by config. They prove that the trait is enough, and they keep those features out of the core.
 
+### Added with the completion plan (2026-12-14)
+
+Four packages give a new or existing project a first setup, in steps that can each be stopped. They replace the single `seam init` package of the earlier lists; the lead kept a preview, an apply, a board binding and a baseline run as separate steps with separate approvals.
+
+**`16/C16`** is the preview. `seam init` and `/init` produce a plan as data: the project's collisions with existing files, the profile, skill, workflow and checks it would use, and an optional board. It uses the profile and skill discovery of `16/C4` and the trust decision of "Trust". The user chooses trust and any sensitive files explicitly, and the preview writes nothing, changes no trust and runs nothing. Workflow adoption is left for M4.
+
+**`16/C17`** applies only the files the user selected. Each destination is checked by verified identity and preimage, so a swapped destination or a file edited after the preview is refused, and the write goes through the broker's file handling (`17/F5`, `14/A4a`). It keeps the user's bytes, never replaces an instruction file such as `AGENTS.md`, and resumes a partly created set without overwriting.
+
+**`16/C18`** binds one board and an optional first ticket to the setup, by an idempotency key (`11/S2b`), so a lost reply and a retry leave one mapping and changed input is a conflict. A fresh session can tell configured, trusted, runnable and unverified apart. **`16/C19`** runs the baseline the user approved and attaches its evidence to the setup. A missing SDK blocks only the checks that need it, and a missing check is never shown as passed. Neither package may repeat setup when a new client connects.
+
 ## Better because the layers are one
 
 - Origins and hot reload: a changed key reaches the running node, its clients and its threads with one event, and every thread is told what changed; today a changed tmc file means respawns and a `doctor` run.

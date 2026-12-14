@@ -98,6 +98,12 @@ A guest has no items and no chips. Its bridge ([19](19-guest-agents.md)) saves e
 
 A room is a standing conversation several agents and people post into, for design discussions and incident-style work. A project's own standing conversation is the board thread and the ticket threads of [31](31-work-and-context.md), where only a mention wakes anyone; rooms with topics come when a need is measured. It is left out of version 1 on purpose: agents woken by every message burn turns talking. The envelope above already allows a list of recipients; rooms add a delivery policy (a digest at turn end, a wake only on a direct mention) and are built when a measured need appears.
 
+### Added with the completion plan (2026-12-14)
+
+The completion plan added one package, at M5.
+
+**`27/K14`** is the cross-node case of the blind review in `27/K4`, which is written for one node. When the reviewers are on other hosts, the branch travels as the git bundle of `27/K10`, after `31/B10` has admitted the work to that host and the requester's authority is checked. The requester keeps a pin on the reviewed commit, so it can restore the commit after the remote checkout is gone. The remote node opens the review only after it has verified the exact branch and the reviewer's rights, and reaps the checkout (`18/W2c`) only once the requester can restore the commit. A lost reply never releases one verdict before the round barrier. The package must not let free text from the requester reach a reviewer, and it does not decide whether a remote result is trusted; that is `33/M22`.
+
 ## Better because the layers are one
 
 - A path in a message is checked against the recipient's rights at send time, on any machine.

@@ -179,6 +179,16 @@ Every decision (rule matched, approval answered and by whom, capability granted 
 
 `seam-proto` (the capability set's data types and schema), `seam-safety` (the cut of a child's set and the effective grant, rules engine, command parser, approvals, budgets, audit), `seam-sys` (sandbox primitives, cgroups), the broker implementation in `seam-node`.
 
+### Added with the completion plan (2026-12-14)
+
+Three packages close open issues and one gap in the mesh.
+
+**`17/F12`** reports on hosts we actually use. It splits the Ubuntu 24.04 AppArmor case (issue #41) and WSL2 with stock controls out of `17/F6`, so that `17/F6` stays small, and it extends the probe described under "Risks and open questions". The probe changes no host setting. A host missing a facility refuses the affected sandbox profiles before launch, and a host that has them passes the same confinement tests as any other. `17/F11` needs it before tools are enabled.
+
+**`17/F13`** settles the conflicting safety rules recorded in issue #74. Each disputed rule gets a written disposition, and the row that implements it gets a named allow fixture and a named refusal fixture. Coverage is checked again against `17/F1`. A capability the plan lacks must never become an `ask` that bypasses confinement. It changes the text and the tests, not the model of the capability set.
+
+**`17/F14`** adds per-principal egress rules on the mesh, built on the node proxy allow-list of `17/F8` and the remote addressing of `20/N18` and `20/N11`. Node, service and forward access are attenuated separately. Revoking a grant ends a stream already open, and a task nested under another cannot turn access to a named service into general network access.
+
 ## Better because the layers are one
 
 - One rule engine and one sandbox for every native agent, instead of five vendors' permission systems translated approximately.

@@ -96,6 +96,10 @@ The partner proposed `egui` with input methods as the risk to test first; my exp
 9. **Drag and drop**: a file or screenshot onto a composer uploads it to the node and attaches it.
 10. **Search** across transcripts and scrollback (as far as the node offers it in that milestone).
 
+### Added with the completion plan (2026-12-14)
+
+**`22/D14`** tests the desktop views against a live node with data in them. The views in `22/D6` and the board views (`22/D-b2`) were shown to match the terminal client in scripted runs; this package drives a seeded node from the installed Windows client and renders the `16/C12` extension views (vault-journal, usage-report and cloud-jobs). Each is compared with the terminal on the same node action, and each disabled state is checked. It then restarts with stale state and one revoked grant. The read-only fallback shows the age of the data and refuses stale mutations until the client has resynced. `22/D12` waits on it, and it adds no view of its own.
+
 ## Better because the layers are one
 
 - The app is a mesh member, so there is no VPN client to install, no ssh tunnel to keep open and no port to open on the machines being connected (machines on different networks need the relay to be reachable: [05](../05-decisions.md) O8).

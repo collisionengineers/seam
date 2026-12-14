@@ -89,6 +89,10 @@ Recordings are opt-in per session unless policy requires them. Record ordered ou
 
 Local, remote and named forwards are separately authorized by initiating principal, listen address, destination and lifetime. Expose their ID/status in every authorized client. Remote `tcpip-forward` requests a listener on the remote SSH side; for `-L`, the SSH client owns the local listener and `direct-tcpip` opens a separate channel per accepted connection. Close and revoke the listener and each connection independently. A link break ends existing forwarded TCP connections; listeners are restored only after authenticated reconnection and policy recheck. SSH-only hosts cannot provide area 20's node identities or reliable cursor replay.
 
+### Added with the completion plan (2026-12-14)
+
+**`21/S18`** is the later check of the owner's O6 answer, that the ssh packet layer is a library behind our own trait (`21/S9`). Once `21/S17` is done, it repeats the throughput, connection, feature and maintenance comparison on the real SSH workload, against the three triggers in [05](../05-decisions.md): the library cannot do something the server needs, a measurement shows the library limiting throughput or connection time, or it is no longer maintained. Only a demonstrated trigger yields a replacement plan, and that plan is reviewed on its own with interoperability and hostile-peer gates. Without a trigger the library stays. The package does not start writing a packet layer.
+
 ## Better because the layers are one
 
 - A plain host, its SSH trust, remote pane, team agent and forward have stable ownership and visible error state in TUI and desktop; no separate terminal process must be babysat.

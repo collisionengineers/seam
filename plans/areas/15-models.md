@@ -76,6 +76,14 @@ The route order follows the coverage and wire differences in the [provider study
 
 **Recording and replay.** A `Transport` trait (`Http` for real, `Recorded` for replay, `Recording` for both) sits under the families. With `SEAM_LLM_RECORD=<dir>` every request (headers redacted) and response body is written to `<dir>/<family>/<n>.ndjson`; `Recorded` answers from such a directory by request order. `seam llm replay <file>` runs the family over a recording and prints the normalized `StreamEvent`s, so adapters are tested against real wire formats without a network: the golden is the event list. Recordings contain prompts, so they are opt-in and never committed with real content; committed corpora are made with synthetic prompts.
 
+### Added with the completion plan (2026-12-14)
+
+Two packages cover what happens when a request has to leave its route.
+
+**`15/L26`** answers the case where a provider fails after a tool round and the scheduler wants another route. Before the route changes, the registry (`15/L9`) and the thinking-level maps (`15/L10`) are asked whether the new model has tool support, whether its data residency is allowed by the policy in force, and whether the reasoning state of the thread can continue on it, for example a Gemini thought signature (`15/L13`). A transition that fails any check is refused with its reason. A permitted transition shows the model change in the thread and asks for admission again, as a new request. It extends the `Scheduler` in "Retries and the scheduler" (`15/L5`) and must not switch silently or pick a model the registry cannot describe.
+
+**`15/L27`** keeps the budget honest across the same events. It extends the per-attempt reservation ledger of `15/L5a` and the recovery scan of `11/S6`. A reservation whose usage is uncertain, because the provider accepted the request and the node then restarted or lost the reply, stays in the ledger on restart. A fallback route pays its own reservation, separate from the first route's. A late usage report replaces the estimate once, and usage that never arrives stays charged inside the cap. It must not release an uncertain reservation to make room, and it must not let a fallback spend the budget twice.
+
 ## Better because the layers are one
 
 - One scheduler sees every thread of a node, so a lead's steering call jumps its workers' queued requests and twenty agents on one key back off together (vision 7); today each CLI retries alone.

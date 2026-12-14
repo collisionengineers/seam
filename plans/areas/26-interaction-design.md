@@ -42,7 +42,6 @@ This area decides *behaviour*. [areas/13](13-terminal-client.md) draws it in a t
 
   Try:  ask for something  ·  /help  ·  click + for a shell
 
-
  ╭───────────────────────────────────────────────────────────────────────────╮
  │ > _                                                                       │
  ╰───────────────────────────────────────────────────────────────────────────╯
@@ -260,6 +259,12 @@ Rules that keep it simple:
 ### One registry behind all of it
 
 An **action** has a name, a one-line description, arguments, and a place it applies (anywhere, a pane, an agent pane, the composer). Shared action descriptors and typed arguments are exported through `seam-proto`. `seam-client` provides their menu and binding views, and the node invokes the corresponding brokered methods through the handler table in `30/H35`. A descriptor says if the node can invoke it from a rule. Client-only actions have no rule handler. `/` commands that act on the screen, menu entries, key bindings, mouse menus and the desktop's menus are all views of it, so a new action appears in every one of them at once, with its binding, and in the generated reference.
+
+### Added with the completion plan (2026-12-14)
+
+The completion plan added one package, at M2.
+
+**`26/U17`** answers a gap the planners found: a command can be documented and still be unreachable. It walks every installed action and calls it from each route the registry advertises for it (the `/` command, its alias, the menus and the command line, where the action has them). A registration without an implementation fails the check. It extends `26/U7` and `26/U8`, which define the commands and mentions, and `03/X2`, which generates the reference. The `seam` command line gets offline completion and `--json` output, and a command that cannot offer JSON is marked interactive by name. Completion must perform no action, and a preview must never start a child or spend a grant.
 
 ## Better because the layers are one
 

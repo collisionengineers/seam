@@ -81,6 +81,10 @@ The deterministic part comes earlier: "since I last looked" on a board (`31/A8`,
 
 "What happened since I detached": the node takes the event range since that client's last presence, and a small model writes a short account with links (which tasks finished, what was approved by whom, what failed, what is waiting). Without a model it is the activity feed filtered to that range.
 
+### Added with the completion plan (2026-12-14)
+
+**`23/V12`** gathers the "needs you" lists of several nodes into one view and sends each answer to the node that owns the entry. It extends the single list in "Attention" and the rule that data from a node that cannot be reached is shown as unavailable with its age. Entries are addressed through `20/N18`, so equal local IDs from two hosts stay distinct. During a partition the entries are labelled stale and irreversible answers are disabled. When the link returns and two clients race to answer, only the accepted decision is delivered. It does not make the aggregating client the owner of any entry.
+
 ## Better because the layers are one
 
 Every row above uses at least two of the layers that are separate tools today: the team tree needs agent state and usage; the inbox needs approvals as objects and clients as node members; command blocks linked to tool calls need the multiplexer and the agent; the nodes view needs the mesh; presence-aware notification needs the node to know its clients. None of them is possible by scraping.

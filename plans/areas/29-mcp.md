@@ -88,6 +88,12 @@ Give MCP peers these richer forms through a negotiated Seam extension with a Sea
 
 A workflow using a [speculative group](30-history-and-automation.md#speculative-runs) keeps its existing standard task handle and result. The winner's branch or diff follows its ordinary authorised hand-over.
 
+### Added with the completion plan (2026-12-14)
+
+One package was added to this area: the test that shows both directions work together.
+
+**`29/MC18`** is the exercise that closes the area at M4. It runs the pieces built in MC2 to MC17 against real peers: a stdio peer and a loopback HTTP peer, each in both roles. A guest uses a board tool (`31/B6`), a native step calls an external fixture server (`29/MC8e`), and an elicitation (`29/MC7`) is answered once after the client disconnects and returns. It also compares the bytes of every legacy schema with what the installed plugin and the 36 team tools produced before, so the "stay usable" promise in the scope is checked and not assumed. It checks the side effects that actually happened, not only the replies. It adds no protocol method and no second store, and a failure here is a bug in the package that owns the behaviour, not something this test works around.
+
 ## Better because the layers are one
 
 - A wait can close when a host disconnects while its job and the mail it owes survive a restart.

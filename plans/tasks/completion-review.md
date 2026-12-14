@@ -16,6 +16,7 @@ The base is `main` at `a951109` with the branch of pull request #71 merged in. `
 | B | `plans/areas/35-project-secrets.md` and `plans/areas/37-editor-bridge.md`, without their package rows | Gemini (`carbon`) |
 | C | `plans/areas/36-qualification-release-support.md` without its package rows, `plans/06-build-process.md`, `plans/02-repo-and-toolchain.md` | GLM |
 | D | `plans/04-roadmap.md`, `plans/05-decisions.md`, `plans/07-completion.md`, `plans/README.md`, `plans/BRIEF.md`, `plans/00-vision.md`, `plans/03-documentation.md`, `AGENTS.md` | Claude (the lead); two sections of 05 ("Ideas taken from mcode", "What Scafforge and mcode taught") by Gemini |
+| E | In the area files 10 to 32, the subsection "Added with the completion plan (2026-12-14)" at the end of each `## Design` section | Claude (Sonnet) |
 
 You are told which part is yours. Read the other parts as far as you need them to judge yours.
 
@@ -32,6 +33,8 @@ Part A, the rows: is each "done when" something a test can show, with an input a
 Part B, area 35, adversarially: find a way a stored secret value still reaches a model request, a transcript, a recording, a log, an export, a guest agent, an MCP server, an extension or another machine, under the design as written. Find a way an agent reads `.env` content. Find a way the fixture class (R4) is used to get a protected value. Find what a person must do that they will not do, so that the secrets stay in `.env`. Each attack: the steps, and the sentence of the design that should stop it and does not. Area 37: does it keep to a thin overlay, with no code analysis of its own?
 
 Part C: can each new rule in 06 and 02 be enforced by a machine as it is written, and does the package it names build that check? Does any change weaken what 06 required before? Is anything in 06 now impossible to follow on two machines with one cargo command at a time? Area 36: is there exactly one exit decision per milestone and one decision that version 1 is complete?
+
+Part E: each paragraph describes one added package. Does it agree with that package's row (the row is the authority)? Does it claim anything that neither the row, the final list, the proposals in `plans/partner/` nor the rulings say? Does it name the right existing package or design section as what it extends? Is any added package of the area left without a paragraph?
 
 Part D: does 07 agree with the area tables and with GitHub's state as stated? Do 04's milestone texts agree with the rows in them? Does 05 record each ruling correctly, and are the two sections on mcode and Scafforge supported by the notes in `plans/research/` (spot-check at least ten claims against the notes and say which)? Do README and BRIEF send a reader to the right place?
 

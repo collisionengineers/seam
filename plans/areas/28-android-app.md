@@ -30,6 +30,12 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 
 **Building it.** The Android tools (SDK and NDK) are installed on `rowan`, not here. A debug build is installed on the owner's phone over the tailnet; there is no store release, so the signing key is the owner's own.
 
+### Added with the completion plan (2026-12-14)
+
+The completion plan added one package, at M4.
+
+**`28/R13`** gives the phone the MCP form and URL requests that the terminal and desktop clients already show through `29/MC9`. Without it the phone could not answer an MCP server's question. A form is drawn with native controls, in the question sheet of `28/R5b`. A URL request opens in the system browser with a warning that names the origin, and when the app returns to the foreground it asks the node again, because a link cannot show that the work was done. An expired request is closed, and a replayed reply is accepted once. A form answer grants nothing and a link grants no use of a secret; secret approval stays a separate card (`35/S18`). A private reply must not show on the lock screen. `28/R8` includes this package in the owner's phone test.
+
 ## Why this is the right first project
 
 - It uses every role: a lead, a planner, implementers in worktrees, reviewers of other model families, a tester on the build machine.

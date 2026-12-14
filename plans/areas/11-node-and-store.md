@@ -144,6 +144,18 @@ Provider keys, node private keys and tokens live in `state/secrets/` (0600), enc
 
 `seam-store` (journal, projections, snapshots, recordings, recovery), `seam-node` (bus, supervisor, front, lifecycle, wiring), `seam-sys` (lock, socket, service install, the holder).
 
+### Added with the completion plan (2026-12-14)
+
+These packages harden the store at its edges, join attach to the recovery table, and give an operator a way to report an incident.
+
+**`11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18`** answer open issues against the merged M0 store and node (#52, #54, #55, #83, #84), so that none is fixed silently in an unrelated pull request. S14 moves the store's file operations (write, sync, rename) behind `seam-sys`, so the fault model of S2a can be tested by injecting faults at one boundary, and adds a lint against direct file access. S15 keeps the configured display name apart from the stable node identity that S1 creates, so a rename or a collision never changes who owns what. S16 bounds the committer's admission queue by count and bytes, so a stalled sync cannot grow memory; refusals are explicit. S17 gives the durable commit boundary a typed `CommitResult`, building on the idempotency keys of S2b, so a replay returns the first outcome and a failed sync cannot look committed. S18 validates raw payloads before they are staged or projected, so a malformed field cannot change a projection. None of them adds a new store feature.
+
+**`11/S21`** is the attach barrier for agent panes after a drain or a crash. It extends the recovery table and the attach contract of [10](10-protocol.md): a client that attaches while an approval and a resize are pending on other windows gets one current screen, one attempt and one answer, and never another person's draft. It joins state that S6 and S12 recover separately and must not add a second owner for any of it.
+
+**`11/S24`** gives the node an authenticated status view and bounded audit observations. When audit durability is lost during a grant, the node refuses the operation that needed the audit record and stays readable. The real and the rebuilt projection must show the same reason, and neither may contain a raw secret value.
+
+**`11/S8a`** extends the offline `seam doctor` of S8 with `--bundle`. The operator selects what goes in, previews the proposed entries offline, and then exports them. The bundle excludes prompts, raw logs, pane bytes, credentials and sealed material, and nothing is uploaded. It relies on S24 for what may be shown, so a revoked reader or an unavailable filter cannot export protected data.
+
 ## Better because the layers are one
 
 - One order of events per node for terminals, agents, teams and links makes the timeline and "what happened while I was away" possible without correlating four tools' logs.

@@ -76,6 +76,16 @@ STUN, probes and QUIC must share the UDP socket/mapping or demonstrate an equiva
 - **Connect view:** `seam @server` and the desktop sidebar attach to a previously authorized node and show `direct`, `relayed` or `offline; reconnecting`, with measured latency where available. Errors distinguish authentication, expiry, unreachable relay and unknown remote state and offer the next actionable step. A dropped connection alone does not prove the node stopped or that a running process survived.
 - **Version skew:** mutual `hello` negotiates major/minor and capabilities; incompatible majors fail before mutation, optional methods require advertised support, unknown optional fields are ignored only where safe. Persist protocol, journal and binary versions; carry a bounded cursor or force resync. Test current and previous released node, Windows client, coordinator and relay in both directions. A relay must forward opaque newer payloads without interpreting them; authorization is enforced at endpoints.
 
+### Added with the completion plan (2026-12-14)
+
+Three packages cover remote addressing, the first start of the servers, and one question about IP-only workloads.
+
+**`20/N18`** routes a remote object address (a command, a file read, a grant withdrawal) and checks it again where it lands. It extends the principal and grant design in "Admission, principal and trust" and the link switch in "Links and relay". The destination checks the original principal, so a request that races a switch from direct to relay cannot become a confused deputy, a loop, a duplicate write or fresh execution from an expired key. `12/M18`, `17/F14`, `18/T15a` and `23/V12` build on it.
+
+**`20/N19`** brings up the coordinator and the relay from clean private state and recovers them. The test loses the coordinator, recovers its signed state and refuses stale grants. It checks direct and relay behaviour separately, and the relay must still see no plaintext, as "Links and relay" already requires.
+
+**`20/N22`** tests whether a named IP-only workload needs more transport than named forwards give. It compares the forwards in "Forwards, mail, updates and diagnostics" with an approved workload in an isolated lab, and records the privileges needed, the routing conflicts and an owner decision. It must not make a privileged mode a default or promise a general VPN; the Scope table leaves host-wide virtual IP and TUN out.
+
 ## Better because the layers are one
 
 - The same verified principal and policy follow a remote pane, agent operation, approval and named port; the destination can show which human or agent initiated it.

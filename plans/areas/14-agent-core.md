@@ -113,6 +113,20 @@ ask { questions: [Question { id, title, body?, options?: [{ id, label }], recomm
 
 `seam-agent`: thread, items, loop, queues, hook points, compaction, the tool trait and broker trait, the context builder. It depends on `seam-llm` and on traits for the journal and the broker, not on the node. `seam-tools`: the built-in tools above.
 
+### Added with the completion plan (2026-12-14)
+
+Six packages close gaps between the fake-provider loop and what a real run needs: a committed record of what ran, safe edits, bounded results, a tool budget and a bound on repeated failure.
+
+**`14/A13`** makes the broker issue the execution receipt and its parent links, so the committed record of an exit, an output extent and a producer is exact. A hook may change a display copy but not the committed receipt, and missing ranges stay visible. It extends `14/A3` and `14/A4` and is the single execution record that `14/A10`, `14/A14`, `14/A16`, `14/A19` and the missions work in 33 build on. It must not become a second observation store.
+
+**`14/A14`** adds freshness and range rules to `edit` on top of `14/A4a`: a write needs a current preimage and an unambiguous range. Duplicate lines, concurrent edits, partial reads, CRLF and Unicode must either change the intended range once or return a conflict with nothing written. `14/A16` bounds a large result to head, tail and a handle, with a continuation read that reveals the missing middle only to a current reader. Truncation, expiry and missing pane bytes stay distinct states, and it builds on `14/A5`.
+
+**`14/A17`** lets the agent choose between direct, deferred and hidden tools under a schema budget, so that 500 fixture tools do not fill the request. Similar names resolve without a call, and a changed schema or revoked grant between discovery and call forces a new resolution. It extends `14/A4` and `14/A6` and supplies the deferral that `29/MC8e` needs. It must not widen a grant.
+
+**`14/A19`** bounds repeated failure in the loop across steering and paraphrase, which the loop rules of `14/A3` and `14/A9` do not cover. An unchanged failure repeated under different wording stops at the configured limit, and real new evidence resets it. A long quiet build, an approval wait or a model backoff consumes no allowance.
+
+**`14/A20`** is a measurement at M8 of bounded call composition against direct tools under the same grants on held-out workloads. It runs no arbitrary code in the node: every effect is individually brokered, billed and cancellable. It ships only if the gain is measured.
+
 ## Better because the layers are one
 
 - **The shell tool is a pane.** Nothing else gives an agent real interactive programs with a person able to step in. It also means command output is recorded once, by the multiplexer, and shown in the transcript by reference instead of being copied into it.

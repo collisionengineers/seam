@@ -62,6 +62,16 @@ Wrapping is per front-end because a proportional font breaks lines elsewhere; th
 
 **What the desktop takes from `seam-client`:** `Connection`, all mirrors, the action registry, the agent-pane models (spans, targets, fold state; it wraps and lays out with its own metrics and opens source items: a diff side by side, an image as a picture), 23's view models, `Theme` colours, `Keymap` and `InputRouter`, `CopyMode` selection semantics. It does not take `CellWriter`, the monospace wrapper or `Compositor`; its composer is a real text field that saves the same drafts and sends the same `turn/start` and `turn/steer`, and both clients are validated against the same fixtures (26's tables).
 
+### Added with the completion plan (2026-12-14)
+
+Three packages add real end-to-end proof on the terminal client's two entry points and its editor entry.
+
+**`13/T16`** is the M1 exit for the client: it starts or discovers one node from a new home, attaches two terminals of different sizes to a real interactive program, then detaches and resumes after a restart. It joins the work of `13/T7` and `13/T8` with the session entry in `26/U2` to `26/U4`, and answers the gap that a grid test alone cannot show who owns input, replay after a restart or loss. It checks what the row names (cursor, input owner, layout, command output) and builds no new client layer.
+
+**`13/T17`** is the same proof for the agent path at M2. The resident client and the standalone `seam exec` path share request preparation through `14/A10`, while their stores stay separate, so that a trusted project can be started, steered from a second client and answered after a restart with typed events and final disk contents that match exec. Account-free help and login discovery must work offline. At this package the `13/T8` picker takes a production model route from the real `15/L9` catalogue instead of the fixture one. It must not give the client a second request compiler or a shared store.
+
+**`13/T18`** is the M8 check of the editor bridge from `37/E2`, with `33/M14`. An installed editor sends a selected revision to a scoped task, the worker moves across a real worktree handoff, and the client jumps back to the finding with the reader's scope kept. An unsaved or stale selection is refused even when both copies share a file name. The bridge is an entry into the same agent, not a second client or an IDE plugin framework.
+
 ## Better because the layers are one
 
 - An agent pane is the thread, not a screen: the transcript is searchable, selectable and identical in its content on every client (vision 24), and a second person sees submissions appear with their senders.

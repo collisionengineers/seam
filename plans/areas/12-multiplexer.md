@@ -67,6 +67,14 @@ grids.
 
 **What 14/A5 takes from this area.** The `shell` and `pane` tools ([14](14-agent-core.md) A5) need: M7 (`pane/open` for a hidden pane over either source, `pane/input`, exits as events, `epoch`), M11 (command panes: one process per command, `spawn_offset` and `exit_offset`, status from the process owner, gaps), M12 (`pane/read` by byte range with `complete`, `pane/wait Exit` and `Stale`), and the sandbox that 17/F6 wraps the shell in before `pane/open`; `17/F6` is a need of A5, not of this area.
 
+### Added with the completion plan (2026-12-14)
+
+Two small fixes close issues against merged M1 work, and one package carries the layout to several nodes.
+
+**`12/M16`** and **`12/M17`** answer issues #72 and #79. M16 gives the grid's history a byte limit that holds independently of the line limit, so wide or combining characters cannot grow memory under the line count. The truncated range is reported, as the other bounded reads of the area do. It extends the grid of M1 and the screen of M4. M17 carries the working directory through `pane/open` in a portable form (M7, using the portable path types of `24/W11`): names that are not UTF-8 and paths written in another host's syntax round-trip, and a path that cannot be mapped fails the launch without changing the directory.
+
+**`12/M18`** lets one layout hold panes from the local node and from remote nodes. It extends the display and size-lease design (M9, M10) and the terminal pane input path of `13/T6`, over the routed remote addresses of `20/N18`. The source node owns the size and the current screen, input receipts come from the source, and a gap in display events is stated, never replayed as keystrokes. It adds no second layout or size owner.
+
 ## Better because the layers are one
 
 - `pane/read`, `pane/wait`, `pane/send` are exact where tmux's `capture-pane` is a re-render and `send-keys` returns when bytes are queued (`../research/tmux.md` §6). The agent's shell tool opens a command pane, waits on `Exit` from the process owner and reads the bytes between the two offsets: the exact output within retention and the real exit code (vision 10, 11), and `complete: false` when the record cannot give it.

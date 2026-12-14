@@ -109,6 +109,12 @@ A request for an object that lives on another node is forwarded over the mesh li
 
 `seam-proto`: types, both framings, codecs, schema export, the error enum, a small typed client and server skeleton (dispatch tables) with no I/O. `xtask schema` writes `docs/reference/protocol/*.json` and the method reference; CI fails if they are stale.
 
+### Added with the completion plan (2026-12-14)
+
+One package splits the direct half of the mesh binding from the relayed half.
+
+**`10/P8a`** is the first use of the attach contract over a real mesh link. It binds pane and agent subscriptions to a direct QUIC link between two static peers, so a client can resume a pane or a thread on another node with the cursor it already holds. It exists because `10/P8` needed the relay fallback (`20/N9`, M5b) and so could not land at M5a. P8 now extends the stream binding that P8a establishes. P8a must not need a coordinator or a relay, and a revoked delegate must stay unable to write over the link.
+
 ## Better because the layers are one
 
 - One attach contract covers a terminal, an agent, a task board and the network map, so a client learns one thing and the desktop app can show all of them at once.

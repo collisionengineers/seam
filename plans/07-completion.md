@@ -2,7 +2,7 @@
 
 **What this is.** The owner asked for the tasks "until full completion of the seam project", with what is done marked ([BRIEF](BRIEF.md) 38). This file is that list: every work package of every area, grouped by milestone and ordered by what it needs, with its state on GitHub. It is made from the package tables in [areas/](areas/) and the package index in [04](04-roadmap.md#package-index), which stay the source: a package is changed there, and this file is made again. The state column is from GitHub on 2026-12-14.
 
-**How it was made.** Three planners (`astra`, `carbon`, `glm`) examined mcode and Scafforge, each proposed a completion plan, and they argued two rounds. The lead ruled on what stayed open ([tasks/completion-4.md](tasks/completion-4.md), decisions 42 to 59 in [05](05-decisions.md#decided-in-this-plan)). The result adds five areas ([33](areas/33-missions-and-evidence.md) missions and evidence, [34](areas/34-context-and-memory.md) context and memory, [35](areas/35-project-secrets.md) project secrets, [36](areas/36-qualification-release-support.md) qualification, release and support, [37](areas/37-editor-bridge.md) the editor bridge) and 176 packages (173 in the planners' final list and three added in review: `11/S2e`, `32/A1c`, `36/Q15a`), and changes 169 of the 477 that were there at the head of [#71](https://github.com/collisionengineers/seam/pull/71) (a row counts when any cell of the same ID differs). The rows are in [research/completion-final-list.md](research/completion-final-list.md); the check of the 78 rows that the final list replaced, against the rows they replaced, is in [reviews/completion-row-check.md](reviews/completion-row-check.md).
+**How it was made.** Three planners (`astra`, `carbon`, `glm`) examined mcode and Scafforge, each proposed a completion plan, and they argued two rounds. The lead ruled on what stayed open ([tasks/completion-4.md](tasks/completion-4.md), decisions 42 to 59 in [05](05-decisions.md#decided-in-this-plan)). The result adds five areas ([33](areas/33-missions-and-evidence.md) missions and evidence, [34](areas/34-context-and-memory.md) context and memory, [35](areas/35-project-secrets.md) project secrets, [36](areas/36-qualification-release-support.md) qualification, release and support, [37](areas/37-editor-bridge.md) the editor bridge) and 176 packages (173 in the planners' final list and three added in review: `11/S2e`, `32/A1c`, `36/Q15a`), and changes 171 of the 477 that were there at the head of [#71](https://github.com/collisionengineers/seam/pull/71) (a row counts when any cell of the same ID differs). The rows are in [research/completion-final-list.md](research/completion-final-list.md); the check of the 78 rows that the final list replaced, against the rows they replaced, is in [reviews/completion-row-check.md](reviews/completion-row-check.md).
 
 ## What complete means
 
@@ -98,7 +98,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 3 | `36/Q1` | Register runnable scenarios with independent observers and automate negative controls for skips and false success | `02/B8`, `03/X7` |  |
 | 4 | `02/B11` | Generate neutral review briefs and a queue of eligible current heads as soon as local and hosted checks pass | `02/B10` |  |
 | 4 | `03/X4` | Create the `seam` binary crate and its README… | `03/X1`, `03/X2` | issue #5 |
-| 4 | `10/P3a` | Idempotency and `expect` wired to the journal | `10/P3`, `11/S2b` |  |
+| 4 | `10/P3a` | Idempotency and `expect` wired to the journal | `10/P3`, `11/S2b`, `11/S5` |  |
 | 4 | `10/P4` | Attach machinery: barrier snapshot, per-subscription bounded queue, cursor with incarnation, filters, paged snapshots, reserved control room, `resync` | `10/P3`, `11/S2` | issue #12 |
 | 4 | `10/P7` | Test client, scripted fake node and independently replayable transcript for first TUI and extension tests | `10/P3` | issue #15 |
 | 4 | `11/S2c` | Incarnation and attempts: `state/incarnation`, attempt ids in `started` records and in the child's environment, the library operation for restoring a… | `11/S2`, `10/P5` | issue #20 |
@@ -114,7 +114,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 6 | `11/S15` | Separate the configured node display name from stable identity (#54) | `11/S1` | issue #54 |
 | 7 | `11/S2d` | At G1 test input acceptance, turn end with mail and wake, task claim and approval answer across S2 through S2c… | `11/S2a`, `11/S2b`, `11/S2c`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18` | issue #21 (notes #100) |
 | 7 | `11/S4` | The front: connections, identity from socket peer, permissions, attach plumbing from `10/P4` | `11/S3`, `10/P4` | issue #23 |
-| 8 | `36/Q2` | Drive seeded protocol, crash and reconnect faults and minimize reproducible failures | `10/P7`, `11/S2d`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18`, `11/S4` |  |
+| 8 | `36/Q2` | Drive seeded protocol, crash and reconnect faults and minimize reproducible failures | `10/P7`, `10/P3a`, `11/S5`, `11/S2d`, `11/S14`, `11/S15`, `11/S16`, `11/S17`, `11/S18`, `11/S4` |  |
 
 ### M1 · Multiplexer and terminal client · 46 packages
 

@@ -740,15 +740,29 @@ fn an_apply_that_finishes_a_stale_repair_pending_loses_nothing_at_any_step() {
         };
         for at in 0..steps {
             for fault in FAULTS {
-                for ending in ENDINGS {
+                for (ending, with_node) in ENDINGS
+                    .into_iter()
+                    .flat_map(|ending| [(ending, false), (ending, true)])
+                {
                     runs += 1;
-                    let context = format!("{harm:?}: apply step {at} {fault:?} {ending:?}");
+                    let context = format!(
+                        "{harm:?}: apply step {at} {fault:?} {ending:?} node after retry {with_node}"
+                    );
                     let (home, mut disk, mut ledger, before, prefix) = stale_pending(harm);
                     let held = home.records();
                     disk.run(Some((at, fault)), || {
                         let _ = run_repair(&home.journal(), true, &mut String::new());
                     });
                     end(&mut disk, ending);
+                    if with_node {
+                        // The step failed, a retry finishes, a node commits
+                        // more, and the power goes.
+                        disk.run(None, || {
+                            let _ = run_repair(&home.journal(), true, &mut String::new());
+                        });
+                        node(&home, &mut disk, &mut ledger);
+                        disk.power_cut(false);
+                    }
                     // Again, and again after the power cut that may bring a
                     // removal that was not durable back.
                     for _ in 0..2 {
@@ -819,21 +833,268 @@ fn an_unknown_file_under_the_staging_name_is_set_aside_and_the_repair_finishes()
 }
 
 /// Issue #95, second item: what `examine` does not read is counted from the
-/// file's length.
+/// file's length. Pinned one byte below, at and one byte above the cap.
 #[test]
 fn examine_counts_the_unread_rest_of_an_oversized_segment_from_its_length() {
-    let home = Home::new();
-    let lines = journal_of(&home, 1);
-    let cap = journal::SEGMENT_BYTES + journal::MAX_LINE_BYTES as u64;
-    let mut bytes = lines[0].clone();
-    bytes.resize(usize::try_from(cap).unwrap() + 1000, b'x');
-    fs::write(home.segment(1), &bytes).unwrap();
-    let report = examine(&home.journal()).unwrap().unwrap();
+    let cap = usize::try_from(journal::SEGMENT_BYTES).unwrap() + journal::MAX_LINE_BYTES;
+    for (length, unread) in [(cap - 1, 0u64), (cap, 0), (cap + 1, 1), (cap + 1000, 1000)] {
+        let home = Home::new();
+        let lines = journal_of(&home, 1);
+        let mut bytes = lines[0].clone();
+        bytes.resize(length, b'x');
+        fs::write(home.segment(1), &bytes).unwrap();
+        let report = examine(&home.journal()).unwrap().unwrap();
+        let rest = report.unreadable.iter().find_map(|item| match item {
+            Unreadable::Record { offset, length, .. } if *offset == cap as u64 => Some(*length),
+            _ => None,
+        });
+        assert_eq!(rest.unwrap_or(0), unread, "length {length}: {report}");
+    }
+}
+
+const FOREIGN: &[u8] = b"foreign staging content\n";
+
+/// A repair killed after `repair.pending` is stored, and a file that is not a
+/// copy of anything the store wrote under the staging name.
+fn foreign_staging() -> (Home, Disk, Vec<Record>, BTreeMap<String, Vec<u8>>) {
+    let (home, prefix) = harmed(Harm::BadChecksum);
+    let before = contents(&home);
+    let mut disk = home.disk();
+    disk.run_faults(&[(5, Fault::Kill)], || {
+        let _ = repair(&home.journal());
+    });
+    disk.run(None, || {
+        let mut file =
+            files::AppendFile::create(&home.journal().join("00000001.tmcj.1.repair")).unwrap();
+        file.append(FOREIGN).unwrap();
+        file.sync().unwrap();
+        files::sync_directory(&home.journal()).unwrap();
+    });
+    (home, disk, prefix, before)
+}
+
+fn holds_foreign(home: &Home) -> bool {
+    contents(home).values().any(|bytes| bytes == FOREIGN)
+}
+
+fn reports_foreign(set_aside: &[PathBuf]) -> bool {
+    set_aside
+        .iter()
+        .any(|path| fs::read(path).is_ok_and(|bytes| bytes == FOREIGN))
+}
+
+/// GPT P1 and GLM 1 of the first review of #96: the file set aside from under
+/// the staging name survives a failed step, a retry, a node and a power cut,
+/// and is reported by the attempt that finishes the repair.
+#[test]
+fn a_set_aside_staging_file_survives_every_fault_a_retry_a_node_and_a_power_cut() {
+    let steps = {
+        let (home, mut disk, ..) = foreign_staging();
+        disk.run(None, || {
+            repair(&home.journal()).unwrap();
+        })
+        .len()
+    };
+    for at in 0..steps {
+        for fault in FAULTS {
+            let context = format!("foreign staging: step {at} {fault:?}");
+            let (home, mut disk, prefix, before) = foreign_staging();
+            disk.run(Some((at, fault)), || {
+                let _ = repair(&home.journal());
+            });
+            let mut finished = None;
+            disk.run(None, || finished = repair(&home.journal()).unwrap());
+            if let Some(finished) = &finished {
+                assert!(
+                    reports_foreign(&finished.set_aside),
+                    "{context}: not reported"
+                );
+            }
+            let mut ledger = Ledger::default();
+            node(&home, &mut disk, &mut ledger);
+            disk.power_cut(false);
+            for _ in 0..2 {
+                let mut again = None;
+                disk.run(None, || again = repair(&home.journal()).unwrap());
+                if let Some(again) = again {
+                    assert!(reports_foreign(&again.set_aside), "{context}: not reported");
+                }
+                disk.power_cut(false);
+            }
+            assert!(holds_foreign(&home), "{context}: the foreign file is gone");
+            assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
+            let records = home.records();
+            assert_eq!(records[..prefix.len()], *prefix, "{context}");
+            ledger.check(&home, &records);
+            assert_nothing_destroyed_after_commits(&home, &before, &context);
+        }
+    }
+}
+
+/// Flips a byte in the first record of segment 1 on a fresh disk and runs
+/// `--apply`: whatever an earlier repair left must not make this one report
+/// success while the journal is still damaged.
+fn a_later_harm_is_repaired(home: &Home, context: &str) {
+    // The store opens writable and commits, then a new harm comes.
+    home.disk().run(None, || {
+        assert!(
+            life(home, &mut Ledger::default(), &[(1, false)]),
+            "{context}"
+        );
+    });
+    let path = home.segment(1);
+    let Ok(mut content) = fs::read(&path) else {
+        return;
+    };
+    if content.len() < 20 {
+        return;
+    }
+    let at = content.len() - 3;
+    content[at] ^= 1;
+    fs::write(&path, content).unwrap();
+    let mut disk = home.disk();
+    for _ in 0..2 {
+        disk.run(None, || {
+            run_repair(&home.journal(), true, &mut String::new())
+                .unwrap_or_else(|error| panic!("{context}: later harm: {error}"));
+        });
+        disk.power_cut(false);
+    }
     assert!(
-        report.unreadable.iter().any(|item| matches!(
-            item,
-            Unreadable::Record { length, .. } if *length == 1000
-        )),
-        "{report}"
+        examine(&home.journal()).unwrap().is_none(),
+        "{context}: a repair reported success and the journal is damaged"
     );
+}
+
+/// GLM 2 (a), (b), (c): `repair.pending`'s folder sync fails, a retry is
+/// faulted at every step, a third attempt at every step again, then a power
+/// cut. The verified prefix is never lost, `--apply` finishes, and a later
+/// harm is repaired too.
+#[test]
+fn an_unsynced_repair_pending_is_renewed_before_anything_depends_on_it() {
+    unsynced_pending(
+        &[Fault::Fail, Fault::Kill],
+        &[Fault::Tear, Fault::Kill],
+        true,
+    );
+}
+
+/// GLM 2 (c) alone: whatever an earlier attempt left, a later repair of a new
+/// harm in the same segment ends with a journal that verifies. The verified
+/// prefix is not asserted here: (a) and (b) are the test above.
+#[test]
+fn a_leftover_moving_name_does_not_hide_a_later_harm() {
+    unsynced_pending(&[Fault::Kill], &[Fault::Tear], false);
+}
+
+fn unsynced_pending(seconds: &[Fault], thirds: &[Fault], prefix_kept: bool) {
+    let first_sync = last_sync(Harm::BadChecksum).1;
+    // The steps of a retry from the state the first fault leaves.
+    let steps = |seed: &[(usize, Fault)]| {
+        let (home, _) = harmed(Harm::BadChecksum);
+        let mut disk = home.disk();
+        disk.run_faults(seed, || {
+            let _ = repair(&home.journal());
+        });
+        disk.run(None, || {
+            let _ = repair(&home.journal());
+        })
+        .len()
+    };
+    let first = [(first_sync, Fault::Fail)];
+    let second_steps = steps(&first);
+    for second_at in 0..second_steps {
+        for &second in seconds {
+            let seed = {
+                let (home, _) = harmed(Harm::BadChecksum);
+                let mut disk = home.disk();
+                disk.run_faults(&first, || {
+                    let _ = repair(&home.journal());
+                });
+                disk.run(Some((second_at, second)), || {
+                    let _ = repair(&home.journal());
+                })
+                .len()
+            };
+            for third_at in 0..seed {
+                for &third in thirds {
+                    let context = format!(
+                        "pending sync failed, then step {second_at} {second:?}, then step {third_at} {third:?}"
+                    );
+                    let (home, prefix) = harmed(Harm::BadChecksum);
+                    let before = contents(&home);
+                    let mut disk = home.disk();
+                    disk.run_faults(&first, || {
+                        let _ = repair(&home.journal());
+                    });
+                    disk.run(Some((second_at, second)), || {
+                        let _ = repair(&home.journal());
+                    });
+                    disk.run(Some((third_at, third)), || {
+                        let _ = repair(&home.journal());
+                    });
+                    disk.power_cut(false);
+                    for _ in 0..3 {
+                        if examine(&home.journal()).unwrap().is_some() {
+                            disk.run(None, || {
+                                run_repair(&home.journal(), true, &mut String::new())
+                                    .unwrap_or_else(|error| panic!("{context}: {error}"));
+                            });
+                            disk.power_cut(false);
+                        }
+                    }
+                    assert!(examine(&home.journal()).unwrap().is_none(), "{context}");
+                    if prefix_kept {
+                        assert_eq!(home.records(), prefix, "{context}: the verified prefix");
+                    }
+                    assert_nothing_destroyed(&home, &before, &context);
+                    a_later_harm_is_repaired(&home, &context);
+                }
+            }
+        }
+    }
+}
+
+/// GLM 3: a placement rename whose folder sync failed leaves no orphan
+/// `*.repair` beside `*.damaged` for good, and a repair of a healthy journal
+/// does no I/O once that is cleaned up.
+#[test]
+fn a_forgotten_placement_rename_leaves_no_orphan_staging_name() {
+    let (home, _) = harmed(Harm::BadChecksum);
+    let trace = home.disk().run(None, || {
+        repair(&home.journal()).unwrap();
+    });
+    let placed = trace
+        .iter()
+        .rposition(|(op, path)| {
+            *op == Operation::Rename && path.to_string_lossy().ends_with(".1.repair")
+        })
+        .unwrap();
+    assert_eq!(trace[placed + 1].0, Operation::SyncDirectory);
+
+    let (home, _) = harmed(Harm::BadChecksum);
+    let mut disk = home.disk();
+    disk.run_faults(&[(placed + 1, Fault::Fail)], || {
+        let _ = repair(&home.journal());
+    });
+    disk.run(None, || {
+        repair(&home.journal()).unwrap().unwrap();
+    });
+    let mut ledger = Ledger::default();
+    node(&home, &mut disk, &mut ledger);
+    disk.power_cut(false);
+    disk.run(None, || {
+        let _ = repair(&home.journal()).unwrap();
+    });
+    disk.power_cut(false);
+    let orphans = contents(&home)
+        .keys()
+        .filter(|name| name.ends_with(".repair"))
+        .count();
+    assert_eq!(orphans, 0, "an orphan staging name is left");
+    let mut result = None;
+    let trace = files::capture(|| result = Some(repair(&home.journal())));
+    assert!(result.unwrap().unwrap().is_none());
+    assert!(trace.is_empty(), "a healthy journal did I/O: {trace:?}");
+    ledger.check(&home, &home.records());
 }

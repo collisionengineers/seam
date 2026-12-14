@@ -116,10 +116,15 @@ yet; limiting it to the published sequence is left to `11/S5`.
   free `*.damaged` name (never over an existing one); the new file takes the
   segment's name; the folder is synced; `repair.pending` is removed and the
   folder synced again. `repair.pending` is stored whole before anything it
-  names exists, and nothing it names is required: a missing or different
-  staging copy is rebuilt from the original, and names an earlier attempt may
-  have seen dropped by a failed folder sync are renamed away and back before
-  anything depends on them. At every point the original bytes exist whole under
+  names exists, and nothing it names is required. A retry relies on no name it
+  did not make durable itself: it stores `repair.pending` again first, and the
+  names it finds are renamed away and back (never over a taken name) and
+  synced before anything depends on them, because a failed folder sync drops
+  waiting renames while their names stay visible. A missing staging copy, or
+  one that is a shorter beginning of the verified prefix, is rebuilt from the
+  original; any other file under the staging name is renamed to the
+  `*.N.unknown` name the plan gave it, reported as set aside by the attempt
+  that finishes, and never removed. At every point the original bytes exist whole under
   the segment's name or under `*.damaged`. A claimed record length is believed
   only as far as nothing inside it is a record of its own (a whole record, or a
   well formed header of an unsupported version), and never beyond the largest

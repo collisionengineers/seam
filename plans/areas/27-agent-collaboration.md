@@ -102,7 +102,7 @@ A room is a standing conversation several agents and people post into, for desig
 
 The completion plan added one package, at M5.
 
-**`27/K14`** is the cross-node case of the blind review in `27/K4`, which is written for one node. When the reviewers are on other hosts, the branch travels as the git bundle of `27/K10`, after `31/B10` has admitted the work to that host and the requester's authority is checked. The requester keeps a pin on the reviewed commit, so it can restore the commit after the remote checkout is gone. The remote node opens the review only after it has verified the exact branch and the reviewer's rights, and reaps the checkout (`18/W2c`) only once the requester can restore the commit. A lost reply never releases one verdict before the round barrier. The package must not let free text from the requester reach a reviewer, and it does not decide whether a remote result is trusted; that is `33/M22`.
+**`27/K14`** is the cross-node case of the blind review in `27/K4`, which is written for one node. When the reviewers are on other hosts, the branch travels as the git bundle of `27/K10`, after `31/B10` has admitted the work to that host and the requester's authority is checked. The requester keeps a pin on the reviewed commit (`18/W2c`), so it can restore the commit after the remote checkout is gone. The remote node opens the review only after it has verified the exact branch and the reviewer's rights, and the remote cleanup of `18/W4` removes the checkout only once the requester can restore the commit. A lost reply never releases one verdict before the round barrier. The package does not decide whether a remote result is trusted; that is `33/M22`.
 
 ## Better because the layers are one
 

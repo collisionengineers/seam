@@ -69,7 +69,7 @@ grids.
 
 ### Added with the completion plan (2026-12-14)
 
-Two small fixes close issues against merged M1 work, and one package carries the layout to several nodes.
+Two small fixes close issues against the M1 grid and pane packages, and one package carries the layout to several nodes.
 
 **`12/M16`** and **`12/M17`** answer issues #72 and #79. M16 gives the grid's history a byte limit that holds independently of the line limit, so wide or combining characters cannot grow memory under the line count. The truncated range is reported, as the other bounded reads of the area do. It extends the grid of M1 and the screen of M4. M17 carries the working directory through `pane/open` in a portable form (M7, using the portable path types of `24/W11`): names that are not UTF-8 and paths written in another host's syntax round-trip, and a path that cannot be mapped fails the launch without changing the directory.
 

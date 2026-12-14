@@ -34,7 +34,7 @@ The owner's choice for the first real project built on Seam (O13, BRIEF item 20)
 
 The completion plan added one package, at M4.
 
-**`28/R13`** gives the phone the MCP form and URL requests that the terminal and desktop clients already show through `29/MC9`. Without it the phone could not answer an MCP server's question. A form is drawn with native controls, in the question sheet of `28/R5b`. A URL request opens in the system browser with a warning that names the origin, and when the app returns to the foreground it asks the node again, because a link cannot show that the work was done. An expired request is closed, and a replayed reply is accepted once. A form answer grants nothing and a link grants no use of a secret; secret approval stays a separate card (`35/S18`). A private reply must not show on the lock screen. `28/R8` includes this package in the owner's phone test.
+**`28/R13`** gives the phone the MCP form and URL requests that the terminal client shows through `29/MC9`. Without it the phone could not answer an MCP server's question. A form is drawn with native controls, in the question sheet of `28/R5b`. A URL request opens in the system browser with a warning that names the origin, and when the app returns to the foreground it asks the node again, because a link cannot show that the work was done. An expired request is closed, and a replayed reply is accepted once. A form answer grants nothing and a link grants no use of a secret; secret approval stays a separate card (`35/S18`). A private reply must not show on the lock screen. `28/R8` includes this package in the owner's phone test.
 
 ## Why this is the right first project
 

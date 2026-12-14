@@ -55,7 +55,7 @@ The completion plan added five packages: two small ones at M0 that keep the Wind
 
 **`24/W13`** and **`24/W14`** build what `24/W4` only probes. `W4` records which modes can be enforced; `W13` implements file and process confinement for the modes it allows (access lists for the sandbox identity, handle inheritance off, the job object of `24/W3`), and `W14` adds private use, child creation, network confinement and Windows credential storage. After `W13`, the full `W4` escape suite runs again on the production enforcement, for ordinary and elevated users. A boundary that is missing refuses execution; the packages must not fall back to a weaker mode or to proxy variables as confinement. `24/W6` and `24/W8` wait for `W14`.
 
-**`24/W15`** records what macOS support would need, as the last row of the platform table says it will be written when wanted. It lists which PTY, signing, broker, sandbox and performance fixtures can run on a real host. Where no host is available it blocks support in writing. It must not infer that macOS works because Linux does, and it adds no macOS code.
+**`24/W15`** records what macOS support would need, as the last row of "Risks and open questions" says it will be written when wanted. It lists which PTY, signing, broker, sandbox and performance fixtures can run on a real host. Where no host is available it blocks support in writing. It must not infer that macOS works because Linux does, and it adds no macOS code.
 
 ## Better because the layers are one
 

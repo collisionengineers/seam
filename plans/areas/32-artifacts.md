@@ -178,6 +178,12 @@ Any web view in an app for now (N25: looked at again after M6 only if leaving th
 
 Three points, agreed with area 31. An artifact belongs to a thread and may be bound to a task through area 31's tool, which needs the right on that task. It is a [27](27-agent-collaboration.md) attachment `Artifact { id, version }`; a ticket lists it with its version and open questions. Its questions are one `ask` of `14/A12`, so `31/A4` adds `task` and `audience` to the same definition. "Seen" is the needs-you acknowledgement; "opened via share" changes no ticket state. Before replicas exist (`31/B8a`), a client that cannot reach the home keeps typed answers in client memory; that memory is built once, by `32/A2a`, for every `ask`. The ids `14/A12`, `27/K1a`, `31/A1`, `31/A4`, `31/B8a` and `28/R5b` are defined by the work-tracking change ([31](31-work-and-context.md), whose section "The interface with area 32" is the other half of this one).
 
+### Added with the completion plan (2026-12-14)
+
+One package was added, in M6: the page of many files.
+
+**`32/A7`** lets the owner publish a page of many files: an index with relative images and other assets, under a bounded manifest that belongs to one version. It extends the read-only preview of `32/A3b` and the filter of `35/S15`, and `32/A3d` is its browser test. The manifest lists every file of the version, and the version is served under one path. A dependency that escapes the version, an alias, a missing file and a file of another version are each refused. The manifest has a limit on size and a limit on files. The scripts rule is that of `32/A3b`; this package adds no way to run scripts. When a version is withdrawn, the next asset request is refused at once. At publish time Seam reports links and images that point to no file. Images load only from the page's own path, and an image from another origin does not load; if the browser sandbox prevents that, the images are inlined as `data:` URLs. It adds no bridge from a page to Seam.
+
 ## Better because the layers are one
 
 - A question is an object in the node, so the same set is answered from the terminal, the phone and the desktop, counted on all of them, and delivered once into the asker's thread, as steering, a new turn or a revival ([14](14-agent-core.md), [27](27-agent-collaboration.md)). A separate page and chat window cannot do that.

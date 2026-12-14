@@ -257,7 +257,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 10 | `35/S12` | Approve a named secret use in the terminal with class, actor, target, manifest, lifetime and output policy | `35/S8`, `35/S10`, `35/S11`, `14/A4`, `13/T9`, `17/F11`, `35/S23`, `35/S5`, `14/A5` |  |
 | 11 | `13/T17` | Share request preparation in the resident and standalone paths | `13/T10`, `14/A10`, `11/S21`, `14/A12`, `14/A7`, `14/A19`, `18/W3a` |  |
 | 11 | `26/U6` | Composer behavior including the key table, steering and follow-up queue display, modes with Shift+Tab, history and its search, `$EDITOR` and attachmen | `13/T10`, `14/A9`, `13/T13a` |  |
-| 11 | `26/U7` | Register M2 `/` commands over the composer, including the M1 screen and program actions | `26/U1`, `16/C4`, `13/T10`, `13/T13a`, `13/T8`, `13/T12` |  |
+| 11 | `26/U7` | Register M2 `/` commands over the composer, including the M1 screen and program actions | `26/U1`, `16/C4`, `13/T10`, `13/T13a`, `13/T8`, `13/T12`, `15/L9` |  |
 | 11 | `26/U8` | Resolve `@` mentions on the node and return chips with sizes | `14/A6`, `14/A9`, `12/M12`, `13/T10`, `13/T13a` |  |
 | 11 | `34/C3` | Explain omissions and prefix changes through a viewer-scoped `seam context explain` and reproduce authorized selections | `34/C2`, `13/T10`, `15/L26` |  |
 | 11 | `35/S13` | Rotate and revoke at M2, cancel owned uses, reconcile late effects, audit without values | `35/S12`, `11/S6`, `17/F10`, `11/S24`, `35/S22` |  |
@@ -442,7 +442,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 2 | `15/L23` | Public SIWC registration and custody behind N6 | `15/L17b`, `15/L18a`, `15/L19`, `17/F3` |  |
 | 2 | `18/T10` | Run durable steps, loops and outputs with bounded rework and a next action | `18/T8`, `18/T9`, `33/M5` |  |
 | 2 | `18/W6` | Optional read-only provider evidence for externally performed squash merges and exact-head reconciliation, over the provider connection, which is the | `18/W2a`, `18/W2c`, `17/F3`, `17/F5`, `31/S1a` |  |
-| 2 | `19/G4` | Claude TUI and wake | `19/G2`, `19/G3`, `18/T5`, `19/G22` |  |
+| 2 | `19/G4` | Claude TUI and wake. Use the M2 Claude wake and busy-delivery evidence | `19/G2`, `19/G3`, `18/T5`, `19/G22` |  |
 | 2 | `19/G6` | Codex structured client. | `19/G1`, `19/G3` |  |
 | 2 | `19/G8` | Implement the pi RPC and scoped tool capabilities that passed the early G9a probe. | `19/G1`, `19/G3`, `19/G9a`, `17/F3` |  |
 | 2 | `19/G10` | agy ACP/stream-JSON probe. | `19/G1`, `19/G3` |  |
@@ -460,9 +460,9 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 3 | `18/T11` | Worktree use by workflow steps, review, resume and cancellation, qualified guests, and the brokered `worktree commit`, built over W1b, W2a and W2b | `18/T3`, `18/T10`, `17/F3`, `17/F6`, `18/W1b`, `18/W2a`, `18/W2b`, `19/G3` |  |
 | 3 | `18/T18` | Durable runtime step choice and insertion under the frozen workflow bounds | `18/T10`, `11/S2`, `17/F3` |  |
 | 3 | `19/G5` | Claude stream-JSON probe and headless decoder. | `19/G1`, `19/G4` |  |
-| 3 | `19/G7` | Codex TUI and jobs | `19/G2`, `19/G6`, `19/G22` |  |
+| 3 | `19/G7` | Codex TUI and jobs. Use the M2 Codex interrupt and permission-ID evidence | `19/G2`, `19/G6`, `19/G22` |  |
 | 3 | `19/G9` | pi TUI and jobs. | `19/G2`, `19/G8` |  |
-| 3 | `19/G11` | agy TUI and paused turns | `19/G2`, `19/G10`, `19/G23` |  |
+| 3 | `19/G11` | agy TUI and paused turns. Use the M2 agy pause and takeover evidence | `19/G2`, `19/G10`, `19/G23` |  |
 | 3 | `19/G13` | opencode 2.x and major-version gate | `19/G12`, `19/G23` |  |
 | 3 | `19/G19` | Copilot OAuth App or GitHub App account handoff to the official guest path. | `19/G18`, `15/L17b`, `15/L18`, `17/F3`, `17/F5` |  |
 | 3 | `25/X4` | Configuration, profiles, hosts and catalogue conversion. | `25/X3`, `16/C1`, `16/C4`, `18/T2` |  |
@@ -698,7 +698,7 @@ Inside a milestone, **Step** is the earliest point at which a package can start:
 | 1 | `30/H16` | Materialise a manifest through the Git worktree lease | `18/T11`, `17/F3`, `17/F6`, `17/F7` |  |
 | 1 | `30/H34` | Spike Git checkpoint diff-and-pin cost after a build | `30/H1`, `18/T11`, `17/F3`, `17/F6`, `17/F7` |  |
 | 1 | `33/M26` | Reduce a failed run to a reproducible offline regression proposal for a human reviewer | `33/M11`, `36/Q2`, `11/S8a` |  |
-| 2 | `21/S12` | Server session, scoped renderer child, PTY, exit and attach channels | `21/S11`, `12/M7`, `13/T13a` |  |
+| 2 | `21/S12` | Server session, scoped renderer child, PTY, exit and attach channels | `21/S11`, `12/M7`, `13/T13a`, `11/S13` |  |
 | 2 | `21/S13` | Local/remote TCP forwarding and policy | `21/S10`, `21/S11` |  |
 | 2 | `21/S14` | SFTP v3 core parser and safe file operations | `21/S11` |  |
 | 2 | `30/H11` | Git turn checkpoints and coarse reverse diff | `30/H5`, `30/H33`, `30/H34`, `18/T11`, `27/K6`, `17/F3`, `17/F6`, `17/F7` |  |

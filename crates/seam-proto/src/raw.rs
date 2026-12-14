@@ -14,6 +14,10 @@ use serde_json::value::RawValue;
 /// `from_value` succeeds and changes the data without an error, because the text
 /// is gone by then and the value is written out anew.
 ///
+/// A value holding an object whose first key is `serde_json`'s internal marker,
+/// `$serde_json::private::RawValue`, is refused wherever a `RawJson` is read or
+/// made: the protocol defines no such value.
+///
 /// Decoding from inside `#[serde(untagged)]`, an internally tagged enum or
 /// `#[serde(flatten)]` fails with an error. Only `serde_json` can decode it.
 #[derive(Debug, Clone, Serialize, Deserialize)]

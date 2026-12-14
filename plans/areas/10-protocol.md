@@ -43,6 +43,8 @@ Rules:
 6. **Limits are part of the protocol**: maximum frame size, maximum JSON depth and message size, maximum streams and subscriptions per connection, all stated in `hello`. Exceeding one inside a well-formed frame is an error with a code; the connection stays.
 7. **Every method has a required permission** in its definition (generated into the reference); the front checks it before dispatch.
 
+**Raw data.** Data the protocol does not interpret (`RawJson`, as in an error's `data`) is carried as the text it arrived as. A value that contains an object whose first key is `serde_json`'s internal marker `$serde_json::private::RawValue` is refused with a decode error, because no protocol value has that shape and a library that took it could change the value on its way through, at any depth.
+
 **History and automation.** The typed methods in [30](30-history-and-automation.md#reactive-rules) are `history/read`, `history/undo-preview`, `history/undo`, `history/purge`, `thread/fork-files`, `speculation/start`, `speculation/read`, `speculation/choose`, `speculation/cancel`, `rule/create`, `rule/list`, `rule/disable`, `rule/dry-run` and subscription events `rule/event`. Generate permissions and incompatible-feature checks from the types. Mutations use a caller key and a revision where applicable. Export shared action descriptors for `26/U1`, with node methods checked in `30/H35`.
 
 ### Hello

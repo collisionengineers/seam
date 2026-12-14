@@ -274,3 +274,15 @@ fn t10_a_tools_member_without_scanned_targets_requires_an_exception() {
     let entries = exceptions("2026-12-07 #33 cannot-check workspace-member::rogue tools/rogue/Cargo.toml test-only fixture").unwrap();
     assert!(verdict(&violations, &entries).is_ok());
 }
+
+#[test]
+fn t1_refuses_an_implicit_enclosing_macro_binding() {
+    let input = r#"
+        macro_rules! inherited { () => { 0 }; }
+        mod nested { fn value() -> usize { inherited!() } }
+    "#;
+    let findings = scan(input, false, &Dependencies::new());
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].rule, Rule::CannotCheck);
+    assert_eq!(findings[0].api, "unresolved macro inherited!");
+}

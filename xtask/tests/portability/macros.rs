@@ -63,10 +63,8 @@ pub(super) fn visit(visitor: &mut Visitor<'_>, mac: &Macro, platform: bool, toke
         .map(|segment| segment.ident.unraw().to_string());
     let name = name.as_deref().unwrap_or("unknown");
     let mut unknown = std::collections::BTreeSet::new();
+    let mut unresolved = targets.is_empty();
     let mut unreadable = false;
-    if targets.is_empty() {
-        unknown.insert(name.to_owned());
-    }
     if name == "include" {
         visitor.hit(
             Rule::CannotCheck,
@@ -80,7 +78,7 @@ pub(super) fn visit(visitor: &mut Visitor<'_>, mac: &Macro, platform: bool, toke
             if target == Target::Macro {
                 tokens(visitor, mac.tokens.clone());
             } else {
-                unknown.insert(name.to_owned());
+                unresolved = true;
             }
             continue;
         };
@@ -154,17 +152,21 @@ pub(super) fn visit(visitor: &mut Visitor<'_>, mac: &Macro, platform: bool, toke
             | "unreachable" | "write" | "writeln" => {
                 unreadable |= !arguments(visitor, mac, token_only);
             }
-            _ => {
+            _ if parts.len() > 1 => {
                 unknown.insert(name.to_owned());
             }
+            _ => unresolved = true,
         }
     }
-    if !unknown.is_empty() || unreadable {
+    if unresolved || !unknown.is_empty() || unreadable {
         if token_only || !expressions(visitor, mac) {
             tokens(visitor, mac.tokens.clone());
         }
         for name in unknown {
             visitor.hit(Rule::CannotCheck, span, format!("macro::{name}"));
+        }
+        if unresolved {
+            visitor.hit(Rule::CannotCheck, span, format!("unresolved macro {name}!"));
         }
         if unreadable {
             visitor.hit(

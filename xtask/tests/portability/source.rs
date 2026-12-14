@@ -319,21 +319,7 @@ impl Visitor<'_> {
     }
 
     pub fn macro_targets(&self, path: &syn::Path) -> BTreeSet<Target> {
-        let targets = self.resolve(&Name::path(path));
-        if let Some(ident) = path.get_ident() {
-            let name = ident.unraw().to_string();
-            if targets == BTreeSet::from([Target::External(vec![name.clone()])])
-                && (0..self.module.len()).any(|depth| {
-                    self.resolver
-                        .index
-                        .get(&self.module[..depth])
-                        .is_some_and(|scope| scope.macros.contains(&name))
-                })
-            {
-                return BTreeSet::from([Target::Macro]);
-            }
-        }
-        targets
+        self.resolve(&Name::path(path))
     }
 
     fn test_function(&self, item: &Item) -> bool {

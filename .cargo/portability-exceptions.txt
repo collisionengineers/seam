@@ -59,7 +59,7 @@
 2026-12-14 #78 native-path std::path::Component::Normal xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::Component::ParentDir xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::Path@27 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
-2026-12-14 #78 native-path std::path::Path::new@12 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 native-path std::path::Path::new@13 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::Path::parent xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::PathBuf@10 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 native-path std::path::PathBuf::new xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
@@ -69,7 +69,7 @@
 2026-12-14 #78 os-api std::fs::create_dir_all xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::fs::read@6 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::fs::read_dir@5 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
-2026-12-14 #78 os-api std::fs::read_to_string@6 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #78 os-api std::fs::read_to_string@8 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::fs::symlink_metadata xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::fs::write xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::io::stderr xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.

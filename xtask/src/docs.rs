@@ -113,6 +113,7 @@ fn check_provenance(root: &Path, output: &Path, chapters: &[PathBuf]) -> Result<
     }
     let html = output.join("html");
     let baseline = empty.path().join("out/html");
+    let template = fs::read_to_string(baseline.join("print.html")).map_err(|e| e.to_string())?;
     fn markdown_pages(
         root: &Path,
         dir: &Path,
@@ -156,13 +157,14 @@ fn check_provenance(root: &Path, output: &Path, chapters: &[PathBuf]) -> Result<
         baseline: &Path,
         source: &Path,
         chapters: &[PathBuf],
+        template: &str,
     ) -> Result<(), String> {
         for entry in fs::read_dir(dir.join(rel)).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
             let path = rel.join(entry.file_name());
             let kind = entry.file_type().map_err(|e| e.to_string())?;
             if kind.is_dir() {
-                walk(dir, &path, html, baseline, source, chapters)?;
+                walk(dir, &path, html, baseline, source, chapters, template)?;
                 continue;
             }
             if !kind.is_file() {
@@ -173,6 +175,11 @@ fn check_provenance(root: &Path, output: &Path, chapters: &[PathBuf]) -> Result<
                 .any(|p| path == Path::new(p))
                 || chapters.iter().any(|p| p.with_extension("html") == path);
             if page {
+                if path != Path::new("toc.html") {
+                    let page = fs::read_to_string(html.join(&path)).map_err(|e| e.to_string())?;
+                    check_rendered_content(&page, template)
+                        .map_err(|e| format!("{}: {e}", html.join(&path).display()))?;
+                }
                 continue;
             }
             let image = path.extension().is_some_and(|ext| {
@@ -216,7 +223,144 @@ fn check_provenance(root: &Path, output: &Path, chapters: &[PathBuf]) -> Result<
         &baseline,
         &root.join("docs/src"),
         chapters,
+        &template,
     )?;
+    Ok(())
+}
+
+const CONTENT_ATTRIBUTES: &[&[u8]] = &[
+    b"id",
+    b"class",
+    b"title",
+    b"href",
+    b"src",
+    b"alt",
+    b"start",
+    b"type",
+    b"disabled",
+    b"checked",
+    b"style",
+];
+const PRINT_DIVIDER: &str = "<div style=\"break-before: page; page-break-before: always;\"></div>";
+
+fn check_rendered_content(page: &str, template: &str) -> Result<(), String> {
+    const OPEN: &str = "<div id=\"mdbook-content\" class=\"content\">\n                    <main>";
+    const CLOSE: &str = "</main>\n\n                    <nav class=\"nav-wrapper\"";
+    for text in [template, page] {
+        if text.matches(OPEN).count() != 1 || text.matches(CLOSE).count() != 1 {
+            return Err("unexpected content boundaries".into());
+        }
+    }
+    let start = page.find(OPEN).ok_or("missing content start")? + OPEN.len();
+    let end = page.find(CLOSE).ok_or("missing content end")?;
+    let content = page.get(start..end).ok_or("invalid content boundaries")?;
+    let mut emitter = DefaultEmitter::<usize>::new_with_span();
+    emitter.naively_switch_states(true);
+    let mut stack = Vec::<Vec<u8>>::new();
+    for token in Tokenizer::new_with_emitter(content, emitter) {
+        match token.map_err(|error| format!("HTML token: {error:?}"))? {
+            Token::String(_) => {}
+            Token::Comment(comment)
+                if content
+                    .get(comment.span.start..comment.span.end)
+                    .is_some_and(|text| text.starts_with("<!--") && text.ends_with("-->")) => {}
+            Token::StartTag(tag) => {
+                let name = tag.name.as_slice();
+                if ![
+                    b"a".as_slice(),
+                    b"img",
+                    b"br",
+                    b"hr",
+                    b"em",
+                    b"strong",
+                    b"code",
+                    b"kbd",
+                    b"sub",
+                    b"sup",
+                    b"p",
+                    b"h1",
+                    b"h2",
+                    b"h3",
+                    b"h4",
+                    b"h5",
+                    b"h6",
+                    b"pre",
+                    b"blockquote",
+                    b"ul",
+                    b"ol",
+                    b"li",
+                    b"table",
+                    b"thead",
+                    b"tbody",
+                    b"tr",
+                    b"th",
+                    b"td",
+                    b"div",
+                    b"del",
+                    b"input",
+                ]
+                .contains(&name)
+                {
+                    return Err(format!(
+                        "content element {:?} is not allowed",
+                        String::from_utf8_lossy(name)
+                    ));
+                }
+                for (key, value) in &tag.attributes {
+                    let attr = key.as_slice();
+                    let permitted = CONTENT_ATTRIBUTES.contains(&attr)
+                        && match attr {
+                            b"id" | b"class" | b"title" => true,
+                            b"href" => name == b"a",
+                            b"src" | b"alt" => name == b"img",
+                            b"start" => name == b"ol",
+                            b"type" | b"disabled" | b"checked" => name == b"input",
+                            b"style" if name == b"div" => {
+                                tag.attributes.len() == 1
+                                    && content[tag.span.start..].starts_with(PRINT_DIVIDER)
+                            }
+                            b"style" if matches!(name, b"th" | b"td") => [
+                                "style=\"text-align: left\"",
+                                "style=\"text-align: center\"",
+                                "style=\"text-align: right\"",
+                            ]
+                            .contains(&content.get(value.span.start..value.span.end).unwrap_or("")),
+                            _ => false,
+                        };
+                    if !permitted {
+                        return Err(format!(
+                            "content attribute {:?} is not allowed",
+                            String::from_utf8_lossy(attr)
+                        ));
+                    }
+                }
+                if name == b"input"
+                    && !(tag
+                        .attributes
+                        .get(b"type".as_slice())
+                        .is_some_and(|v| v.value.as_slice() == b"checkbox")
+                        && tag.attributes.contains_key(b"disabled".as_slice()))
+                {
+                    return Err("only disabled task checkboxes are allowed".into());
+                }
+                if !matches!(name, b"img" | b"br" | b"hr" | b"input") {
+                    if tag.self_closing {
+                        return Err("self-closing content element".into());
+                    }
+                    stack.push(tag.name.to_vec());
+                }
+            }
+            Token::EndTag(tag) => {
+                if stack.pop().as_deref() != Some(tag.name.as_slice()) {
+                    return Err("unbalanced content element".into());
+                }
+            }
+            _ => return Err("unexpected HTML token in content".into()),
+        }
+    }
+    if !stack.is_empty() {
+        return Err("unclosed content element".into());
+    }
     Ok(())
 }
 
@@ -1384,6 +1528,66 @@ mod tests {
         let static_file = output.join("html/book-609e4cb8.js");
         fs::write(static_file, "changed").unwrap();
         assert!(check_provenance(root.path(), &output, &chapters).is_err());
+    }
+
+    #[test]
+    fn rendered_content_attribute_allowlist_has_no_event_handlers() {
+        assert!(
+            CONTENT_ATTRIBUTES
+                .iter()
+                .all(|attr| !attr.starts_with(b"on"))
+        );
+    }
+
+    #[test]
+    fn rendered_content_cannot_escape_or_hide_its_boundaries() {
+        let wrap = |content: &str| {
+            format!(
+                "<div id=\"mdbook-content\" class=\"content\">\n                    <main>{content}</main>\n\n                    <nav class=\"nav-wrapper\""
+            )
+        };
+        let template = wrap("");
+        assert!(check_rendered_content(&wrap("<!-- closed -->"), &template).is_ok());
+        for content in [
+            "</main>",
+            "</div>",
+            "<!-- unclosed",
+            "<template>text</template>",
+            "<textarea>text</textarea>",
+            "<title>text</title>",
+            "<plaintext>text",
+        ] {
+            assert!(
+                check_rendered_content(&wrap(content), &template).is_err(),
+                "accepted {content}"
+            );
+        }
+    }
+
+    #[test]
+    fn rendered_content_allows_only_exact_print_divider_and_table_styles() {
+        fn page(content: &str) -> String {
+            format!(
+                "<div id=\"mdbook-content\" class=\"content\">\n                    <main>{content}</main>\n\n                    <nav class=\"nav-wrapper\""
+            )
+        }
+        let template = page("");
+        assert!(check_rendered_content(&page(PRINT_DIVIDER), &template).is_ok());
+        for content in [
+            "<div style=\"break-before: page; page-break-before: auto;\"></div>",
+            "<div style=\"break-before: page; page-break-before: always;\" id=\"x\"></div>",
+            "<div style=\"break-before: page; page-break-before: always;\">content</div>",
+            "<table><tr><td style=\"text-align: left; background: url(https://example.invalid/x)\">x</td></tr></table>",
+            "<table><tr><td style=\"text-align&#58; left\">x</td></tr></table>",
+            "<p style=\"text-align: left\">x</p>",
+            "<p style=\"text-align: center\">x</p>",
+            "<p style=\"text-align: right\">x</p>",
+        ] {
+            assert!(
+                check_rendered_content(&page(content), &template).is_err(),
+                "accepted {content}"
+            );
+        }
     }
 
     #[test]

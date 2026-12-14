@@ -231,6 +231,52 @@ rejects_raw_html!(
     "<img src='ok.png' onerror=\"fetch('https://example.invalid/')\">"
 );
 
+rejects_raw_html!(
+    v12_rejects_heading_handler,
+    "## Part {tabindex=0 autofocus onfocus=fetch(1)}"
+);
+rejects_raw_html!(
+    v12_rejects_heading_style,
+    "# Start {style=background:url(https://example.invalid/x.png)}"
+);
+rejects_raw_html!(
+    v12_rejects_footnote_handler,
+    "Text[^a]\n\n[^a]: <img src=ok.png onload=fetch(1)>\n"
+);
+rejects_raw_html!(
+    v12_rejects_footnote_style,
+    "Text[^a]\n\n[^a]: <img src=ok.png style=background:url(https://example.invalid/x.png)>\n"
+);
+
+#[test]
+fn v12_rejects_content_boundary_escapes() {
+    for source in [
+        "</main>",
+        "</div>",
+        "<!-- unclosed",
+        "<template>text</template>",
+        "<textarea>text</textarea>",
+        "<title>text</title>",
+        "<plaintext>text",
+    ] {
+        let book = Book::new();
+        book.put("docs/src/index.md", source);
+        book.rejects();
+    }
+}
+
+#[test]
+fn v12_accepts_markdown_features() {
+    let book = Book::new();
+    book.put("docs/src/index.md", "# Start {#start .custom}\n\n## Part {#part .example}\n\nText[^a].\n\n[^a]: footnote\n\n| A | B | C |\n|:---|:---:|---:|\n| x | y | z |\n\n```text\ncode\n```\n");
+    let result = book.run();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
 #[test]
 fn v8_rejects_source_documents_and_scripts() {
     for name in ["x.js", "page.xhtml", "data.xml", "extra.css"] {

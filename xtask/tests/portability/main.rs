@@ -270,12 +270,16 @@ fn reviewed_dependency(dependency: &Dependency, members: &Members) -> bool {
         dependency.name.as_str(),
         "crc"
             | "futures-channel"
+            | "html5gum"
             | "lz4_flex"
+            | "percent-encoding"
+            | "pulldown-cmark"
             | "schemars"
             | "serde"
             | "serde_json"
             | "sha2"
             | "thiserror"
+            | "tempfile"
             | "tokio"
             | "unicode-segmentation"
             | "unicode-width"
@@ -294,12 +298,7 @@ fn scan_dependencies(
     let mut violations = BTreeSet::new();
     let manifest = relative(root, &canonical(&package.manifest_path)?)?;
     for dependency in &package.dependencies {
-        let book_tool = package.name == "xtask"
-            && matches!(
-                dependency.name.as_str(),
-                "html5gum" | "percent-encoding" | "pulldown-cmark" | "tempfile"
-            );
-        if package.name != "seam-sys" && !book_tool && !reviewed_dependency(dependency, members) {
+        if package.name != "seam-sys" && !reviewed_dependency(dependency, members) {
             violations.insert(Violation {
                 file: manifest.clone(),
                 line: 1,
@@ -659,6 +658,40 @@ mod regression {
                 "unreviewed dependency unknown-os-api"
             ]
         );
+    }
+
+    #[test]
+    fn reviewed_book_dependencies_still_require_a_reviewed_source() {
+        let root = Checkout::new();
+        let mut package = root.package("xtask", "");
+        for name in ["html5gum", "percent-encoding", "pulldown-cmark", "tempfile"] {
+            for source in [
+                "git+https://example.invalid/source",
+                "registry+https://github.com/rust-lang/crates.io-index",
+            ] {
+                package.dependencies =
+                    serde_json::from_str(&format!(r#"[{{"name":"{name}","source":"{source}"}}]"#))
+                        .unwrap();
+                let violations = scan_dependencies(&root.0, &package, &Members::new()).unwrap();
+                assert_eq!(
+                    violations.is_empty(),
+                    source.starts_with("registry+"),
+                    "{name} {source}"
+                );
+            }
+            let path = root.file(&format!("vendor/{name}/Cargo.toml"), "");
+            package.dependencies = serde_json::from_value(serde_json::json!([{
+                "name": name,
+                "path": path.parent().unwrap()
+            }]))
+            .unwrap();
+            assert!(
+                !scan_dependencies(&root.0, &package, &Members::new())
+                    .unwrap()
+                    .is_empty(),
+                "{name} path"
+            );
+        }
     }
 
     #[test]

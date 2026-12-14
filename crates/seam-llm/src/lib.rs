@@ -7,12 +7,14 @@
 //! implements `serde` and `schemars::JsonSchema`, and [`schemas`] lists them
 //! for `10/P6` (`xtask schema`) to export.
 //!
-//! Package `15/L2` adds what a model stream is: [`Provider`] and
-//! [`ResponseStream`], the traits the agent loop, the scheduler and the wire
-//! families share. Neither needs an asynchronous runtime: a stream is polled
-//! and a provider's future is boxed, so whoever awaits supplies the waiting.
+//! Package `15/L2` adds what a model stream is ([`Provider`],
+//! [`ResponseStream`]) and the fake provider that plays scripted conversations
+//! through it ([`faux`]), for tests that need no network and no runtime. The
+//! HTTP transport, the real wire families, the registry, usage and cost
+//! calculation and the scheduler arrive with packages L3 to L25.
 
 mod error;
+pub mod faux;
 mod message;
 mod model;
 mod open_enum;

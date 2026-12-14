@@ -11,8 +11,35 @@
 //! the fake provider ([`crate::faux`]) is ready at the first poll, so a test
 //! drives it with a no-op waker.
 //!
-//! A stream is dropped to cancel the request it answers, which is how the
-//! loop interrupts an answer.
+//! The example drives a stream without a runtime, as the loop's tests do:
+//!
+//! ```
+//! use std::future::Future;
+//! use std::pin::Pin;
+//! use std::task::{Context, Poll, Waker};
+//! use seam_llm::faux::{Faux, Script};
+//! use seam_llm::{Message, ModelRef, Provider, Request, ResponseStreamExt};
+//!
+//! fn ready<F: Future>(future: F) -> F::Output {
+//!     let mut future = Box::pin(future);
+//!     let mut context = Context::from_waker(Waker::noop());
+//!     for _ in 0..1_000 {
+//!         if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+//!             return output;
+//!         }
+//!     }
+//!     panic!("the future waits for a wake that nothing gives")
+//! }
+//!
+//! let faux = Faux::new(Script::parse(r#"{"turns":[{"match":"hello","reply":"Hi."}]}"#)?)?;
+//! let provider: Box<dyn Provider> = Box::new(faux);
+//! let request = Request::new(ModelRef::new("faux", "faux-1"), vec![Message::user_text("hello")]);
+//! let mut stream = ready(provider.stream(&request))?;
+//! let collected = ready(stream.collect());
+//! assert_eq!(collected.events.len(), 6);
+//! assert_eq!(collected.done.stop_raw.as_deref(), Some("end_turn"));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 use std::future::Future;
 use std::pin::Pin;

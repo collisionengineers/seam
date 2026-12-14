@@ -271,6 +271,7 @@ fn reviewed_dependency(dependency: &Dependency, members: &Members, package: &str
         "crc"
             | "futures-channel"
             | "lz4_flex"
+            | "regex"
             | "schemars"
             | "serde"
             | "serde_json"

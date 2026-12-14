@@ -425,6 +425,7 @@ name = "seam-llm"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "regex",
  "schemars",
  "seam-base",
  "serde",

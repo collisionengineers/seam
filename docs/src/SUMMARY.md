@@ -1,0 +1,22 @@
+# Summary
+
+[Seam](index.md)
+
+- [Getting started](start/index.md)
+- [Concepts](concepts/index.md)
+- [Guides](guides/index.md)
+- [Reference](reference/index.md)
+  - [Command line](reference/cli/index.md)
+    - [Build the documentation](reference/cli/xtask-docs.md)
+  - [Protocol](reference/protocol/index.md)
+  - [Configuration](reference/config/index.md)
+  - [Tools](reference/tools/index.md)
+  - [Profiles](reference/profiles/index.md)
+  - [Workflows](reference/workflows/index.md)
+  - [Keys](reference/keys/index.md)
+  - [Files](reference/files.md)
+  - [Moving from tmux](reference/from-tmux.md)
+- [Internals](internals/index.md)
+- [Decisions](decisions/index.md)
+  - [Emulator parser](decisions/emulator-parser.md)
+- [Parity with tmux-controller](parity.md)

@@ -2,15 +2,22 @@
 
 /// A cargo tool `cargo xtask setup` installs.
 pub struct Tool {
-    /// Crate and program name, `cargo-<subcommand>`.
+    /// Crate and program name.
     pub name: &'static str,
     /// The exact version installed.
     pub version: &'static str,
 }
 
-/// Checked on crates.io on 2026-12-06. The rest of the list in plans/02 is added
-/// by the issue that first needs each one.
+/// The book builder, checked on crates.io on 2026-12-07.
+pub const MDBOOK: Tool = Tool {
+    name: "mdbook",
+    version: "0.5.4",
+};
+
+/// Tools installed by `cargo xtask setup`. The rest of the list in plans/02 is
+/// added by the issue that first needs each one.
 pub const TOOLS: &[Tool] = &[
+    MDBOOK,
     Tool {
         name: "cargo-nextest",
         version: "0.9.152",
@@ -33,8 +40,11 @@ impl Tool {
 
     /// The version installed now, if any.
     pub fn installed_version(&self) -> Option<String> {
-        let text =
-            crate::system::output(crate::system::cargo().args([self.subcommand(), "--version"]))?;
+        let text = if self.name.starts_with("cargo-") {
+            crate::system::output(crate::system::cargo().args([self.subcommand(), "--version"]))
+        } else {
+            crate::system::output(crate::system::command(self.name).arg("--version"))
+        }?;
         crate::parse::tool_version(&text).map(str::to_owned)
     }
 }

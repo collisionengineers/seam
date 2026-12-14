@@ -257,7 +257,7 @@ fn dependency_aliases(package: &Package, members: &Members) -> (Dependencies, BT
     (aliases, workspace_crates)
 }
 
-fn reviewed_dependency(dependency: &Dependency, members: &Members) -> bool {
+fn reviewed_dependency(dependency: &Dependency, members: &Members, package: &str) -> bool {
     if let Some(path) = &dependency.path {
         return canonical(&path.join("Cargo.toml"))
             .is_ok_and(|manifest| members.contains_key(&manifest));
@@ -279,11 +279,16 @@ fn reviewed_dependency(dependency: &Dependency, members: &Members) -> bool {
             | "tokio"
             | "unicode-segmentation"
             | "unicode-width"
-    ) || (dependency.kind.as_deref() == Some("dev")
+    ) || (package == "xtask"
         && matches!(
             dependency.name.as_str(),
-            "proc-macro2" | "proptest" | "regex" | "syn" | "tempfile"
+            "html5gum" | "percent-encoding" | "pulldown-cmark" | "tempfile"
         ))
+        || (dependency.kind.as_deref() == Some("dev")
+            && matches!(
+                dependency.name.as_str(),
+                "proc-macro2" | "proptest" | "regex" | "syn" | "tempfile"
+            ))
 }
 
 fn scan_dependencies(
@@ -294,7 +299,7 @@ fn scan_dependencies(
     let mut violations = BTreeSet::new();
     let manifest = relative(root, &canonical(&package.manifest_path)?)?;
     for dependency in &package.dependencies {
-        if package.name != "seam-sys" && !reviewed_dependency(dependency, members) {
+        if package.name != "seam-sys" && !reviewed_dependency(dependency, members, &package.name) {
             violations.insert(Violation {
                 file: manifest.clone(),
                 line: 1,
@@ -654,6 +659,49 @@ mod regression {
                 "unreviewed dependency unknown-os-api"
             ]
         );
+    }
+
+    #[test]
+    fn reviewed_book_dependencies_still_require_a_reviewed_source() {
+        let root = Checkout::new();
+        let mut package = root.package("xtask", "");
+        for name in ["html5gum", "percent-encoding", "pulldown-cmark", "tempfile"] {
+            for source in [
+                "git+https://example.invalid/source",
+                "registry+https://github.com/rust-lang/crates.io-index",
+            ] {
+                package.dependencies =
+                    serde_json::from_str(&format!(r#"[{{"name":"{name}","source":"{source}"}}]"#))
+                        .unwrap();
+                let violations = scan_dependencies(&root.0, &package, &Members::new()).unwrap();
+                assert_eq!(
+                    violations.is_empty(),
+                    source.starts_with("registry+"),
+                    "{name} {source}"
+                );
+            }
+            let path = root.file(&format!("vendor/{name}/Cargo.toml"), "");
+            package.dependencies = serde_json::from_value(serde_json::json!([{
+                "name": name,
+                "path": path.parent().unwrap()
+            }]))
+            .unwrap();
+            assert!(
+                !scan_dependencies(&root.0, &package, &Members::new())
+                    .unwrap()
+                    .is_empty(),
+                "{name} path"
+            );
+            package.name = "other-package".into();
+            package.dependencies = serde_json::from_str(&format!(r#"[{{"name":"{name}","source":"registry+https://github.com/rust-lang/crates.io-index"}}]"#)).unwrap();
+            assert!(
+                !scan_dependencies(&root.0, &package, &Members::new())
+                    .unwrap()
+                    .is_empty(),
+                "{name} normal dependency of another package"
+            );
+            package.name = "xtask".into();
+        }
     }
 
     #[test]

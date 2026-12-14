@@ -1,7 +1,7 @@
 # xtask
 
-What it is for: the developer tasks, `cargo xtask doctor | setup | check | fuzz` (`--help` lists them). Make,
-`just` and shell scripts are not used in this repository.
+What it is for: the developer tasks, `cargo xtask doctor | setup | check | docs | fuzz` (`--help` lists them).
+Make, `just` and shell scripts are not used in this repository.
 
 `cargo xtask fuzz [--target NAME] [--seconds N] [--seed N]` runs each fuzz target for N seconds,
 600 if not told, in a release build that keeps overflow checks and debug assertions. The targets
@@ -40,3 +40,6 @@ Use `@N` after the API to account for exactly N occurrences. The scanner checks 
 definitions and calls across crates and checks paths and literals in attributes. Exceptions for
 unknown dependency macros, including attribute macros and derives, name the macro and file.
 An unscanned workspace member needs an entry naming the package and its manifest.
+Build the book with `cargo xtask docs` after setup. Open `target/book/html/index.html`. The full
+`cargo xtask check` builds it too.
+The check enforces the portable dialect in [What the book may contain](../plans/03-documentation.md#what-the-book-may-contain), including its rules for files, includes, links and resources.

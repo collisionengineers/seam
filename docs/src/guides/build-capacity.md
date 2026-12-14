@@ -60,7 +60,9 @@ The probe increases concurrency from one to the CPU count available to the
 process. It reserves the larger of 1 GiB and a quarter of RAM, with an
 additional 25% margin on projected build memory. It aborts its build groups
 if available memory reaches the reserve, memory stalls exceed 5% of the
-round's wall time, or swap-out exceeds 1% of RAM during that round. Five
+round's wall time, or swap-out exceeds 1% of RAM during that round. The stall
+share is checked at the end and, while a round is running, only after at least
+10 seconds. The reserve and swap limits apply immediately. Five
 percent allows brief reclaim while detecting sustained memory stalls; one
 percent allows incidental eviction of idle pages while stopping substantial
 swap traffic. The `some` total in Linux memory pressure supplies stall time;
@@ -68,8 +70,13 @@ if the pressure file is absent, swap-out alone decides pressure. Swap pages
 are converted using the host page size. The table shows `n/a` for unavailable
 stall data. The recommendation is the highest concurrency whose cold and warm
 rounds completed and each took no longer than that concurrency times its
-corresponding single-build round. Record
-both hosts’ tables and recommendations in the
-toolchain plan, section 02/B1.
+corresponding single-build round. Run the measurement three times, retain all
+three tables, and record the lowest recommendation in the toolchain plan,
+section 02/B1.
+
+If the first round stops under memory pressure before any build completes,
+the command names the limit and reports no recommendation. This is a valid
+measurement result: run it again when the machine is quieter. A stopped
+single-build warm round also leaves no recommendation.
 
 [Generated xtask reference](../reference/cli/xtask.md)

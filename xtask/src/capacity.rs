@@ -12,7 +12,14 @@ use crate::system;
 const GIB: u64 = 1024 * 1024;
 const STALL_LIMIT_PERCENT: u128 = 5;
 const SWAP_LIMIT_PERCENT: u128 = 1;
+const STALL_OBSERVATION: Duration = Duration::from_secs(10);
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(20);
+
+#[derive(Clone, Copy)]
+enum RoundStage {
+    Running,
+    Complete,
+}
 
 #[derive(Clone, Copy)]
 struct Memory {
@@ -77,6 +84,7 @@ impl Memory {
         baseline: Self,
         page_bytes: u64,
         elapsed: Duration,
+        stage: RoundStage,
     ) -> Option<&'static str> {
         if self.available <= baseline.reserve() {
             Some("available memory reached the reserve")
@@ -84,9 +92,11 @@ impl Memory {
             > u128::from(baseline.total) * 1024 * SWAP_LIMIT_PERCENT
         {
             Some("swap-out exceeded 1% of RAM")
-        } else if self.stall_micros(baseline).is_some_and(|stall| {
-            u128::from(stall) * 1000 * 100 > elapsed.as_nanos() * STALL_LIMIT_PERCENT
-        }) {
+        } else if (matches!(stage, RoundStage::Complete) || elapsed >= STALL_OBSERVATION)
+            && self.stall_micros(baseline).is_some_and(|stall| {
+                u128::from(stall) * 1000 * 100 > elapsed.as_nanos() * STALL_LIMIT_PERCENT
+            })
+        {
             Some("memory stall exceeded 5% of wall time")
         } else {
             None
@@ -135,6 +145,12 @@ fn page_bytes() -> Result<u64, String> {
 
 fn worthwhile(wall: Duration, single: Duration, count: usize) -> bool {
     wall.as_nanos() <= single.as_nanos().saturating_mul(count as u128)
+}
+
+fn first_round_message(reason: &str) -> String {
+    format!(
+        "No recommendation: {reason}; the machine was under memory pressure before any build completed. Run the measurement again when the machine is quieter."
+    )
 }
 
 struct Scratch(PathBuf);
@@ -343,7 +359,7 @@ impl Probe {
             lowest = lowest.min(now.available);
             latest = now;
             wall = start.elapsed();
-            stop = now.stop_reason(baseline, self.page_bytes, wall);
+            stop = now.stop_reason(baseline, self.page_bytes, wall, RoundStage::Running);
             if stop.is_some() {
                 break;
             }
@@ -363,7 +379,7 @@ impl Probe {
             lowest = lowest.min(now.available);
             latest = now;
             wall = start.elapsed();
-            stop = now.stop_reason(baseline, self.page_bytes, wall);
+            stop = now.stop_reason(baseline, self.page_bytes, wall, RoundStage::Running);
             if stop.is_some() {
                 break;
             }
@@ -384,7 +400,7 @@ impl Probe {
             lowest = lowest.min(now.available);
             latest = now;
             wall = start.elapsed();
-            stop = now.stop_reason(baseline, self.page_bytes, wall);
+            stop = now.stop_reason(baseline, self.page_bytes, wall, RoundStage::Complete);
         }
         drop(children);
         Ok(Row {
@@ -469,6 +485,13 @@ pub fn run(smoke: bool) -> Result<(), String> {
         let baseline = (probe.sample)()?;
         let n = u64::try_from(count).map_err(|error| error.to_string())?;
         if !baseline.room_for(peak_per_build, n) {
+            if count == 1 {
+                println!(
+                    "{}",
+                    first_round_message("available memory reached the reserve")
+                );
+                return Ok(());
+            }
             println!("{count:>6}  Stopped before launch: projected memory would use the reserve.");
             break;
         }
@@ -511,7 +534,17 @@ pub fn run(smoke: bool) -> Result<(), String> {
                 stall,
                 row.stop.unwrap_or("completed"),
             );
-            if row.stop.is_some() {
+            if let Some(reason) = row.stop {
+                if count == 1 {
+                    if phase_index == 0 {
+                        println!("{}", first_round_message(reason));
+                    } else {
+                        println!(
+                            "No recommendation: {reason}; both single-build rounds must complete. Run the measurement again when the machine is quieter."
+                        );
+                    }
+                    return Ok(());
+                }
                 stopped = true;
                 break;
             }
@@ -569,7 +602,7 @@ pub fn run(smoke: bool) -> Result<(), String> {
         }
     }
     if recommended == 0 {
-        return Err("no build round completed within the memory reserve".into());
+        return Err("no single-build measurement completed".into());
     }
     println!("Recommended N: {recommended}");
     Ok(())
@@ -658,13 +691,16 @@ mod tests {
     #[test]
     fn no_swap_or_stall_continues() {
         let base = Memory::fixture();
-        assert_eq!(base.stop_reason(base, 4096, SECOND), None);
+        assert_eq!(
+            base.stop_reason(base, 4096, SECOND, RoundStage::Complete),
+            None
+        );
         assert_eq!(
             Memory {
                 available: base.reserve(),
                 ..base
             }
-            .stop_reason(base, 4096, SECOND),
+            .stop_reason(base, 4096, SECOND, RoundStage::Complete),
             Some("available memory reached the reserve")
         );
     }
@@ -677,7 +713,7 @@ mod tests {
                 swap_out: 700,
                 ..base
             }
-            .stop_reason(base, 4096, SECOND),
+            .stop_reason(base, 4096, SECOND, RoundStage::Complete),
             None
         );
     }
@@ -690,7 +726,7 @@ mod tests {
                 stall_us: Some(50_000),
                 ..base
             }
-            .stop_reason(base, 4096, SECOND),
+            .stop_reason(base, 4096, SECOND, RoundStage::Complete),
             None
         );
         assert_eq!(
@@ -698,9 +734,82 @@ mod tests {
                 stall_us: Some(50_001),
                 ..base
             }
-            .stop_reason(base, 4096, SECOND),
+            .stop_reason(base, 4096, SECOND, RoundStage::Complete),
             Some("memory stall exceeded 5% of wall time")
         );
+    }
+
+    #[test]
+    fn live_stall_waits_ten_seconds_but_short_rounds_are_judged_at_the_end() {
+        let base = Memory::fixture();
+        let early = Memory {
+            stall_us: Some(540_000),
+            ..base
+        };
+        assert_eq!(
+            early.stop_reason(base, 4096, Duration::from_secs(9), RoundStage::Running),
+            None
+        );
+        assert_eq!(
+            early.stop_reason(base, 4096, Duration::from_secs(9), RoundStage::Complete),
+            Some("memory stall exceeded 5% of wall time")
+        );
+        let later = Memory {
+            stall_us: Some(600_000),
+            ..base
+        };
+        assert_eq!(
+            later.stop_reason(base, 4096, Duration::from_secs(10), RoundStage::Running),
+            Some("memory stall exceeded 5% of wall time")
+        );
+        let swap = Memory {
+            swap_out: base.total / 4,
+            ..base
+        };
+        assert_eq!(
+            swap.stop_reason(base, 4096, SECOND, RoundStage::Running),
+            Some("swap-out exceeded 1% of RAM")
+        );
+    }
+
+    #[test]
+    fn first_round_message_names_each_stop_cause() {
+        let base = Memory::fixture();
+        let cases = [
+            (
+                Memory {
+                    available: base.reserve(),
+                    ..base
+                },
+                "available memory reached the reserve",
+            ),
+            (
+                Memory {
+                    swap_out: base.total / 4,
+                    ..base
+                },
+                "swap-out exceeded 1% of RAM",
+            ),
+            (
+                Memory {
+                    stall_us: Some(50_001),
+                    ..base
+                },
+                "memory stall exceeded 5% of wall time",
+            ),
+        ];
+        for (sample, cause) in cases {
+            let reason = sample
+                .stop_reason(base, 4096, SECOND, RoundStage::Complete)
+                .unwrap();
+            assert_eq!(reason, cause);
+            assert_eq!(
+                first_round_message(reason),
+                format!(
+                    "No recommendation: {cause}; the machine was under memory pressure before any build completed. Run the measurement again when the machine is quieter."
+                )
+            );
+        }
     }
 
     #[test]
@@ -717,7 +826,7 @@ mod tests {
                 swap_out: limit,
                 ..base
             }
-            .stop_reason(base, page_bytes, SECOND),
+            .stop_reason(base, page_bytes, SECOND, RoundStage::Complete),
             None
         );
         assert_eq!(
@@ -725,7 +834,7 @@ mod tests {
                 swap_out: limit + 1,
                 ..base
             }
-            .stop_reason(base, page_bytes, SECOND),
+            .stop_reason(base, page_bytes, SECOND, RoundStage::Complete),
             Some("swap-out exceeded 1% of RAM")
         );
     }
@@ -736,13 +845,16 @@ mod tests {
             stall_us: None,
             ..Memory::fixture()
         };
-        assert_eq!(base.stop_reason(base, 4096, SECOND), None);
+        assert_eq!(
+            base.stop_reason(base, 4096, SECOND, RoundStage::Complete),
+            None
+        );
         assert_eq!(
             Memory {
                 swap_out: base.total / 4,
                 ..base
             }
-            .stop_reason(base, 4096, SECOND),
+            .stop_reason(base, 4096, SECOND, RoundStage::Complete),
             Some("swap-out exceeded 1% of RAM")
         );
     }

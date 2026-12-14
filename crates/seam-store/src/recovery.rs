@@ -7,7 +7,7 @@
 
 use std::{
     fmt,
-    io::{self, BufRead, Read},
+    io::{self},
     path::{Path, PathBuf},
 };
 
@@ -123,6 +123,9 @@ pub enum Opened {
 pub struct ReadOnly {
     directory: PathBuf,
     damage: Damage,
+    /// What [`Report::version_problem`] said at open: the same answer
+    /// `run_repair` gives.
+    version_problem: bool,
 }
 
 impl ReadOnly {
@@ -176,7 +179,7 @@ impl fmt::Display for ReadOnly {
                  'seam store repair --apply' to finish it before anything is written.",
                 self.damage.segment, self.damage.offset
             )
-        } else if is_version_reason(self.damage.reason) {
+        } else if self.version_problem {
             write!(
                 formatter,
                 "store started read-only: journal stopped at {} — this build cannot tell a \
@@ -228,10 +231,19 @@ pub fn open_with_key_retention(
 fn opened(directory: &Path, result: Result<(Committer, Proposer), Error>) -> Result<Opened, Error> {
     match result {
         Ok((committer, proposer)) => Ok(Opened::Writable(committer, proposer)),
-        Err(error) => Ok(Opened::ReadOnly(ReadOnly {
-            directory: directory.to_owned(),
-            damage: Damage::of(error)?,
-        })),
+        Err(error) => {
+            let damage = Damage::of(error)?;
+            let version_problem = damage.reason != journal::REPAIR_PENDING
+                && examine(directory)?.map_or_else(
+                    || is_version_reason(damage.reason),
+                    |report| report.version_problem().is_some(),
+                );
+            Ok(Opened::ReadOnly(ReadOnly {
+                directory: directory.to_owned(),
+                damage,
+                version_problem,
+            }))
+        }
     }
 }
 
@@ -301,7 +313,11 @@ pub struct Report {
 }
 
 impl Report {
-    fn unsupported_version(&self) -> Option<(u64, u64)> {
+    /// The one place that decides whether a piece of damage is a version
+    /// problem (a line that starts where a record is expected and whose version
+    /// token is unsupported or malformed) or ordinary damage that repair sets
+    /// aside. The read-only notice, `examine`, `repair` and `run_repair` all ask it.
+    fn version_problem(&self) -> Option<(u64, u64)> {
         if is_version_reason(self.damage.reason) {
             return Some((self.damage.segment, self.damage.offset));
         }
@@ -385,20 +401,32 @@ pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
         }
         expected = segment.saturating_add(1);
 
-        let mut file = files::open_reader(&path)?;
-        let mut offset = 0;
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            let length = (&mut file)
-                .take((journal::MAX_LINE_BYTES + 1) as u64)
-                .read_until(b'\n', &mut line)? as u64;
-            if length == 0 {
-                break;
+        let data = files::read(&path)?;
+        let mut offset = 0usize;
+        while offset < data.len() {
+            let rest = &data[offset..];
+            let cap = rest.len().min(journal::MAX_LINE_BYTES + 1);
+            let mut end = rest[..cap]
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .map_or(cap, |at| at + 1);
+            // The bytes a header of a supported version claims by its length
+            // are that record's, whatever they look like: a line feed inside
+            // them does not start a line of its own. Where the length is
+            // damaged, the claim does not end at a line feed, and the lines
+            // are read as they fall.
+            if let Some(claimed) = journal::claimed_record_bytes(rest)
+                && claimed > end
+                && rest.get(claimed - 1) == Some(&b'\n')
+            {
+                end = claimed;
             }
-            let first = (segment, offset) == (damage.segment, damage.offset);
-            if segment > damage.segment || offset >= damage.offset {
-                let checked = journal::decode(&line).and_then(|record| {
+            let line = &rest[..end];
+            let length = end as u64;
+            let at = offset as u64;
+            let first = (segment, at) == (damage.segment, damage.offset);
+            if segment > damage.segment || at >= damage.offset {
+                let checked = journal::decode(line).and_then(|record| {
                     journal::verify(&record, record.seq.saturating_sub(1))?;
                     Ok(record.seq)
                 });
@@ -408,7 +436,7 @@ pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
                     Ok(seq) if !first => report.stranded.push(seq),
                     checked => report.unreadable.push(Unreadable::Record {
                         segment,
-                        offset,
+                        offset: at,
                         length,
                         reason: if first {
                             damage.reason
@@ -418,7 +446,7 @@ pub fn examine(directory: &Path) -> Result<Option<Report>, Error> {
                     }),
                 }
             }
-            offset += length;
+            offset += end;
         }
     }
     Ok(Some(report))
@@ -484,7 +512,7 @@ pub fn run_repair(
             return Ok(None);
         };
         writeln!(output, "{report}").map_err(write_err)?;
-        if let Some((segment, offset)) = report.unsupported_version() {
+        if let Some((segment, offset)) = report.version_problem() {
             writeln!(
                 output,
                 "cannot repair: segment {segment:08}, byte {offset}: the format version cannot \
@@ -506,7 +534,7 @@ pub fn run_repair(
 
     if !has_pending
         && let Some(report) = examine(directory)?
-        && let Some((segment, offset)) = report.unsupported_version()
+        && let Some((segment, offset)) = report.version_problem()
     {
         writeln!(output, "{report}").map_err(write_err)?;
         writeln!(
@@ -684,7 +712,7 @@ pub fn repair(directory: &Path) -> Result<Option<Repaired>, Error> {
         finish_orphan_staging(directory)?;
         return Ok(None);
     };
-    if let Some((segment, offset)) = report.unsupported_version() {
+    if let Some((segment, offset)) = report.version_problem() {
         return Err(Error::UnsupportedVersion { segment, offset });
     }
 

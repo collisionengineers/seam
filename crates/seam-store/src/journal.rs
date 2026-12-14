@@ -226,6 +226,25 @@ pub(crate) fn decode(line: &[u8]) -> Result<Record, &'static str> {
     (format.decode)(json)
 }
 
+/// The bytes, line feed included, that a header of a supported version claims
+/// for its record: `<version> <8-hex length> <8-hex checksum> <length bytes>\n`.
+/// `None` if the bytes do not start with such a header, the version is not
+/// supported or the length is out of range.
+pub(crate) fn claimed_record_bytes(bytes: &[u8]) -> Option<usize> {
+    let version_end = bytes.iter().take(8).position(|byte| *byte == b' ')?;
+    find_format(&bytes[..version_end])?;
+    let rest = bytes.get(version_end + 1..)?;
+    let len = parse_hex(rest.get(..8)?)? as usize;
+    if *rest.get(8)? != b' ' {
+        return None;
+    }
+    parse_hex(rest.get(9..17)?)?;
+    if *rest.get(17)? != b' ' || !(2..=MAX_JSON_BYTES).contains(&len) {
+        return None;
+    }
+    Some(version_end + 1 + 18 + len + 1)
+}
+
 fn parse_hex(bytes: &[u8]) -> Option<u32> {
     if bytes.len() != 8 || !bytes.iter().all(u8::is_ascii_hexdigit) {
         return None;

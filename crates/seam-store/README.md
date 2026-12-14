@@ -55,7 +55,12 @@ prefix available for reads and prevents opening for writes. S2a recovery and
 repair must leave unsupported or malformed version headers untouched: this build
 cannot tell a damaged version header from a newer format, so `repair`,
 `run_repair` and the read-only notice refuse both and change no file. A record of
-a supported version with a bad body, checksum or call metadata is ordinary damage.
+a supported version with a bad body, checksum or call metadata is ordinary damage,
+and the bytes its header claims by its length are that record's, a line feed
+among them or not; only a line that starts where a record is expected and has an
+unsupported or malformed version token is a version problem. One function
+(`Report::version_problem`) decides, for the notice, `examine`, `repair` and
+`run_repair` alike.
 
 Each record gets the next sequence, starting at one. Its events share that
 sequence and timestamp and keep their order within the record. Consumers advance
@@ -99,6 +104,13 @@ yet; limiting it to the published sequence is left to `11/S5`.
   the verified prefix (whose `ReadOnly::proposer` answers mutations and keyed
   retries with `store_fault`), with `ReadOnly::notice` naming the stopping point
   and next step.
+- **Finishing a repair uses the journal as found.** A record that verifies is
+  never removed, moved out or cut off: the stored offset is used only where the
+  bytes are still the damage it was written for. An existing `*.damaged` copy or
+  staging name is never overwritten (its own earlier result is recognised by its
+  bytes, otherwise a new name is taken). A `repair.pending` that is found when
+  every segment verifies and nothing is half done is removed with a synced
+  removal and nothing else changes; `seam store repair --apply` is always safe.
 - **A repair that was started is finished first.** While `repair.pending`
   exists, `open` and `Committer::open` start read-only (`ReadOnly::notice` names
   `seam store repair --apply`) and `examine` reports the pending repair as

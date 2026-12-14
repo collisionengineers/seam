@@ -346,3 +346,139 @@ fn every_reason_the_journal_gives_survives_an_interrupted_repair() {
     covered.sort_unstable();
     assert_eq!(covered, expected);
 }
+
+/// What the operator is told by the read-only notice, and what `run_repair`
+/// does with the same journal: they must agree on whether a version problem
+/// stops the repair.
+fn assert_notice_and_run_repair_agree(home: &Home, context: &str) -> bool {
+    let Opened::ReadOnly(store) = open(&home.journal(), 2).unwrap() else {
+        panic!("{context}: not read-only");
+    };
+    let notice = store.notice();
+    let refuses_notice = notice.contains("cannot tell a damaged version header");
+    let offers_notice = notice.contains("seam store repair --apply");
+    assert_ne!(refuses_notice, offers_notice, "{context}: {notice}");
+
+    let before = contents(home);
+    let mut out = String::new();
+    let preview = run_repair(&home.journal(), false, &mut out);
+    let refuses = matches!(preview, Err(Error::UnsupportedVersion { .. }));
+    assert_eq!(refuses, refuses_notice, "{context}: {notice} / {out}");
+    assert_eq!(out.contains("cannot repair"), refuses, "{context}: {out}");
+    assert_eq!(
+        out.contains("seam store repair --apply"),
+        !refuses,
+        "{context}: {out}"
+    );
+    assert_eq!(contents(home), before, "{context}: the preview wrote");
+    refuses
+}
+
+#[test]
+fn a_line_feed_inside_the_body_of_a_supported_record_is_ordinary_damage() {
+    // Where, in the second record of a two-record journal, the bytes change.
+    let body = |lines: &[Vec<u8>]| lines[0].len() + lines[1].len() / 2 + 10;
+    for (name, positions) in [
+        ("one line feed in the body", vec![0usize]),
+        ("a garbage sector with several", vec![0, 3, 9, 17]),
+        ("the first byte of the body", vec![usize::MAX]),
+    ] {
+        let home = Home::new();
+        let lines = journal_of(&home, 2);
+        let first = home.records()[..1].to_vec();
+        let mut content = fs::read(home.segment(1)).unwrap();
+        let header = lines[0].len() + lines[1].iter().position(|b| *b == b'{').unwrap();
+        for position in positions {
+            let at = if position == usize::MAX {
+                header
+            } else {
+                body(&lines) + position
+            };
+            content[at] = b'\n';
+        }
+        fs::write(home.segment(1), &content).unwrap();
+        let before = contents(&home);
+
+        let report = examine(&home.journal()).unwrap().unwrap();
+        assert!(
+            report.unreadable.iter().all(|item| !matches!(
+                item,
+                Unreadable::Record { reason, .. } if *reason == "invalid format version"
+            )),
+            "{name}: {report}"
+        );
+        // The record is one span, as the header claims it.
+        assert!(
+            matches!(
+                report.unreadable.first(),
+                Some(Unreadable::Record { offset, length, .. })
+                    if *offset == lines[0].len() as u64 && *length == lines[1].len() as u64
+            ),
+            "{name}: {report}"
+        );
+        assert!(!assert_notice_and_run_repair_agree(&home, name), "{name}");
+        assert_eq!(contents(&home), before, "{name}");
+
+        // Repair sets it aside and ends on the first record.
+        let mut out = String::new();
+        let repaired = run_repair(&home.journal(), true, &mut out).unwrap();
+        assert!(repaired.is_some(), "{name}: {out}");
+        assert_eq!(home.records(), first, "{name}");
+        assert_nothing_destroyed(&home, &before, name);
+    }
+
+    // Where the header's own length is damaged the claim does not end at a line
+    // feed: the lines are read as they fall, and a line that starts with no
+    // supported version is a version problem, in the notice and in `run_repair`.
+    let home = Home::new();
+    let lines = journal_of(&home, 2);
+    let mut content = fs::read(home.segment(1)).unwrap();
+    let length_digit = lines[0].len() + 2 + 6;
+    content[length_digit] = if content[length_digit] == b'0' {
+        b'1'
+    } else {
+        b'0'
+    };
+    let body_at = lines[0].len() + lines[1].len() / 2 + 10;
+    content[body_at] = b'\n';
+    fs::write(home.segment(1), &content).unwrap();
+    assert!(assert_notice_and_run_repair_agree(&home, "damaged length"));
+}
+
+#[test]
+fn the_notice_and_run_repair_say_the_same_for_every_reason() {
+    let mut refused = Vec::new();
+    for &reason in journal::REASONS {
+        if reason == journal::REPAIR_PENDING {
+            continue;
+        }
+        let home = damaged_by(reason);
+        if assert_notice_and_run_repair_agree(&home, reason) {
+            refused.push(reason);
+        }
+    }
+    // Only the version problems are refused.
+    refused.sort_unstable();
+    let mut expected = vec![journal::UNSUPPORTED_VERSION, journal::INVALID_VERSION];
+    expected.sort_unstable();
+    assert_eq!(refused, expected);
+
+    // The same after earlier ordinary damage: the journal stops at a bad
+    // checksum in the second record, and the reason under test comes later.
+    let mut refused_later = Vec::new();
+    for &reason in journal::REASONS {
+        if reason == journal::REPAIR_PENDING || reason == journal::SEGMENT_MISSING {
+            continue;
+        }
+        let home = damaged_by(reason);
+        let mut content = fs::read(home.segment(1)).unwrap();
+        content[V1_LINE.len() + 11] ^= 1;
+        fs::write(home.segment(1), content).unwrap();
+        let context = format!("{reason}, after a bad checksum");
+        if assert_notice_and_run_repair_agree(&home, &context) {
+            refused_later.push(reason);
+        }
+    }
+    refused_later.sort_unstable();
+    assert_eq!(refused_later, expected);
+}

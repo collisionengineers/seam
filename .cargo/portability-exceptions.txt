@@ -24,7 +24,7 @@
 2026-12-14 #77 native-path std::path::PathBuf@16 crates/seam-store/src/recovery.rs Journal recovery and repair use native paths pending the shared path contract.
 2026-12-14 #77 native-path std::path::PathBuf::from@3 crates/seam-store/src/recovery.rs Journal recovery and repair use native paths pending the shared path contract.
 2026-12-07 #79 native-path std::path::PathBuf@2 crates/seam-vt/src/grid/line.rs Shell marks carry a native working directory.
-2026-12-07 #78 os-api std::io::stdout@4 xtask/src/check.rs Developer task reports its results.
+2026-12-07 #78 os-api std::io::stdout@5 xtask/src/check.rs Developer task reports its results.
 2026-12-07 #78 native-path std::path::Path xtask/src/doctor.rs Developer task uses a native build-host path.
 2026-12-07 #78 native-path std::path::Path::new@2 xtask/src/doctor.rs Developer task uses a native build-host path.
 2026-12-07 #78 os-api std::env::var_os xtask/src/doctor.rs Developer task reads the build host or reports its results.
@@ -33,7 +33,7 @@
 2026-12-14 #78 os-api std::io::stdout xtask/src/fuzz.rs Developer task reports the selected fuzz target and results.
 2026-12-07 #78 os-api std::env::args_os xtask/src/main.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::io::stderr@2 xtask/src/main.rs Developer task reads the build host or reports its results.
-2026-12-07 #78 os-api std::io::stdout xtask/src/main.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::io::stdout@2 xtask/src/main.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::process::ExitCode@2 xtask/src/main.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::process::ExitCode::FAILURE xtask/src/main.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::process::ExitCode::SUCCESS xtask/src/main.rs Developer task reads the build host or reports its results.
@@ -44,14 +44,12 @@
 2026-12-14 #78 os-api std::fs::read_dir xtask/src/plans.rs Plan validation enumerates area plans on the build host.
 2026-12-14 #78 os-api std::fs::read_to_string xtask/src/plans.rs Plan validation reads files from the build host.
 2026-12-14 #78 os-api std::io::stdout@2 xtask/src/plans.rs Plan validation reports its results.
-2026-12-07 #78 os-api std::env::var_os xtask/src/setup.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::fs::read_to_string xtask/src/setup.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::fs::write xtask/src/setup.rs Developer task reads the build host or reports its results.
-2026-12-07 #78 os-api std::io::stdout@13 xtask/src/setup.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 os-api std::io::stdout@14 xtask/src/setup.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 native-path std::path::PathBuf@3 xtask/src/system.rs Developer task uses a native build-host path.
-2026-12-07 #78 native-path std::path::PathBuf::from@3 xtask/src/system.rs Developer task uses a native build-host path.
-2026-12-07 #78 os-api std::env::var xtask/src/system.rs Developer task reads the build host or reports its results.
-2026-12-07 #78 os-api std::env::var_os@4 xtask/src/system.rs Developer task reads the build host or reports its results.
+2026-12-07 #78 native-path std::path::PathBuf::from@2 xtask/src/system.rs Developer task uses a native build-host path.
+2026-12-07 #78 os-api std::env::var_os@5 xtask/src/system.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::fs::read_to_string@3 xtask/src/system.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::process::Command@4 xtask/src/system.rs Developer task reads the build host or reports its results.
 2026-12-07 #78 os-api std::process::Command::new xtask/src/system.rs Developer task reads the build host or reports its results.
@@ -76,3 +74,60 @@
 2026-12-14 #78 os-api std::io::stderr xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api std::io::stdout@3 xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
 2026-12-14 #78 os-api tempfile::tempdir xtask/src/docs.rs Documentation build checks files and runs mdBook on the build host.
+2026-12-14 #35 native-path std::path::Path@8 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 native-path std::path::PathBuf@4 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::env::home_dir@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::File@5 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::OpenOptions@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::OpenOptions::new@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::TryLockError@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::TryLockError::WouldBlock@2 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::create_dir@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::create_dir_all@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::read_dir@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::read_to_string@2 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::rename@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::fs::write@4 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::io::stderr@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::io::stdout@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::os::unix::process::CommandExt@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::process::Child@2 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::process::Command@4 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::process::Command::new@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::process::ExitStatus@2 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::process::id@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::thread@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 os-api std::thread::sleep@1 xtask/src/build.rs Build admission manages host locks and compiler processes.
+2026-12-14 #35 native-path std::path::Path@4 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 native-path std::path::Path::new@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 native-path std::path::PathBuf@9 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 native-path std::path::PathBuf::from@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::env::current_dir@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::env::current_exe@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::env::temp_dir@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::env::var@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::env::var_os@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::DirBuilder::new@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::copy@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::create_dir@4 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::create_dir_all@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::read@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::read_dir@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::read_to_string@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::remove_dir_all@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::fs::write@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::io::stderr@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::io::stdout@15 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::os::unix::fs::DirBuilderExt@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::process::Command@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::process::Command::new@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::process::Stdio@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::process::Stdio::null@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::process::id@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::thread@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::thread::available_parallelism@1 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 os-api std::thread::sleep@2 xtask/src/capacity.rs Capacity measurement manages host files and build processes.
+2026-12-14 #35 native-path std::path::Path@4 xtask/src/system.rs Developer task reads build host configuration.
+2026-12-14 #35 os-api std::env::home_dir@1 xtask/src/system.rs Developer task reads build host configuration.

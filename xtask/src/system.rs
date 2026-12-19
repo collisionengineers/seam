@@ -2,10 +2,11 @@
 //! settings of this machine.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::parse;
+use crate::{config::Config, parse};
 
 /// Under this much memory, builds have to be capped (plans/02).
 const ROOMY_MEMORY_KIB: u64 = 16 * 1024 * 1024;
@@ -66,34 +67,76 @@ pub fn needs_jobs_cap(memory_kib: u64) -> bool {
     memory_kib < ROOMY_MEMORY_KIB
 }
 
+/// Whether an explicit Cargo value respects the configured cap.
+pub fn within_jobs_cap(jobs: &str) -> bool {
+    jobs.parse::<u32>()
+        .is_ok_and(|jobs| (1..=JOBS_CAP).contains(&jobs))
+}
+
 /// Whether `.cargo/mold.toml` is meant for the machine xtask runs on.
 pub fn mold_applies() -> bool {
     cfg!(all(target_os = "linux", target_arch = "x86_64"))
 }
 
 /// The per-machine settings file (see `.cargo/config.toml`).
-pub fn local_config() -> PathBuf {
-    root().join(".cargo").join("local.toml")
+pub fn local_config(workspace: &Path) -> PathBuf {
+    workspace.join(".cargo/local.toml")
 }
 
 /// Whether this checkout links with mold.
 pub fn mold_enabled() -> bool {
-    std::fs::read_to_string(local_config()).is_ok_and(|text| parse::includes_mold(&text))
+    std::fs::read_to_string(local_config(&root())).is_ok_and(|text| parse::includes_mold(&text))
 }
 
-/// The cap on build jobs cargo will use here, and where it is set.
-pub fn jobs_cap() -> Option<(String, String)> {
-    if let Ok(jobs) = std::env::var("CARGO_BUILD_JOBS") {
-        return Some((jobs, "CARGO_BUILD_JOBS".into()));
+pub const JOBS_ENV: &str = "CARGO_BUILD_JOBS";
+pub const JOBS_ENV_FIX: &str = "export CARGO_BUILD_JOBS=4";
+
+pub fn jobs_env() -> Option<String> {
+    std::env::var_os(JOBS_ENV).map(|jobs| jobs.to_string_lossy().into_owned())
+}
+
+/// The cap on build jobs Cargo will use here, and where it is set.
+pub fn jobs_cap(workspace: &Path) -> Result<Option<(String, String)>, String> {
+    let local = read_jobs(&local_config(workspace))?;
+    if let Some(jobs) = jobs_env() {
+        return Ok(Some((jobs, JOBS_ENV.into())));
     }
-    let user = std::env::var_os("CARGO_HOME")
+    if local.is_some() {
+        return Ok(local);
+    }
+    let cargo_home = std::env::var_os("CARGO_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo")))
-        .map(|dir| dir.join("config.toml"));
-    std::iter::once(local_config())
-        .chain(user)
-        .find_map(|path| {
-            let jobs = parse::jobs(&std::fs::read_to_string(&path).ok()?)?;
-            Some((jobs, path.display().to_string()))
-        })
+        .or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
+    let Some(cargo_home) = cargo_home else {
+        return Ok(None);
+    };
+    // Cargo prefers the legacy name if the account has both files.
+    let legacy = cargo_home.join("config");
+    read_jobs(&if legacy.is_file() {
+        legacy
+    } else {
+        cargo_home.join("config.toml")
+    })
+}
+
+fn read_jobs(path: &Path) -> Result<Option<(String, String)>, String> {
+    let source = path.display().to_string();
+    let jobs = match std::fs::read_to_string(path) {
+        Ok(text) => Config::parse(&text).and_then(|config| config.jobs()),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => Err(error.to_string()),
+    };
+    jobs.map_err(|error| format!("{source}: {error}"))
+        .map(|jobs| jobs.map(|jobs| (jobs, source)))
+}
+
+/// Whether setup can build a tool with bundled C sources.
+pub fn has_c_compiler() -> bool {
+    let compiler = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
+    output(command(compiler).arg("--version")).is_some()
+        || (cfg!(windows)
+            && command("cl.exe")
+                .arg("/?")
+                .output()
+                .is_ok_and(|o| o.status.success()))
 }

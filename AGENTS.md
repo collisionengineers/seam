@@ -85,15 +85,18 @@ Rules that keep it honest:
 | `cargo xtask setup` | installs the pinned cargo tools and turns on mold; never uses sudo |
 | `cargo xtask check` | what CI runs; `--fast` skips the documentation build and cargo-deny |
 | `cargo xtask fuzz` | runs each fuzz target for 600 s (`--seconds`, `--seed`, `--target`) |
+| `cargo xtask capacity` | measures concurrent workspace builds on an idle machine. `--smoke` uses stand-ins |
 | `cargo bootstrap-doctor` | `doctor` on a Linux x86-64 machine that has no C compiler yet |
 
 In a fresh worktree, run `cargo xtask setup` first. Every `cargo xtask` run is `--locked`: after
 changing dependencies, update `Cargo.lock` (`cargo check`) and commit it.
 
 ## The machine is shared
+**Awaiting #35 measurements on both machines.**
 
-At most 4 build jobs (`CARGO_BUILD_JOBS=4`) and one cargo command at a time, until
-[#35](https://github.com/collisionengineers/seam/issues/35) measures a better number.
+While the [#35](https://github.com/collisionengineers/seam/issues/35) measurements are pending,
+run every Cargo command as `flock /tmp/seam-cargo.lock env CARGO_BUILD_JOBS=4 cargo ...`.
+A bare Cargo command bypasses xtask build admission.
 
 ## Rules for code
 

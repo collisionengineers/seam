@@ -30,9 +30,31 @@ pub const TOOLS: &[Tool] = &[
         name: "cargo-machete",
         version: "0.10.1",
     },
+    SCCACHE,
 ];
 
+/// Optional local compiler cache. Its bundled zstd requires a C compiler.
+pub const SCCACHE: Tool = Tool {
+    name: "sccache",
+    version: "0.21.0",
+};
+
+pub const CACHE_NEEDS_CC: &str = "skipped (no C compiler for bundled zstd)";
+
+/// Whether to install the cache, or why it is skipped.
+pub fn cache_install(tool: &Tool, has_cc: bool) -> Result<(), &'static str> {
+    if tool.name == SCCACHE.name && !has_cc {
+        Err(CACHE_NEEDS_CC)
+    } else {
+        Ok(())
+    }
+}
+
 impl Tool {
+    pub fn is_installed(&self) -> bool {
+        self.installed_version().as_deref() == Some(self.version)
+    }
+
     /// The name cargo knows it by: `nextest` for `cargo-nextest`.
     pub fn subcommand(&self) -> &'static str {
         self.name.trim_start_matches("cargo-")

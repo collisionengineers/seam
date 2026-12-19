@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::parse::{self, UserNamespaces};
 use crate::system;
-use crate::tools::TOOLS;
+use crate::tools::{SCCACHE, TOOLS, Tool, cache_install};
 
 /// The oldest git accepted. The plans name no minimum; this one is from 2023.
 const GIT_MINIMUM: (u32, u32) = (2, 40);
@@ -144,7 +144,9 @@ pub fn items() -> Result<Vec<Item>, String> {
     if cfg!(target_os = "linux") {
         kernel(&mut items);
         memory(&mut items);
-        jobs_cap(&mut items);
+    }
+    jobs_cap(&mut items);
+    if cfg!(target_os = "linux") {
         later_programs(&mut items);
     }
     Ok(items)
@@ -301,14 +303,39 @@ fn git(items: &mut Vec<Item>) {
 }
 
 fn cargo_tools(items: &mut Vec<Item>) {
-    for tool in TOOLS {
-        let found = match tool.installed_version() {
-            Some(version) if version == tool.version => Found::Yes(version),
-            Some(version) => Found::No(format!("{version}, pinned is {}", tool.version)),
-            None => Found::No("not installed".into()),
+    let has_cc = system::has_c_compiler();
+    items.extend(
+        TOOLS
+            .iter()
+            .map(|tool| cargo_tool(tool, has_cc, tool.installed_version())),
+    );
+}
+
+fn cargo_tool(tool: &Tool, has_cc: bool, version: Option<String>) -> Item {
+    if let Err(reason) = cache_install(tool, has_cc) {
+        let detail = if version.as_deref() == Some(tool.version) {
+            format!("{} available, installation {reason}", tool.version)
+        } else {
+            reason.to_owned()
         };
-        items.push(item(tool.name, Need::Now, found, "cargo xtask setup"));
+        return item(
+            tool.name,
+            Need::Later("when C is available"),
+            Found::Yes(detail),
+            "",
+        );
     }
+    let need = if tool.name == SCCACHE.name {
+        Need::Later("only to enable the optional compiler cache")
+    } else {
+        Need::Now
+    };
+    let found = match version {
+        Some(version) if version == tool.version => Found::Yes(version),
+        Some(version) => Found::No(format!("{version}, pinned is {}", tool.version)),
+        None => Found::No("not installed".into()),
+    };
+    item(tool.name, need, found, "cargo xtask setup")
 }
 
 /// The kernel features the sandbox is built on.
@@ -372,20 +399,44 @@ fn memory(items: &mut Vec<Item>) {
 
 /// The cap on build jobs in force, which a machine under 16 GB must have.
 fn jobs_cap(items: &mut Vec<Item>) {
-    let small = system::memory_kib().map(system::needs_jobs_cap);
-    let (need, found) = match (system::jobs_cap(), small) {
-        (Some((jobs, source)), _) => (Need::Now, Found::Yes(format!("{jobs}, from {source}"))),
-        (None, Some(true)) => (Need::Now, Found::No("none, and under 16 GB".into())),
-        (None, Some(false)) => (
+    items.push(jobs_item(
+        system::jobs_cap(&system::root()),
+        system::memory_kib(),
+    ));
+}
+
+fn jobs_item(setting: Result<Option<(String, String)>, String>, memory: Option<u64>) -> Item {
+    let small = memory.map(system::needs_jobs_cap);
+    let mut fix = "cargo xtask setup";
+    let (need, found) = match (setting, small) {
+        (Err(error), _) => {
+            fix = "edit the named Cargo configuration and rerun cargo xtask doctor";
+            (Need::Now, Found::No(error))
+        }
+        (Ok(Some((jobs, source))), Some(true)) if !system::within_jobs_cap(&jobs) => {
+            if source == system::JOBS_ENV {
+                fix = system::JOBS_ENV_FIX;
+            }
+            (
+                Need::Now,
+                Found::No(format!(
+                    "{jobs}, from {source}; need 1 to {} below 16 GiB",
+                    system::JOBS_CAP
+                )),
+            )
+        }
+        (Ok(Some((jobs, source))), _) => (Need::Now, Found::Yes(format!("{jobs}, from {source}"))),
+        (Ok(None), Some(true)) => (Need::Now, Found::No("none, and under 16 GiB".into())),
+        (Ok(None), Some(false)) => (
             Need::Now,
-            Found::Yes("none; not needed with 16 GB or more".into()),
+            Found::Yes("none; not needed with 16 GiB or more".into()),
         ),
-        (None, None) => (
+        (Ok(None), None) => (
             Need::Later("to size builds"),
             Found::Unknown("memory is not known".into()),
         ),
     };
-    items.push(item("build jobs cap", need, found, "cargo xtask setup"));
+    item("build jobs cap", need, found, fix)
 }
 
 /// The rest of the table: nothing builds against these yet.
@@ -509,5 +560,43 @@ mod tests {
             version_of("no-such-program", "--version"),
             Found::No(_)
         ));
+    }
+}
+
+#[cfg(test)]
+mod jobs_and_cache_tests {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn doctor_reports_a_quoted_numeric_jobs_value_as_wrong() {
+        let setting = Config::parse("build.jobs = \"2\"\n")
+            .unwrap()
+            .jobs()
+            .map(|jobs| jobs.map(|jobs| (jobs, ".cargo/local.toml".into())));
+        let report = jobs_item(setting, Some(12 * 1024 * 1024));
+        assert!(report.fails());
+        assert!(report.detail.contains("build.jobs must be an integer"));
+    }
+
+    #[test]
+    fn doctor_names_the_environment_override_and_command_to_fix_it() {
+        let report = jobs_item(
+            Ok(Some(("8".into(), system::JOBS_ENV.into()))),
+            Some(12 * 1024 * 1024),
+        );
+        assert!(report.fails());
+        assert!(report.detail.contains("CARGO_BUILD_JOBS"));
+        assert_eq!(report.fix.as_deref(), Some("export CARGO_BUILD_JOBS=4"));
+    }
+
+    #[test]
+    fn doctor_reports_both_optional_cache_cases() {
+        let skipped = cargo_tool(&SCCACHE, false, None);
+        assert!(!skipped.fails());
+        assert!(skipped.detail.contains("no C compiler for bundled zstd"));
+        let missing = cargo_tool(&SCCACHE, true, None);
+        assert!(!missing.fails());
+        assert_eq!(missing.fix.as_deref(), Some("cargo xtask setup"));
     }
 }
